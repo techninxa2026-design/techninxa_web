@@ -40,8 +40,8 @@ namespace techninxa.Controllers
 
         public async Task<IActionResult> Home(CancellationToken ct)
         {
-            SetPage("Software Development, IT & IoT Solutions",
-                "Cytech Engineering in Dhaka builds websites, mobile apps, custom software and IoT monitoring systems, and supplies industrial equipment.");
+            SetPage("Engineering, Technology & Manpower Services",
+                "Cytech Engineering in Dhaka supplies industrial and electrical equipment and provides integration, installation, maintenance, networking, IT & IoT and manpower services.");
             return View("Home", await _catalogue.ListAsync(ct));
         }
 
@@ -63,7 +63,7 @@ namespace techninxa.Controllers
                 ServiceDivision = Divisions.Contains(requestedDivision, StringComparer.Ordinal)
                     ? requestedDivision
                     : requestedProduct != null ? "Supply of Industrial Products" : string.Empty,
-                InquiryType = "Request a quotation",
+                InquiryType = requestedDivision == "Manpower Services" ? "Manpower request" : "Request a quotation",
                 Details = requestedProduct != null
                     ? $"Please provide a quotation and availability for {requestedProduct.Title}."
                     : string.Empty

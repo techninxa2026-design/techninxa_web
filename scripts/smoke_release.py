@@ -100,13 +100,23 @@ for attempt in range(30):
 else:
     raise RuntimeError("Application not ready")
 
-for path in ["/about", "/services", "/products", "/contact", "/networking-services",
+for path in ["/about", "/products", "/contact", "/networking-services",
              "/electrical-supply-installation", "/Projects", "/makeschedule",
              "/AdminAccess", "/CompanyChat", "/health"]:
     get(anon, path)
 homepage = get(anon, "/")
 it_page = get(anon, "/it-iot-services")
-assert homepage.index('id="it-services"') < homepage.index('id="product-categories"')
+assert homepage.index('id="services"') < homepage.index('id="product-categories"')
+engineering_slugs = ("industrial-products", "system-integration", "installation-commissioning",
+                     "maintenance-support", "technical-consultation")
+all_services = (*engineering_slugs, "electrical", "networking", "it-services", "manpower")
+engineering_page = get(anon, "/services")
+for service in all_services:
+    assert f'class="cy-home-service-card" id="{service}"' in homepage
+    assert f'/assets/home-services/{service}.webp' in homepage
+for service in engineering_slugs:
+    assert f'href="/services#{service}"' in homepage
+    assert f'id="{service}"' in engineering_page
 for service in ("web-development", "mobile-apps", "custom-software", "iot-embedded"):
     assert f'href="/it-iot-services#{service}"' in homepage
     assert f'id="{service}"' in it_page
