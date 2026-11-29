@@ -40,7 +40,8 @@ namespace techninxa.Controllers
 
         public async Task<IActionResult> Home(CancellationToken ct)
         {
-            SetPage("Home", "Electrical supply and installation, manpower, networking, and IT & IoT services.");
+            SetPage("Software Development, IT & IoT Solutions",
+                "Cytech Engineering in Dhaka builds websites, mobile apps, custom software and IoT monitoring systems, and supplies industrial equipment.");
             return View("Home", await _catalogue.ListAsync(ct));
         }
 
