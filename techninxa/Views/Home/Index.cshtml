@@ -1,6 +1,7 @@
 ﻿
 @using Techninxa.Models
 @using Techninxa.Services
+@inject IWebHostEnvironment SiteEnvironment
 @model ContactMessage
 
 @{
@@ -2770,7 +2771,7 @@
              MEET THE TEAM
              ============================== -->
 
-        <div class="team-section home-team-section">
+        <div class="team-section home-team-section" id="team">
             <div class="home-team-heading reveal">
                 <div>
                     <span class="home-team-eyebrow">The people behind Cytech Engineering</span>
@@ -2808,9 +2809,7 @@
 
                     foreach (techninxa.Models.TeamMember member in (IEnumerable<techninxa.Models.TeamMember>)ViewBag.TeamMembers)
                     {
-                        var hasPhoto = !string.IsNullOrWhiteSpace(member.Image);
-                        var avatar = hasPhoto ? Url.Content(member.Image) : ItIotMedia.AvatarFor(member.Id, member.Name);
-                        var photoAlt = hasPhoto ? member.AltText ?? member.Name : $"Illustrated avatar for {member.Name}";
+                        var portrait = ItIotMedia.PortraitFor(member, SiteEnvironment.WebRootFileProvider);
                         <article class="home-team-card reveal @(teamIndex % 2 == 0 ? "reveal-delay" : "")"
                                  data-team-card
                                  data-name="@member.Name"
@@ -2819,14 +2818,14 @@
                                  data-order="@teamIndex">
                             <div class="home-team-portrait">
                                 <div class="it-media-avatar-halo" aria-hidden="true"></div>
-                                <img src="@avatar"
-                                     alt="@photoAlt"
+                                <img src="@Url.Content(portrait.Url)"
+                                     alt="@portrait.Alt"
                                      loading="lazy"
                                      decoding="async"
                                      width="420" height="420"
                                      class="it-media-team-avatar"
                                      data-it-avatar
-                                     data-it-fallback="/assets/it-iot/avatars/avatar-01.svg">
+                                     data-it-fallback="@Url.Content(portrait.FallbackUrl)">
 
                                 <span class="home-team-index">TEAM / @teamIndex.ToString("00")</span>
 
@@ -2846,60 +2845,10 @@
                                 <div class="home-team-card-footer">
                                     <span class="home-team-footer-note">@member.Department</span>
 
-                                    @if (member.Id == 1)
-                                    {
-                                        <a href="/labib" class="home-team-portfolio" aria-label="View @member.Name's portfolio">
-                                            Portfolio <span aria-hidden="true">↗</span>
-                                        </a>
-                                    }
-                                    else if (member.Id == 4)
-                                    {
-                                        <a href="/ashik" class="home-team-portfolio" aria-label="View @member.Name's portfolio">
-                                            Portfolio <span aria-hidden="true">↗</span>
-                                        </a>
-                                    }
-                                    else if (member.Id == 2)
-                                    {
-                                        <a href="/arabinda" class="home-team-portfolio" aria-label="View @member.Name's portfolio">
-                                            Portfolio <span aria-hidden="true">↗</span>
-                                        </a>
-                                    }
-                                    else if (member.Id == 3)
-                                    {
-                                        <a href="/amrin" class="home-team-portfolio" aria-label="View @member.Name's portfolio">
-                                            Portfolio <span aria-hidden="true">↗</span>
-                                        </a>
-                                    }
-                                    else if (member.Id == 5)
-                                    {
-                                        <a href="/anik" class="home-team-portfolio" aria-label="View @member.Name's portfolio">
-                                            Portfolio <span aria-hidden="true">↗</span>
-                                        </a>
-                                    }
-                                    else if (member.Id == 6)
-                                    {
-                                        <a href="/mehadi" class="home-team-portfolio" aria-label="View @member.Name's portfolio">
-                                            Portfolio <span aria-hidden="true">↗</span>
-                                        </a>
-                                    }
-                                    else if (member.Id == 10)
-                                    {
-                                        <a href="/billal" class="home-team-portfolio" aria-label="View @member.Name's portfolio">
-                                            Portfolio <span aria-hidden="true">↗</span>
-                                        </a>
-                                    }
-                                    else if (member.Id == 11)
-                                    {
-                                        <a href="/murad" class="home-team-portfolio" aria-label="View @member.Name's portfolio">
-                                            Portfolio <span aria-hidden="true">↗</span>
-                                        </a>
-                                    }
-                                    else if (member.Id == 12)
-                                    {
-                                        <a href="/nazmul" class="home-team-portfolio" aria-label="View @member.Name's portfolio">
-                                            Portfolio <span aria-hidden="true">↗</span>
-                                        </a>
-                                    }
+                                    <a asp-controller="Home" asp-action="MemberPortfolio" asp-route-id="@member.Id"
+                                       class="home-team-portfolio" aria-label="View @member.Name's portfolio">
+                                        Portfolio <span aria-hidden="true">↗</span>
+                                    </a>
                                 </div>
                             </div>
                         </article>

@@ -47,7 +47,7 @@ js = root / "techninxa/wwwroot/js/it-iot-media.js"
 
 checks = [
     ("project covers in IT homepage", "ItIotMedia.ResolveProject" in home),
-    ("avatars in IT homepage", "ItIotMedia.AvatarFor" in home),
+    ("member portraits in IT homepage", "ItIotMedia.PortraitFor" in home),
     ("project covers in project library", "ItIotMedia.ResolveProject" in library),
     ("responsive styles attached", "it-iot-media.css" in layout and css.is_file()),
     ("fallback script attached", "it-iot-media.js" in layout and js.is_file()),

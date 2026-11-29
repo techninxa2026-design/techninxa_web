@@ -25,6 +25,10 @@ public class TeamMember
 	[StringLength(500)]
 	public string? AltText { get; set; }
 
+	[StringLength(500)]
+	[Display(Name = "Portfolio link")]
+	public string? PortfolioUrl { get; set; }
+
 	public int DisplayOrder { get; set; }
 
 	public bool IsActive { get; set; } = true;

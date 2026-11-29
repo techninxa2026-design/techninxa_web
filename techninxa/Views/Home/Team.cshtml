@@ -1,4 +1,6 @@
 ﻿@using techninxa.Models
+@using Techninxa.Services
+@inject IWebHostEnvironment SiteEnvironment
 @model IEnumerable<techninxa.Models.TeamMember>
 
 @{
@@ -174,10 +176,13 @@
 
                                     <div class="team-admin-member">
 
-                                        @if (!string.IsNullOrWhiteSpace(member.Image))
+                                        @{
+                                            var portrait = ItIotMedia.PortraitFor(member, SiteEnvironment.WebRootFileProvider);
+                                        }
+                                        @if (portrait.IsPhoto)
                                         {
-                                            <img src="@member.Image"
-                                                 alt="@(string.IsNullOrWhiteSpace(member.AltText) ? member.Name : member.AltText)"
+                                            <img src="@Url.Content(portrait.Url)"
+                                                 alt="@portrait.Alt"
                                                  class="team-admin-avatar">
                                         }
                                         else

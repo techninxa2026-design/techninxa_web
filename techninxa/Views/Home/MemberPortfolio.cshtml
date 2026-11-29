@@ -1,0 +1,26 @@
+@using Techninxa.Services
+@inject IWebHostEnvironment SiteEnvironment
+@model techninxa.Models.TeamMember
+@{
+    ViewData["Title"] = $"{Model.Name} | Team portfolio";
+    ViewData["Description"] = $"{Model.Name}, {Model.Role} at Cytech Engineering.";
+    var portrait = ItIotMedia.PortraitFor(Model, SiteEnvironment.WebRootFileProvider);
+}
+<main class="inner-hero">
+    <div class="container inner-hero-grid">
+        <div>
+            <a href="/it-iot-services#team">← Back to the team</a>
+            <h1>@Model.Name</h1>
+            <p>@Model.Role · @Model.Department</p>
+        </div>
+        <div>
+            <img src="@Url.Content(portrait.Url)" alt="@portrait.Alt"
+                 width="360" height="360" style="aspect-ratio:1;object-fit:cover;border-radius:50%"
+                 data-it-avatar data-it-fallback="@Url.Content(portrait.FallbackUrl)" />
+        </div>
+    </div>
+</main>
+
+@section Scripts {
+    <script src="~/js/it-iot-media.js" asp-append-version="true"></script>
+}

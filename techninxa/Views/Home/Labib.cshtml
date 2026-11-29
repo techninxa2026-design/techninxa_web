@@ -1,10 +1,10 @@
 ﻿
 @{
     
-    ViewData["Title"] = $"{ViewBag.MemberName ?? "Team Member"} | Portfolio";
     var memberName = ViewBag.MemberName as string ?? "Sheikh Jobayer Alam";
+    ViewData["Title"] = $"{memberName} | Portfolio";
     var memberRole = ViewBag.MemberRole as string ?? "Software Developer";
-    var memberImage =  "~/team/image.png";
+    var memberImage = ViewBag.MemberImage as string ?? "~/assets/it-iot/avatars/avatar-01.svg";
     var memberBio = ViewBag.MemberBio as string ??
         "I design and build digital experiences that solve real business problems.";
 }
@@ -15,7 +15,7 @@
 
     <div class="pp-topline">
         <span>TECHNINXA <span class="pp-slash">/</span> PEOPLE</span>
-        <a href="/#team">BACK TO TEAM <span>↗</span></a>
+        <a href="/it-iot-services#team">BACK TO TEAM <span>↗</span></a>
     </div>
 
     <!-- HERO -->
@@ -56,8 +56,8 @@
         <div class="pp-hero-visual pp-reveal">
             <div class="pp-orbit pp-parallax" data-depth="0.035"></div>
             <div class="pp-portrait-wrap pp-parallax" data-depth="0.018">
-                <img src="~/assets/team/image.png"
-                     alt="@memberName"
+                <img src="@Url.Content(memberImage)"
+                     alt="@(ViewBag.MemberImageAlt as string ?? memberName)"
                      class="pp-portrait" />
             </div>
             <div class="pp-floating-note">

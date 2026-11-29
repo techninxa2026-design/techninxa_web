@@ -2,6 +2,7 @@
     ViewData["Title"] = "Sumaiya Amrin | Full-Stack Web Developer";
 
     var memberName = ViewBag.MemberName as string ?? "Sumaiya Amrin";
+    var memberImage = ViewBag.MemberImage as string ?? "~/assets/team/amrin.jpg";
     var memberRole = ViewBag.MemberRole as string ?? "Full-Stack Web Developer";
     var memberBio = ViewBag.MemberBio as string ??
         "I build responsive web experiences and full-stack applications with React, Next.js, Node.js, and modern database technologies.";
@@ -1011,7 +1012,7 @@
     <header class="sum-topline">
         <a href="/" class="sum-brand">TECHNINXA<span>.</span></a>
         <span class="sum-nav-label">DEVELOPMENT / PORTFOLIO</span>
-        <a href="/#team" class="sum-back">BACK TO TEAM ↗</a>
+        <a href="/it-iot-services#team" class="sum-back">BACK TO TEAM ↗</a>
     </header>
 
     <!-- HERO -->
@@ -1060,8 +1061,8 @@
             <div class="sum-profile-image-wrap">
                 <div class="sum-profile-image-glow"></div>
 
-                <img src="~/assets/team/amrin.jpg"
-                     alt="Sumaiya Amrin — Full-Stack Web Developer"
+                <img src="@Url.Content(memberImage)"
+                     alt="@(ViewBag.MemberImageAlt as string ?? memberName)"
                      class="sum-profile-image"
                      loading="eager" />
 

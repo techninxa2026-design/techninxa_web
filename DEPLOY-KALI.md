@@ -55,7 +55,9 @@ docker compose -p techninxa_web up -d --no-deps app
 curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8105/health/ready
 ```
 
-The catalogue migration creates a new table and imports the 38 original sections on its first run. It preserves their URLs and leaves the existing admin accounts, projects and team records in place. Use the database owner connection for the migration if the running site's SQL login has limited permissions.
+The catalogue migration creates a new table and imports the 38 original sections on its first run. The team portfolio migration adds a link field and connects existing members to their published portfolios where the repo confirms the match. The update uses the existing admin accounts, projects, team records and upload volume. Use the database owner connection for the migration if the running site's SQL login has limited permissions.
+
+On the dashboard, open **Teams → Edit** to update a member's photo or portfolio link. The public team cards use the uploaded photo and open the member's published portfolio or their Cytech profile. Keep the existing `app-uploads` volume mounted during the update.
 
 ## Set or reset an admin login
 
