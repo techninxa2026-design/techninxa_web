@@ -1,5 +1,7 @@
 ﻿@{
-    ViewData["Title"] = "SK Ashik | Web Developer";
+    var memberName = ViewBag.MemberName as string ?? "SK Ashik";
+    var memberImage = ViewBag.MemberImage as string ?? "https://skashik.netlify.app/wp-content/uploads/2024/01/3.png";
+    ViewData["Title"] = $"{memberName} | Creative Web Developer";
     Layout = null;
 
     var projectImage1 = Url.Content("~/images/ashik/1.png");
@@ -17,7 +19,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-    <title>SK Ashik | Creative Web Developer</title>
+    <title>@ViewData["Title"]</title>
 
     <meta name="description"
           content="SK Ashik is a web designer and frontend developer specializing in modern websites, web applications, React, PHP, WordPress and Laravel." />
@@ -1751,7 +1753,7 @@
                     </h1>
 
                     <p class="hero-role">
-                        Hi, I'm <span>SK Ashik</span>.
+                        Hi, I'm <span>@memberName</span>.
                     </p>
 
                     <p class="hero-description">
@@ -1800,8 +1802,8 @@
                     <div class="orbit"></div>
 
                     <div class="portrait-frame">
-                        <img src="https://skashik.netlify.app/wp-content/uploads/2024/01/3.png"
-                             alt="SK Ashik portrait"
+                        <img src="@Url.Content(memberImage)"
+                             alt="@(ViewBag.MemberImageAlt as string ?? memberName)"
                              fetchpriority="high" />
                     </div>
 

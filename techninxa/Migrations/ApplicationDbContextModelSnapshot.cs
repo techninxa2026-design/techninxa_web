@@ -158,6 +158,7 @@ internal class ApplicationDbContextModelSnapshot : ModelSnapshot
 			RelationalPropertyBuilderExtensions.HasColumnType<string>(b.Property<string>("Image").HasMaxLength(500), "nvarchar(500)");
 			RelationalPropertyBuilderExtensions.HasColumnType<bool>(b.Property<bool>("IsActive"), "bit");
 			RelationalPropertyBuilderExtensions.HasColumnType<string>(b.Property<string>("Name").IsRequired(true).HasMaxLength(150), "nvarchar(150)");
+			RelationalPropertyBuilderExtensions.HasColumnType<string>(b.Property<string>("PortfolioUrl").HasMaxLength(500), "nvarchar(500)");
 			RelationalPropertyBuilderExtensions.HasColumnType<string>(b.Property<string>("Role").IsRequired(true).HasMaxLength(200), "nvarchar(200)");
 			b.HasKey(new string[1] { "Id" });
 			RelationalEntityTypeBuilderExtensions.ToTable(b, "TeamMembers");

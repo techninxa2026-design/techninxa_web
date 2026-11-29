@@ -1,0 +1,16 @@
+@using Techninxa.Services
+@model techninxa.Models.TeamMember
+
+<div class="form-group">
+    <label asp-for="PortfolioUrl"></label>
+    <input asp-for="PortfolioUrl" class="form-control" list="team-portfolio-pages" maxlength="500"
+           placeholder="/ashik or https://example.com/portfolio" aria-describedby="team-portfolio-help" />
+    <datalist id="team-portfolio-pages">
+        @foreach (var path in TeamPortfolios.LocalViews.Keys)
+        {
+            <option value="@path"></option>
+        }
+    </datalist>
+    <p id="team-portfolio-help" class="field-help">Choose an existing Cytech portfolio or enter an HTTPS link. Leave it blank to show this member’s Cytech profile.</p>
+    <span asp-validation-for="PortfolioUrl" class="field-validation"></span>
+</div>

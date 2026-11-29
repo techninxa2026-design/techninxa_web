@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Techninxa;
 using Techninxa.Hubs;
 using Techninxa.Services;
@@ -119,6 +120,16 @@ app.Use(async (context, next) =>
     await next();
 });
 app.UseStaticFiles();
+var bundledTeamPhotos = Path.Combine(app.Environment.WebRootPath, ItIotMedia.BundledTeamPhotos);
+if (Directory.Exists(bundledTeamPhotos))
+{
+    // The uploads mount takes priority. Ship the old portraits outside it so an existing volume cannot hide them.
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(bundledTeamPhotos),
+        RequestPath = "/uploads/teams"
+    });
+}
 app.UseRateLimiter();
 app.UseAuthorization();
 app.Map("/error", () => Results.Problem("An unexpected error occurred.", statusCode: 500));

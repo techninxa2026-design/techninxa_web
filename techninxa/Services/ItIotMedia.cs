@@ -1,4 +1,6 @@
 using System;
+using Microsoft.Extensions.FileProviders;
+using techninxa.Models;
 using Techninxa.Models;
 
 namespace Techninxa.Services;
@@ -14,6 +16,10 @@ namespace Techninxa.Services;
 public static class ItIotMedia
 {
     public sealed record ProjectPreview(string Url, string Alt, bool IsIllustration);
+    public sealed record TeamPortrait(string Url, string Alt, string FallbackUrl, bool IsPhoto);
+
+    public const string BundledTeamPhotos = "assets/team/legacy";
+    private const string TeamUploads = "uploads/teams/";
 
     public static ProjectPreview ResolveProject(Project project)
     {
@@ -84,12 +90,48 @@ public static class ItIotMedia
         return false;
     }
 
-    /// <summary>
-    /// Stable local illustrated avatar for every existing or newly created
-    /// team member. These are illustrations, not claims of photographic likeness.
-    /// Uploaded photographs remain stored and editable in the admin CMS.
-    /// </summary>
-    public static string AvatarFor(int memberId, string? name)
+    public static TeamPortrait PortraitFor(TeamMember member, IFileProvider webRoot)
+    {
+        var fallback = AvatarFor(member.Id, member.Name);
+        var photo = ResolveSavedTeamPhoto(member.Image, webRoot) ?? (member.Name.Trim().ToLowerInvariant() switch
+        {
+            "sumaiya amrin" => "/assets/team/amrin.jpg",
+            "mehedi hasan" or "mehadi hasan" => "/assets/team/mehedi-hasan.jpeg",
+            _ => null
+        });
+
+        return photo is null
+            ? new TeamPortrait(fallback, $"Illustrated avatar for {member.Name}", fallback, false)
+            : new TeamPortrait(photo, string.IsNullOrWhiteSpace(member.AltText) ? member.Name : member.AltText, fallback, true);
+    }
+
+    private static string? ResolveSavedTeamPhoto(string? savedPath, IFileProvider webRoot)
+    {
+        if (string.IsNullOrWhiteSpace(savedPath))
+            return null;
+
+        var path = savedPath.Trim();
+        if (Uri.TryCreate(path, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.UserInfo.Length == 0)
+            return path;
+
+        path = path.Replace('\\', '/').TrimStart('~', '/');
+        if (path.StartsWith("wwwroot/", StringComparison.OrdinalIgnoreCase))
+            path = path["wwwroot/".Length..];
+        if (path.IndexOfAny([':', '?', '#', '%']) >= 0 || path.Split('/').Any(part => part is "" or "." or ".."))
+            return null;
+
+        if (path.StartsWith(TeamUploads, StringComparison.OrdinalIgnoreCase))
+        {
+            var fileName = path[TeamUploads.Length..];
+            path = TeamUploads + fileName;
+            if (!fileName.Contains('/') && webRoot.GetFileInfo($"{BundledTeamPhotos}/{fileName}").Exists)
+                return "/" + path;
+        }
+
+        return webRoot.GetFileInfo(path) is { Exists: true, IsDirectory: false } ? "/" + path : null;
+    }
+
+    private static string AvatarFor(int memberId, string? name)
     {
         var seed = memberId > 0 ? memberId : StableHash(name ?? "");
         var index = Math.Abs((long)seed) % 12 + 1;

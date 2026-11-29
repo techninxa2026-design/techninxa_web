@@ -21,14 +21,17 @@ namespace techninxa.Controllers
         private readonly ApplicationDbContext dbContext;
         private readonly ManagedUploads uploads;
         private readonly ILogger<HomeController> logger;
+        private readonly IWebHostEnvironment environment;
 
         private readonly IConfiguration Configuration;
-        public HomeController(ApplicationDbContext dbContext, IConfiguration configuration, ManagedUploads uploads, ILogger<HomeController> logger)
+        public HomeController(ApplicationDbContext dbContext, IConfiguration configuration, ManagedUploads uploads,
+            ILogger<HomeController> logger, IWebHostEnvironment environment)
         {
             this.dbContext = dbContext;
             Configuration = configuration;
             this.uploads = uploads;
             this.logger = logger;
+            this.environment = environment;
         }
 
         // ==============================
@@ -60,6 +63,29 @@ namespace techninxa.Controllers
 
             return View(new ContactMessage());
         }
+
+        [HttpGet("/team/{id:int}/portfolio")]
+        public async Task<IActionResult> MemberPortfolio([FromRoute] int id, CancellationToken ct)
+        {
+            var member = await dbContext.TeamMembers.AsNoTracking()
+                .SingleOrDefaultAsync(item => item.Id == id && item.IsActive, ct);
+            if (member is null)
+                return NotFound();
+
+            if (!TeamPortfolios.TryNormalize(member.PortfolioUrl, out var url) || url is null)
+                return View(member);
+
+            if (!TeamPortfolios.LocalViews.TryGetValue(url, out var view))
+                return Redirect(url);
+
+            var portrait = ItIotMedia.PortraitFor(member, environment.WebRootFileProvider);
+            ViewBag.MemberName = member.Name;
+            ViewBag.MemberRole = member.Role;
+            ViewBag.MemberImage = portrait.Url;
+            ViewBag.MemberImageAlt = portrait.Alt;
+            return View(view);
+        }
+
         // ==============================
         // MAKE A SCHEDULE
         // ==============================
@@ -1407,13 +1433,13 @@ namespace techninxa.Controllers
         [HttpPost("/Team/Create")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CreateTeam(
-            [Bind("Name,Department,Role,AltText,DisplayOrder,IsActive")] TeamMember model,
+            [Bind("Name,Department,Role,AltText,PortfolioUrl,DisplayOrder,IsActive")] TeamMember model,
             IFormFile? ImageFile)
         {
             if (HttpContext.Session.GetString("AdminLoggedIn") != "true")
                 return RedirectToAction(nameof(AdminAccess));
 
-            ValidateTeamImage(ImageFile);
+            ValidateTeamForm(model, ImageFile);
             if (!ModelState.IsValid)
                 return View(model);
 
@@ -1441,7 +1467,7 @@ namespace techninxa.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> EditTeam(
             [FromRoute] int id,
-            [Bind("Id,Name,Department,Role,AltText,DisplayOrder,IsActive")] TeamMember model,
+            [Bind("Id,Name,Department,Role,AltText,PortfolioUrl,DisplayOrder,IsActive")] TeamMember model,
             IFormFile? ImageFile)
         {
             if (HttpContext.Session.GetString("AdminLoggedIn") != "true")
@@ -1456,7 +1482,9 @@ namespace techninxa.Controllers
 
             var previousImage = member.Image;
             model.Image = previousImage;
-            ValidateTeamImage(ImageFile);
+            if (!Request.Form.ContainsKey(nameof(TeamMember.PortfolioUrl)))
+                model.PortfolioUrl = member.PortfolioUrl;
+            ValidateTeamForm(model, ImageFile);
             if (!ModelState.IsValid)
                 return View(model);
 
@@ -1490,10 +1518,14 @@ namespace techninxa.Controllers
             return RedirectToAction(nameof(Team));
         }
 
-        private void ValidateTeamImage(IFormFile? image)
+        private void ValidateTeamForm(TeamMember model, IFormFile? image)
         {
             if (image is not null && ManagedUploads.ImageError(image) is { } error)
                 ModelState.AddModelError("ImageFile", error);
+            if (TeamPortfolios.TryNormalize(model.PortfolioUrl, out var link))
+                model.PortfolioUrl = link;
+            else
+                ModelState.AddModelError(nameof(model.PortfolioUrl), "Enter a listed Cytech portfolio path or an external HTTPS portfolio link.");
         }
 
         private static void SetTeamFields(TeamMember member, TeamMember form)
@@ -1502,6 +1534,7 @@ namespace techninxa.Controllers
             member.Department = form.Department.Trim();
             member.Role = form.Role.Trim();
             member.AltText = form.AltText?.Trim();
+            member.PortfolioUrl = form.PortfolioUrl;
             member.DisplayOrder = form.DisplayOrder;
             member.IsActive = form.IsActive;
         }

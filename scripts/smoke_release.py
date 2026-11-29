@@ -173,6 +173,8 @@ request(anon, product_path, (404,))
 assert "CI Catalogue Product Revised" not in get(anon, "/networking-services")
 
 # Team upload, editing, toggling and removing the public profile.
+legacy_photo, _ = request(anon, "/uploads/teams/66ee5c6f556a4df68dde77c535745ef5.jpg", (200,))
+assert legacy_photo.headers["Content-Type"] == "image/jpeg"
 team_form = get(admin, "/Team/Create")
 team = {"Name": "CI Test Member", "Department": "Engineering", "Role": "QA Engineer",
         "DisplayOrder": "1", "IsActive": "true", "AltText": "Test member profile photo"}
@@ -180,27 +182,38 @@ image = ("ImageFile", "photo.png", "image/png", PNG)
 _, invalid = request(admin, "/Team/Create", (200,), team, token_from(team_form),
                      [("ImageFile", "invalid.png", "image/png", b"not an image")])
 assert "Choose a valid JPG, PNG or WEBP image." in invalid
+_, invalid = request(admin, "/Team/Create", (200,), {**team, "PortfolioUrl": "/arabinda"}, token_from(team_form))
+assert "Enter a listed Cytech portfolio path" in invalid
 request(admin, "/Team/Create", (302,), team, token_from(team_form), [image])
 team_list = get(admin, "/Team")
 team_row = row_for(team_list, team["Name"])
 team_id = captured(r'href="/Team/Edit/(\d+)"', team_row)
 public_team = get(anon, "/it-iot-services")
 assert "CI Test Member" in public_team
+team_portfolio = f"/team/{team_id}/portfolio"
+assert f'href="{team_portfolio}"' in public_team
 team_image = captured(r'src="(/uploads/teams/[^"]+)"\s+alt="Test member profile photo"', public_team)
 get(anon, team_image)
+profile = get(anon, team_portfolio)
+assert "CI Test Member" in profile and "QA Engineer" in profile and f'src="{team_image}"' in profile
 edit_team_path = f"/Team/Edit/{team_id}"
 team["Name"] = "Edited CI Team Member"
 team["Id"] = team_id
+team["PortfolioUrl"] = "https://portfolio.example.test/qa/"
 request(admin, edit_team_path, (302,), team, token_from(get(admin, edit_team_path)), [image])
 request(anon, team_image, (404,))
+portfolio_redirect, _ = request(anon, team_portfolio, (302,))
+assert portfolio_redirect.headers["Location"] == team["PortfolioUrl"]
 assert team["Name"] in get(anon, "/it-iot-services")
 team_token = token_from(get(admin, "/Team"))
 request(admin, f"/Team/Toggle/{team_id}", (302,), {}, team_token)
 assert team["Name"] not in get(anon, "/it-iot-services")
+request(anon, team_portfolio, (404,))
 request(admin, f"/Team/Toggle/{team_id}", (302,), {}, team_token)
 assert team["Name"] in get(anon, "/it-iot-services")
 request(admin, f"/Team/Delete/{team_id}", (302,), {}, team_token)
 assert team["Name"] not in get(admin, "/Team")
+request(anon, team_portfolio, (404,))
 
 # Portfolio cover, gallery, text, visibility and deletion.
 project_form = get(admin, "/InsertProject")

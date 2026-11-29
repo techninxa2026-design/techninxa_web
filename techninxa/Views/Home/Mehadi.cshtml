@@ -1,9 +1,9 @@
 ﻿
 @{
-    ViewData["Title"] = "Mehadi Hasan | Full Stack Web & AI Systems Developer";
+    var memberName = ViewBag.MemberName as string ?? "Mehadi Hasan";
+    ViewData["Title"] = $"{memberName} | Full Stack Web & AI Systems Developer";
     ViewData["Description"] = "Portfolio of Mehadi Hasan, a full-stack web and AI systems developer specializing in Laravel, React, RAG, real-time applications, and SaaS platforms.";
 
-    var memberName = ViewBag.MemberName as string ?? "Mehadi Hasan";
     var memberRole = ViewBag.MemberRole as string ?? "Full Stack Web & AI Systems Developer";
     var memberImage = ViewBag.MemberImage as string ?? "~/assets/team/mehedi-hasan.jpeg";
 
@@ -90,7 +90,7 @@
 
         <div class="mh-profile-image">
             <img src="@Url.Content(memberImage)"
-                 alt="@memberName"
+                 alt="@(ViewBag.MemberImageAlt as string ?? memberName)"
                  onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
 
             <div class="mh-image-placeholder">
@@ -147,7 +147,7 @@
 
         <header class="mh-topbar">
             <span>TECHNICAL PORTFOLIO <b>/</b> 2026</span>
-            <a href="/#team">TECHNINXA ↗</a>
+            <a href="/it-iot-services#team">TECHNINXA ↗</a>
         </header>
 
         <!-- HERO -->
