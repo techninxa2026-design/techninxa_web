@@ -1,6 +1,10 @@
 /* Cytech Engineering / IT & IoT media presentation
-   Scope: dynamic public project cards and team cards only.
+   Scope: public IT services, project cards and team cards.
    Real project cover assets remain separate from our illustrative UI previews. */
+.services .service-card[id] {
+  scroll-margin-top: 110px;
+}
+
 .home-projects .home-project-card,
 .project-library .library-card,
 .home-team-section .home-team-card{

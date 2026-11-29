@@ -2,45 +2,115 @@
 @using System.Linq
 @model IReadOnlyList<CatalogueCategory>
 @{
-    ViewData["Title"] = "Industrial Products, Engineering & Integration";
-    var featured = Model.OrderByDescending(x => x.Number is int number && new[] { 3, 19, 20, 23, 28, 30 }.Contains(number)).Take(6);
+    var featuredNumbers = new HashSet<int> { 3, 19, 20, 23, 28, 30 };
+    var featured = Model.OrderByDescending(item => item.Number is int number && featuredNumbers.Contains(number)).Take(6);
+    var itServices = new[]
+    {
+        (Id: "web-development", Icon: "web", Title: "Web development",
+            Description: "Business websites, customer portals and responsive web applications."),
+        (Id: "mobile-apps", Icon: "mobile", Title: "Mobile apps",
+            Description: "Flutter apps for Android and iOS, from customer apps to field tools."),
+        (Id: "custom-software", Icon: "software", Title: "Custom software",
+            Description: "Management systems, REST APIs and automation for your workflows."),
+        (Id: "iot-embedded", Icon: "iot", Title: "IoT & embedded",
+            Description: "ESP32 devices, sensor integration and remote monitoring dashboards.")
+    };
 }
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/cytech-home.css" asp-append-version="true" />
+}
+
 <div class="cy-real cy-real-home">
-    <section class="cy-real-hero">
-        <div class="cy-real-grid cy-real-shell">
-            <div class="cy-real-hero-copy">
-                <div class="cy-real-kicker"><span class="cy-real-pulse"></span> CYTECH ENGINEERING <span class="cy-real-kicker-line"></span> INDUSTRIAL SOLUTIONS</div>
-                <h1>Industrial solutions.<br><em>Engineered to perform.</em></h1>
-                <p>Industrial products, automation, instrumentation, connectivity, safety and power solutions — backed by system integration, installation, commissioning and technical support.</p>
-                <div class="cy-real-actions">
-                    <a class="cy-real-btn cy-real-btn-primary" href="/products">Explore the product catalogue <span aria-hidden="true">↗</span></a>
-                    <a class="cy-real-btn cy-real-btn-secondary" href="/contact">Request a quotation <span aria-hidden="true">↗</span></a>
+    <section class="cy-home-hero" aria-labelledby="cy-home-title">
+        <div class="cy-real-shell cy-home-hero-grid">
+            <div class="cy-home-hero-copy">
+                <h1 id="cy-home-title">Software, IT<br /><em>&amp; IoT solutions.</em></h1>
+                <p>Cytech Engineering builds business websites, mobile apps, custom software and connected monitoring systems.</p>
+                <div class="cy-home-hero-actions">
+                    <a class="cy-home-button cy-home-button-primary" href="#it-services">Explore IT services <span class="cy-home-arrow cy-home-arrow-down" aria-hidden="true"></span></a>
+                    <a class="cy-home-button cy-home-button-outline" href="/products">Industrial products <span class="cy-home-arrow" aria-hidden="true"></span></a>
                 </div>
-                <div class="cy-real-hero-foot"><span>PRODUCT CATALOGUE 2026</span><span>BASED IN MIRPUR, DHAKA</span></div>
             </div>
-            <div class="cy-real-hero-art cy-pro-hero-art">
-                <img src="@CytechVisuals.Hero" alt="Illuminated industrial refinery with processing towers and steel pipework at night; illustrative industry photography" width="1200" height="900" fetchpriority="high" decoding="async">
-                <div class="cy-pro-hero-vignette" aria-hidden="true"></div>
-                <div class="cy-pro-hero-coordinate" aria-hidden="true"><span>INDUSTRIAL / 01</span><span>2026 EDITION</span></div>
-                <div class="cy-pro-hero-photo-caption"><span class="cy-real-pulse"></span> AUTOMATION <span class="cy-pro-separator">/</span> POWER <span class="cy-pro-separator">/</span> CONNECTIVITY</div>
+            <figure class="cy-home-hero-visual">
+                <div class="cy-home-art">
+                    <img class="cy-home-art-dashboard" src="~/images/muradtask3.png" asp-append-version="true"
+                         alt="Light dashboard design with charts and an activity panel" width="974" height="653" fetchpriority="high" />
+                    <img class="cy-home-art-mobile" src="~/images/muradtask.png" asp-append-version="true"
+                         alt="Dark task dashboard displayed on a smartphone" width="984" height="736" decoding="sync" />
+                </div>
+                <figcaption><a href="#software-work">See selected work <span class="cy-home-arrow" aria-hidden="true"></span></a></figcaption>
+            </figure>
+        </div>
+    </section>
+
+    <section class="cy-home-it" id="it-services" aria-labelledby="cy-home-it-title">
+        <div class="cy-real-shell">
+            <div class="cy-home-section-head">
+                <h2 id="cy-home-it-title">IT &amp; IoT services</h2>
+                <a class="cy-home-contact-link" asp-controller="SitePages" asp-action="Contact" asp-route-service="@("IT & IoT Services")">
+                    Discuss an IT project <span class="cy-home-arrow" aria-hidden="true"></span>
+                </a>
+            </div>
+            <div class="cy-home-service-grid">
+                @foreach (var service in itServices)
+                {
+                    <a class="cy-home-service-card" href="/it-iot-services#@service.Id" aria-labelledby="home-@service.Id">
+                        <div class="cy-home-service-card-top">
+                            <span class="cy-home-service-icon cy-home-service-icon-@service.Icon" aria-hidden="true"></span>
+                            <span class="cy-home-service-arrow" aria-hidden="true"><span class="cy-home-arrow"></span></span>
+                        </div>
+                        <h3 id="home-@service.Id">@service.Title</h3>
+                        <p>@service.Description</p>
+                    </a>
+                }
             </div>
         </div>
     </section>
 
-    <section class="cy-real-proof" aria-label="Catalogue at a glance">
-        <div class="cy-real-shell cy-real-proof-inner">
-            <div><strong>@Model.Count</strong><span>Product sections in our catalogue</span></div>
-            <div><strong>05</strong><span>Service areas listed by Cytech</span></div>
-            <div><strong>07</strong><span>Industries identified in our catalogue</span></div>
-            <a href="/about">Get to know Cytech <span aria-hidden="true">↗</span></a>
+    <section class="cy-home-work" id="software-work" aria-labelledby="cy-home-work-title">
+        <div class="cy-real-shell">
+            <div class="cy-home-section-head">
+                <h2 id="cy-home-work-title">Selected software work</h2>
+                <a class="cy-home-contact-link" href="/it-iot-services#projects">View IT portfolio <span class="cy-home-arrow" aria-hidden="true"></span></a>
+            </div>
+            <div class="cy-home-work-grid">
+                <a class="cy-home-work-card" href="/murad" aria-labelledby="cy-home-dashboard-title">
+                    <div class="cy-home-work-image cy-home-work-image-dashboard">
+                        <img src="~/images/muradtask2.png" asp-append-version="true" alt="Dark analytics dashboard with charts and a navigation sidebar"
+                             width="990" height="727" loading="lazy" decoding="async" />
+                    </div>
+                    <div class="cy-home-work-copy">
+                        <div>
+                            <h3 id="cy-home-dashboard-title">Dashboard interfaces</h3>
+                            <p>UI design for business workflows, reporting and data visualisation.</p>
+                        </div>
+                        <span class="cy-home-service-arrow" aria-hidden="true"><span class="cy-home-arrow"></span></span>
+                    </div>
+                </a>
+                <a class="cy-home-work-card" href="/motoservice" aria-labelledby="cy-home-moto-title">
+                    <div class="cy-home-work-image cy-home-work-image-mobile">
+                        <img src="~/assets/projects/labib/motointerface.png" asp-append-version="true"
+                             alt="MotoServis screens for booking, workshop discovery and rider profiles"
+                             width="863" height="366" loading="lazy" decoding="async" />
+                    </div>
+                    <div class="cy-home-work-copy">
+                        <div>
+                            <h3 id="cy-home-moto-title">MotoServis mobile app</h3>
+                            <p>A Flutter concept for booking motorcycle services and finding workshops.</p>
+                        </div>
+                        <span class="cy-home-service-arrow" aria-hidden="true"><span class="cy-home-arrow"></span></span>
+                    </div>
+                </a>
+            </div>
         </div>
     </section>
 
     <section class="cy-real-section cy-real-products-section" id="product-categories">
         <div class="cy-real-shell">
             <div class="cy-real-section-head">
-                <div><span class="cy-real-eyebrow">01 / PRODUCT RANGE</span><h2>Industrial equipment.<br><em>Organized for the job.</em></h2></div>
-                <div class="cy-real-side-copy"><p>Browse real product types from the Cytech Engineering Industrial Product Catalogue 2026. Share your specifications to discuss suitability and availability.</p><a class="cy-real-text-link" href="/products">View the full catalogue <span aria-hidden="true">↗</span></a></div>
+                <h2>Industrial <em>products</em></h2>
+                <div class="cy-real-side-copy"><p>Explore automation, networking, electrical power, safety and infrastructure equipment.</p><a class="cy-real-text-link" href="/products">View the full catalogue <span aria-hidden="true">↗</span></a></div>
             </div>
             <div class="cy-real-family-grid">
                 @foreach (var family in CytechCatalogue.Families)
@@ -63,7 +133,7 @@
 
     <section class="cy-real-section cy-real-dark-section">
         <div class="cy-real-shell">
-            <div class="cy-real-section-head"><div><span class="cy-real-eyebrow">02 / SELECTED PRODUCT SECTIONS</span><h2>Built for demanding<br><em>environments.</em></h2></div><div class="cy-real-side-copy"><p>From industrial switches and PLC controls to backup power and surveillance, find the category relevant to your application.</p></div></div>
+            <div class="cy-real-section-head"><h2>Featured equipment</h2><div class="cy-real-side-copy"><p>From industrial switches and PLC controls to backup power and surveillance, find the category relevant to your application.</p></div></div>
             <div class="cy-real-featured-grid">
                 @foreach (var item in featured)
                 {
@@ -81,15 +151,13 @@
 
     <section class="cy-real-section cy-real-services" id="services">
         <div class="cy-real-shell">
-            <div class="cy-real-section-head"><div><span class="cy-real-eyebrow">03 / WHAT WE DO</span><h2>Products are only<br><em>part of the solution.</em></h2></div><div class="cy-real-side-copy"><p>Our service offering goes beyond supply. These five services are listed in Cytech's official 2026 catalogue.</p><a class="cy-real-text-link" href="/services">Explore our services <span aria-hidden="true">↗</span></a></div></div>
+            <div class="cy-real-section-head"><h2>Industrial engineering services</h2><div class="cy-real-side-copy"><p>Supply, integrate, commission and maintain equipment with Cytech Engineering.</p><a class="cy-real-text-link" href="/services">Explore industrial services <span aria-hidden="true">↗</span></a></div></div>
             <div class="cy-pro-service-grid">
-                @for (var i = 0; i < CytechCatalogue.Services.Count; i++)
+                @foreach (var item in CytechCatalogue.Services)
                 {
-                    var item = CytechCatalogue.Services[i];
                     <a href="/services#@item.Slug" class="cy-pro-service-card" aria-label="Explore @item.Name">
                         <div class="cy-pro-service-image">
                             <img src="@CytechVisuals.ServiceImage(item.Slug)" alt="@CytechVisuals.ServiceAlt(item.Slug)" loading="lazy" decoding="async" width="640" height="440">
-                            <span class="cy-pro-service-image-index">@((i + 1).ToString("D2")) / 05</span>
                         </div>
                         <div class="cy-pro-service-content">
                             <span class="cy-pro-service-line"></span>
@@ -106,7 +174,7 @@
 
     <section class="cy-real-section cy-real-industry-section">
         <div class="cy-real-shell cy-real-industry-inner">
-            <div><span class="cy-real-eyebrow">04 / INDUSTRIES</span><h2>Supporting the systems<br><em>that keep work moving.</em></h2><p>Our catalogue identifies these industries as areas served by Cytech Engineering.</p><a href="/contact" class="cy-real-text-link">Discuss your requirements <span aria-hidden="true">↗</span></a></div>
+            <div><h2>Industries we serve</h2><p>Our catalogue identifies these industries as areas served by Cytech Engineering.</p><a href="/contact" class="cy-real-text-link">Discuss your requirements <span aria-hidden="true">↗</span></a></div>
             <div class="cy-real-industries">
                 @for (var i = 0; i < CytechCatalogue.Industries.Count; i++)
                 {
@@ -118,7 +186,7 @@
 
     <section class="cy-real-cta">
         <div class="cy-real-shell cy-real-cta-inner">
-            <div><span class="cy-real-eyebrow">HAVE A TECHNICAL REQUIREMENT?</span><h2>Let's identify the right<br>product or solution.</h2><p>Send us your specifications, required quantities or project details to start a conversation.</p></div>
+            <div><h2>Tell us about your project</h2><p>Share your software requirements or equipment specifications and timeline.</p></div>
             <div class="cy-real-cta-right"><a class="cy-real-btn cy-real-btn-light" href="/contact">Request a quotation <span aria-hidden="true">↗</span></a><a href="mailto:info@cytechbd.com">info@cytechbd.com</a><a href="tel:+8801711015660">+880 1711 015660</a></div>
         </div>
     </section>

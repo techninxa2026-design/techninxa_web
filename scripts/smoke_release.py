@@ -100,10 +100,16 @@ for attempt in range(30):
 else:
     raise RuntimeError("Application not ready")
 
-for path in ["/", "/about", "/services", "/products", "/contact", "/networking-services",
-             "/electrical-supply-installation", "/it-iot-services", "/Projects", "/makeschedule",
+for path in ["/about", "/services", "/products", "/contact", "/networking-services",
+             "/electrical-supply-installation", "/Projects", "/makeschedule",
              "/AdminAccess", "/CompanyChat", "/health"]:
     get(anon, path)
+homepage = get(anon, "/")
+it_page = get(anon, "/it-iot-services")
+assert homepage.index('id="it-services"') < homepage.index('id="product-categories"')
+for service in ("web-development", "mobile-apps", "custom-software", "iot-embedded"):
+    assert f'href="/it-iot-services#{service}"' in homepage
+    assert f'id="{service}"' in it_page
 assert get(anon, "/products").count("data-cy-product-card") == 38
 assert "Industrial Networking" in get(anon, "/products/industrial-networking")
 
