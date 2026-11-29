@@ -270,6 +270,7 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
 @@media(prefers-reduced-motion:reduce){.motion-progress{display:none}.cursor-aura,.cursor-core{display:none!important}.section-orb{display:none}.flow-arrow,.hero-bottom i{animation:none!important}.hero-visual,.hero-image-shell,.float-card,.visual-card,.feature-card,.stat,.stack-item,.flow-step{transform:none!important;transition:none!important}}
 
 </style>
+    <partial name="_CardMotionAssets" />
 </head>
 <body>
 <div class="motion-progress" aria-hidden="true"></div><div class="cursor-aura" aria-hidden="true"></div><div class="cursor-core" aria-hidden="true"></div>
@@ -315,14 +316,14 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
   <div class="section-head reveal"><div><div class="eyebrow">01 / Product overview</div><h2>Not just screens.<br><em>A service journey.</em></h2></div><p>Good mobile products reduce friction between what a person needs and what they need to do next. MotoServis is structured around the real tasks of motorcycle ownership.</p></div>
   <div class="overview-grid">
    <div class="overview-copy reveal"><h3>Make routine maintenance feel <span class="serif accent">effortless.</span></h3><p>Riders can explore service options, understand what a service includes, find a workshop, choose a suitable appointment and return to their profile or service history later. The interface brings these related tasks into a single, recognizable experience.</p><p>The product concept focuses on clear hierarchy, strong calls to action, predictable steps and visible feedback—so users are not left guessing what happens after a tap.</p></div>
-   <div class="stat-grid reveal delay-1">
+   <div class="stat-grid reveal delay-1" data-card-panel="collection">
     <div class="stat"><div class="num">01</div><strong>Discover</strong><p>Explore services, promotions and nearby workshops.</p></div>
     <div class="stat"><div class="num">02</div><strong>Book</strong><p>Choose a service and move through a clear booking flow.</p></div>
     <div class="stat"><div class="num">03</div><strong>Manage</strong><p>Keep profile details and order information accessible.</p></div>
     <div class="stat"><div class="num">04</div><strong>Return</strong><p>Revisit maintenance and service information when needed.</p></div>
    </div>
   </div>
-  <div class="capability-strip reveal">
+  <div class="capability-strip reveal" data-card-panel="collection">
    <div class="capability"><span class="symbol">⌕</span><div><b>Fast discovery</b><small>Services and workshop browsing</small></div></div>
    <div class="capability"><span class="symbol">◷</span><div><b>Structured booking</b><small>Service selection to confirmation</small></div></div>
    <div class="capability"><span class="symbol">▣</span><div><b>Account hub</b><small>Profile and order access</small></div></div>
@@ -338,7 +339,7 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
    <div class="chapter"><span>01</span> THE PRODUCT</div>
    <div><h3>One app. Every step of the journey.</h3><p>Use the visuals below to tell the product story in sequence: the actual mobile interface first, the main user areas next, then the technology and feature overview.</p><div class="journey-tags"><span>Home &amp; discovery</span><span>Service booking</span><span>Workshop details</span><span>Rider profile</span></div></div>
   </div>
-  <div class="visual-stack">
+  <div class="visual-stack" data-card-gallery="Interface and user journey" data-card-size="wide">
    <figure class="visual-card reveal">
     <div class="visual-toolbar"><span><i></i> MOBILE INTERFACE / APP SCREENS</span><span class="count">01 / 04</span></div>
     <div class="visual-image app-image"><img src="/assets/projects/labib/motointerface.png" alt="MotoServis mobile app screen overview" loading="lazy" onerror="this.style.display='none';this.parentElement.nextElementSibling.style.display='block'"></div>
@@ -389,7 +390,7 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
    </div>
    <p class="arch-note">Architecture is a presentation model based on the technology concepts supplied for this project. Confirm actual package usage, integrations and layer boundaries against the source code before describing them as implemented production components.</p>
   </div>
-  <div class="visual-stack" style="margin-top:24px">
+  <div class="visual-stack" data-card-panel="collection" style="margin-top:24px">
    <figure class="visual-card reveal">
     <div class="visual-toolbar"><span><i></i> ORIGINAL ARCHITECTURE VISUAL</span><span class="count">REFERENCE</span></div>
     <div class="visual-image"><img src="/assets/projects/labib/motoarchite.png" class="wide" alt="MotoServis original development architecture diagram" loading="lazy" onerror="this.style.display='none';this.parentElement.nextElementSibling.style.display='block'"></div>
@@ -424,7 +425,7 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
   </div>
   <div class="erd-legend"><span><i></i> Primary / foreign key indicators</span><span>1 user → multiple motorcycles</span><span>Bookings connect users, workshops and services</span></div>
   <p class="erd-disclaimer">Illustrative entity relationship diagram for product communication. Table names, fields, cardinalities and key constraints should be updated to match the actual schema. For production documentation, include order items, payment records, reviews, notifications and audit fields only where they are genuinely implemented.</p>
-  <div class="visual-stack" style="margin-top:30px">
+  <div class="visual-stack" data-card-panel="collection" style="margin-top:30px">
    <figure class="visual-card reveal">
     <div class="visual-toolbar"><span><i></i> SUPPLIED DATABASE DIAGRAM</span><span class="count">ERD / SOURCE</span></div>
     <div class="visual-image"><img src="/assets/projects/labib/motoerd.png" class="wide" alt="MotoServis supplied entity relationship diagram" loading="lazy" onerror="this.style.display='none';this.parentElement.nextElementSibling.style.display='block'"></div>
@@ -438,7 +439,7 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
 <section class="section concepts">
  <div class="container">
   <div class="section-head reveal"><div><div class="eyebrow">05 / Core engineering concepts</div><h2>The craft behind<br><em>the interface.</em></h2></div><p>A professional mobile experience depends on more than attractive screens. These are the engineering ideas worth communicating to a potential client.</p></div>
-  <div class="concept-grid">
+  <div class="concept-grid" data-card-gallery="Interface concepts">
    <article class="concept-card reveal"><div class="concept-top"><span class="concept-icon">▦</span><span>CORE 01</span></div><h3>Reusable UI system</h3><p>Consistent service cards, buttons, status labels, form fields and spacing reduce visual drift and make future screens faster to build.</p></article>
    <article class="concept-card reveal delay-1"><div class="concept-top"><span class="concept-icon">⌘</span><span>CORE 02</span></div><h3>Predictable state</h3><p>Represent loading, success, validation and failure states clearly so users understand the result of an action and what to do next.</p></article>
    <article class="concept-card reveal delay-2"><div class="concept-top"><span class="concept-icon">⇄</span><span>CORE 03</span></div><h3>Separated responsibilities</h3><p>Keep presentation, application rules and data access distinct where appropriate, improving maintainability and testability.</p></article>
@@ -452,7 +453,7 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
 <section class="section section-light" id="features">
  <div class="container">
   <div class="section-head reveal"><div><div class="eyebrow">06 / Feature map</div><h2>Useful journeys.<br><em>Clearly connected.</em></h2></div><p>The feature set below reflects the supplied project concept. Connect each capability to real APIs and workflows before presenting it as live functionality.</p></div>
-  <div class="feature-grid">
+  <div class="feature-grid" data-card-gallery="MotoServis capabilities">
    <article class="feature-card reveal"><span class="index">01</span><span class="feature-icon">⌕</span><h3>Service discovery</h3><p>Browse service categories and understand the options available for a motorcycle.</p><small>FIND THE RIGHT SERVICE</small></article>
    <article class="feature-card reveal delay-1"><span class="index">02</span><span class="feature-icon">◷</span><h3>Service booking</h3><p>Move through service selection, workshop choice, scheduling and booking review.</p><small>PLAN A VISIT</small></article>
    <article class="feature-card reveal delay-2"><span class="index">03</span><span class="feature-icon">⌖</span><h3>Workshop discovery</h3><p>Present workshop details and location information to help riders choose where to go.</p><small>CHOOSE A WORKSHOP</small></article>
@@ -480,7 +481,7 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
 <section class="section stack-section" id="technology">
  <div class="container stack-grid">
   <div class="reveal"><div class="eyebrow">08 / Technology toolkit</div><h2>Built with the<br><em>right building blocks.</em></h2><p>The technology list follows the supplied MotoServis concept visuals. Keep only the libraries, services and platforms that are genuinely used in the final codebase.</p></div>
-  <div class="stack-cloud reveal delay-1">
+  <div class="stack-cloud reveal delay-1" data-card-panel="collection">
    <div class="stack-item"><span class="stack-symbol">F</span><div><b>Flutter</b><small>Cross-platform UI framework</small></div></div>
    <div class="stack-item"><span class="stack-symbol">D</span><div><b>Dart</b><small>Application language</small></div></div>
    <div class="stack-item"><span class="stack-symbol">G</span><div><b>GetX</b><small>State / navigation, if used</small></div></div>

@@ -67,7 +67,7 @@
                 {
                     var service = services.First(item => item.Slug == highlight.Slug);
                     <li>
-                        <a class="cy-home-highlight" href="@service.Url">
+                        <a class="cy-home-highlight" data-card-panel="lift" href="@service.Url">
                             <img src="@($"~/assets/home-services/{service.Slug}.webp")" asp-append-version="true"
                                  alt="" width="768" height="448" />
                             <span class="cy-home-highlight-label">
@@ -86,7 +86,7 @@
                 <h2 id="cy-home-services-title">What we provide</h2>
                 <p>Find the equipment, technical services or staff your project needs.</p>
             </div>
-            <div class="cy-home-service-grid">
+            <div class="cy-home-service-grid" data-card-gallery="Cytech services">
                 @* Industrial and networking photographs reuse the sources in CytechVisuals.
                    Manpower photo by SMKN 1 Gantar, Unsplash photo nlXv_JCfSHc.
                    The IT visual is from Cytech's dashboard portfolio. *@
@@ -116,7 +116,7 @@
             <div class="cy-home-section-head">
                 <h2 id="cy-home-resources-title">Catalogue &amp; portfolio</h2>
             </div>
-            <div class="cy-home-resources-grid">
+            <div class="cy-home-resources-grid" data-card-panel="collection">
                 <article class="cy-home-resource" id="product-categories">
                     <h3>Industrial product catalogue</h3>
                     <p>Browse equipment by product family.</p>

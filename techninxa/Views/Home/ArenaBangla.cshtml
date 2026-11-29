@@ -308,6 +308,7 @@ footer { padding:27px 0; margin-top:65px; border-top:1px solid var(--line); colo
     .reveal { opacity:1; transform:none; }
 }
 </style>
+    <partial name="_CardMotionAssets" />
 </head>
 
 <body>
@@ -381,7 +382,7 @@ footer { padding:27px 0; margin-top:65px; border-top:1px solid var(--line); colo
 </section>
 
 <div class="stats-strip">
-    <div class="container stats-grid">
+    <div class="container stats-grid" data-card-panel="collection">
         <div class="stat-item"><small>Platform</small><b>ArenaBangla Tournament HUB</b></div>
         <div class="stat-item"><small>Game community</small><b>Free Fire</b></div>
         <div class="stat-item"><small>Featured match</small><b>Bermuda Squad Challenge</b></div>
@@ -416,7 +417,7 @@ footer { padding:27px 0; margin-top:65px; border-top:1px solid var(--line); colo
             <div><div class="eyebrow">02 / Core features</div><h2>BUILT AROUND<br /><span class="accent">THE PLAYER JOURNEY.</span></h2></div>
             <p>Key experiences visible in the public-facing ArenaBangla website.</p>
         </div>
-        <div class="feature-grid">
+        <div class="feature-grid" data-card-gallery="Key features">
             <article class="feature reveal"><small>FEATURE / 01</small><h3>Room Discovery</h3><p>Browse tournament categories and navigate directly to the available match rooms.</p></article>
             <article class="feature reveal delay-1"><small>FEATURE / 02</small><h3>Match Countdown</h3><p>See the next featured drop and its countdown to help players prepare ahead of match time.</p></article>
             <article class="feature reveal delay-2"><small>FEATURE / 03</small><h3>Leaderboard</h3><p>Dedicated leaderboard navigation gives players a direct path to competitive rankings.</p></article>
@@ -433,7 +434,7 @@ footer { padding:27px 0; margin-top:65px; border-top:1px solid var(--line); colo
             <div><div class="eyebrow">03 / Room categories</div><h2>CHOOSE YOUR<br /><span class="accent">GAME MODE.</span></h2></div>
             <p>These category labels and displayed values come from the room information supplied for this case study. Availability may change on the live site.</p>
         </div>
-        <div class="room-grid">
+        <div class="room-grid" data-card-gallery="Match rooms">
             @foreach (var room in rooms)
             {
                 <article class="room reveal" style="--room-color:@room.Color">
@@ -486,12 +487,12 @@ footer { padding:27px 0; margin-top:65px; border-top:1px solid var(--line); colo
                 <a class="btn btn-primary" style="margin-top:20px" href="@roomUrl" target="_blank" rel="noopener noreferrer">Explore Tournament Rooms ↗</a>
             </article>
             <div class="match-aside">
-                <article class="aside-card reveal delay-1">
+                <article class="aside-card reveal delay-1" data-card-panel="lift">
                     <small>Competitive discovery</small>
                     <h3>Find the right room.</h3>
                     <p>Use the room categories to review player format, entry fee, and match availability on the live platform.</p>
                 </article>
-                <article class="aside-card reveal delay-2">
+                <article class="aside-card reveal delay-2" data-card-panel="lift">
                     <small>Performance visibility</small>
                     <h3>Follow the leaderboard.</h3>
                     <p>Keep rankings easy to find with a dedicated route from the main navigation.</p>
@@ -548,7 +549,7 @@ footer { padding:27px 0; margin-top:65px; border-top:1px solid var(--line); colo
             <p>Document the exact languages, frameworks, and database after verifying the project's source code.</p>
         </div>
         <div class="panel reveal">
-            <div class="stack">
+            <div class="stack" data-card-panel="collection">
                 <span class="chip">Tournament discovery</span>
                 <span class="chip">Room category navigation</span>
                 <span class="chip">Countdown presentation</span>

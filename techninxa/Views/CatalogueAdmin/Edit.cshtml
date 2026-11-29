@@ -14,7 +14,7 @@
     {
         <p><a asp-controller="SitePages" asp-action="ProductDetails" asp-route-slug="@slug">View published product</a></p>
     }
-    <form class="cy-admin-form" asp-action="@(id is null ? "Create" : "Edit")" asp-route-id="@id" method="post">
+    <form class="cy-admin-form" data-card-panel="focus" asp-action="@(id is null ? "Create" : "Edit")" asp-route-id="@id" method="post">
         @if (id is not null)
         {
             <input asp-for="Version" type="hidden" />

@@ -134,6 +134,7 @@
             .reveal { opacity:1; transform:none; }
         }
     </style>
+    <partial name="_CardMotionAssets" />
 </head>
 <body>
 <main class="case" id="caseStudy">
@@ -166,7 +167,7 @@
     </section>
 
     <section class="metrics" aria-label="Project focus">
-        <div class="wrap metric-grid">
+        <div class="wrap metric-grid" data-card-panel="collection">
             <div class="metric"><b>API-first</b><span>Backend approach</span></div>
             <div class="metric"><b>Modular</b><span>Feature boundaries</span></div>
             <div class="metric"><b>Role-aware</b><span>Access control concept</span></div>
@@ -200,7 +201,7 @@
                 <h2>Purpose-built modules.<br />One connected platform.</h2>
                 <p>A domain-oriented structure keeps commerce responsibilities easier to maintain, test and extend as the product grows.</p>
             </div>
-            <div class="cards">
+            <div class="cards" data-card-gallery="E-commerce features">
                 <article class="card reveal"><div class="icon">▦</div><h3>Product catalogue</h3><p>Create, update and publish products with SKU, descriptions, images, categories and pricing.</p></article>
                 <article class="card reveal"><div class="icon">⌕</div><h3>Search & filtering</h3><p>Support keyword search, category filters, sorting and pagination for storefront listings.</p></article>
                 <article class="card reveal"><div class="icon">♙</div><h3>Customer accounts</h3><p>Manage customer profiles, contact details, saved addresses and account-level operations.</p></article>
@@ -273,7 +274,7 @@
             </div>
             <p class="note">The diagram is an explanatory model for this case study. Replace it with the verified module and infrastructure diagram if you want to present the production implementation.</p>
 
-            <div class="stack reveal">
+            <div class="stack reveal" data-card-panel="collection">
                 <div class="stack-item"><small>Framework</small><b>NestJS / TypeScript</b><p>Organized modules, controllers, providers and dependency injection.</p></div>
                 <div class="stack-item"><small>Interface</small><b>REST / JSON</b><p>Consistent HTTP resources for frontend and mobile clients.</p></div>
                 <div class="stack-item"><small>Security</small><b>Guards & DTOs</b><p>Authentication, authorization and validated request inputs.</p></div>
@@ -316,7 +317,7 @@
                 <span class="eyebrow">06 / Engineering priorities</span>
                 <h2>Designed for reliability, not just endpoints.</h2>
             </div>
-            <div class="cards">
+            <div class="cards" data-card-gallery="E-commerce design details">
                 <article class="card reveal"><div class="icon">01</div><h3>Server-side pricing</h3><p>Calculate totals from trusted product prices and validated quantities on the backend.</p></article>
                 <article class="card reveal"><div class="icon">02</div><h3>Transactional orders</h3><p>Keep order creation and inventory updates consistent using appropriate transactions.</p></article>
                 <article class="card reveal"><div class="icon">03</div><h3>Least-privilege access</h3><p>Protect administrative operations with explicit role checks and authorization policies.</p></article>

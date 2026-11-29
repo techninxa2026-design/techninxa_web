@@ -40,7 +40,7 @@
 
     <section class="cy-pro-services-showcase" id="our-services" aria-label="Cytech Engineering services">
         <div class="cy-real-shell">
-            <div class="cy-pro-services-collection">
+            <div class="cy-pro-services-collection" data-card-gallery="Engineering services">
                 @for (var i = 0; i < CytechCatalogue.Services.Count; i++)
                 {
                     var service = CytechCatalogue.Services[i];
@@ -72,7 +72,7 @@
                 <span class="cy-real-eyebrow">02 / PRODUCT CAPABILITIES</span>
                 <h2>From the right component<br>to the right solution.</h2>
                 <p>Explore equipment types for automation and instrumentation, electrical distribution, power and backup, industrial networking, security and infrastructure.</p>
-                <div class="cy-pro-industrial-tags">
+                <div class="cy-pro-industrial-tags" data-card-panel="collection">
                     @foreach (var family in CytechCatalogue.Families)
                     {
                         var items = Model.Where(x => x.Family == family).ToList();
