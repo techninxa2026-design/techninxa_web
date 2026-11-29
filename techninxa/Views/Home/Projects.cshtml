@@ -17,15 +17,15 @@
 
 <section class="project-library section">
     <div class="container">
-        <div class="filter-bar reveal" role="tablist" aria-label="Project categories">
-            <button class="filter active" data-filter="all">All</button>
-            <button class="filter" data-filter="mobile">Mobile</button>
-            <button class="filter" data-filter="web">Web</button>
-            <button class="filter" data-filter="software">Software</button>
-            <button class="filter" data-filter="iot">IoT</button>
+        <div class="filter-bar reveal" id="projectLibraryFilters" role="group" aria-label="Project categories">
+            <button type="button" class="filter active" data-filter="all" aria-pressed="true">All</button>
+            <button type="button" class="filter" data-filter="mobile" aria-pressed="false">Mobile</button>
+            <button type="button" class="filter" data-filter="web" aria-pressed="false">Web</button>
+            <button type="button" class="filter" data-filter="software" aria-pressed="false">Software</button>
+            <button type="button" class="filter" data-filter="iot" aria-pressed="false">IoT</button>
         </div>
 
-        <div class="project-grid">
+        <div class="project-grid" id="projectLibrary" data-card-gallery="Project library">
 
     @if (Model != null && Model.Any())
     {
@@ -109,16 +109,37 @@
     }
     else
     {
-        <div class="no-projects">
+        <div class="no-projects" data-card-empty>
             <p>No projects available yet.</p>
         </div>
     }
 
 </div>
+        <p id="projectLibraryEmpty" role="status" hidden>No projects in this category.</p>
     </div>
 </section>
 
 @section Scripts {
+    <script>
+        (() => {
+            const buttons = document.querySelectorAll("#projectLibraryFilters [data-filter]");
+            const cards = [...document.querySelectorAll("#projectLibrary > [data-category]")];
+            const empty = document.getElementById("projectLibraryEmpty");
+            if (!cards.length) return;
+
+            buttons.forEach(button => button.addEventListener("click", () => {
+                const filter = button.dataset.filter;
+                for (const card of cards) {
+                    card.hidden = filter !== "all" && !card.dataset.category.split(" ").includes(filter);
+                }
+                for (const item of buttons) {
+                    item.classList.toggle("active", item === button);
+                    item.setAttribute("aria-pressed", String(item === button));
+                }
+                empty.hidden = cards.some(card => !card.hidden);
+            }));
+        })();
+    </script>
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/ScrollTrigger.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/Flip.min.js"></script>

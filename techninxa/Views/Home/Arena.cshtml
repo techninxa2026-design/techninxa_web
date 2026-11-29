@@ -22,6 +22,7 @@
         @@media(max-width:560px){.wrap{width:min(100% - 30px,var(--max))}.nav-in{height:66px}.hero{padding:58px 0 58px}h1{font-size:43px}.lead{font-size:16px}.hero-visual{margin-top:48px}.screen-nav{margin-bottom:23px}.screen-links{gap:9px;font-size:9px}.preview-grid{grid-template-columns:1fr}.preview-card{display:grid;grid-template-columns:100px 1fr}.preview-card img{height:100%;min-height:112px}.preview-copy{padding:11px}.preview-copy p{display:none}.preview-copy h3{font-size:14px}.overview-grid,.showcase{grid-template-columns:1fr}.feature-grid{grid-template-columns:1fr}.feature{min-height:auto}.arch-row{grid-template-columns:1fr}.arch-connector{height:30px}.arch-connector:before,.arch-connector:after{width:10%}.process{grid-template-columns:1fr 1fr}.section-head h2{font-size:36px}.browser-bar{height:37px}.screen{padding:16px}.float-tag{font-size:9px}.float-tag b{font-size:11px}}
         @@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}.reveal{opacity:1;transform:none}}
     </style>
+    <partial name="_CardMotionAssets" />
 </head>
 <body>
 <div class="grain"></div>
@@ -41,7 +42,7 @@
         <div class="screen-nav"><div class="screen-logo">AI <span>Knowledge Hub</span></div><div class="screen-links"><span>AI Chat</span><span>Post</span></div></div>
         <h2>Latest Blog Posts</h2><div class="screen-sub">Ideas, guides and destinations worth exploring.</div>
         <div class="search-ui"><span>⌕ &nbsp; Search anything...</span><strong>Search ↗</strong></div>
-        <div class="preview-grid">
+        <div class="preview-grid" data-card-gallery="Content previews">
             <article class="preview-card"><img src="https://images.unsplash.com/photo-1512453979798-5ea266f8880c?auto=format&fit=crop&w=700&q=80" alt="Dubai skyline at dusk" loading="lazy"><div class="preview-copy"><small>TRAVEL · DESTINATIONS</small><h3>Dubai, United Arab Emirates</h3><p>A modern city of architecture and experiences.</p></div></article>
             <article class="preview-card"><img src="https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=700&q=80" alt="Traditional Kyoto street" loading="lazy"><div class="preview-copy"><small>TRAVEL · CULTURE</small><h3>Kyoto, Japan</h3><p>Explore history, temples and traditional culture.</p></div></article>
             <article class="preview-card"><img src="https://images.unsplash.com/photo-1513415277900-a62401e19be4?auto=format&fit=crop&w=700&q=80" alt="Green mountain landscape in Bangladesh" loading="lazy"><div class="preview-copy"><small>BANGLADESH · ADVENTURE</small><h3>Bandarban, Bangladesh</h3><p>Mountain scenery and outdoor exploration.</p></div></article>
@@ -50,11 +51,11 @@
 </div></section>
 <section class="section" id="overview"><div class="wrap">
     <div class="section-head reveal"><div><div class="eyebrow">01 / Overview</div><h2>Content first.<br>Questions welcome.</h2></div><p>AI Knowledge Hub is presented as a lightweight knowledge and publishing experience. The blog page prioritizes fresh posts, clear article titles, summaries, and a search field, while the top navigation gives users a route to AI Chat and Post workflows.</p></div>
-    <div class="overview-grid"><article class="info-card reveal"><div class="number">THE CHALLENGE</div><h3>Make useful content easy to find</h3><p>When a site grows beyond a few articles, visitors need more than a long list. Search, readable summaries, consistent cards, and clear article entry points reduce friction between arriving and finding something relevant.</p></article><article class="info-card reveal"><div class="number">THE APPROACH</div><h3>Build a simple discovery loop</h3><p>Bring the latest posts into a scannable feed, make search visible, and keep AI chat and publishing in the primary navigation so browsing and contribution feel connected.</p></article></div>
+    <div class="overview-grid" data-card-panel="collection"><article class="info-card reveal"><div class="number">THE CHALLENGE</div><h3>Make useful content easy to find</h3><p>When a site grows beyond a few articles, visitors need more than a long list. Search, readable summaries, consistent cards, and clear article entry points reduce friction between arriving and finding something relevant.</p></article><article class="info-card reveal"><div class="number">THE APPROACH</div><h3>Build a simple discovery loop</h3><p>Bring the latest posts into a scannable feed, make search visible, and keep AI chat and publishing in the primary navigation so browsing and contribution feel connected.</p></article></div>
 </div></section>
 <section class="section" id="features"><div class="wrap">
     <div class="section-head reveal"><div><div class="eyebrow">02 / Product features</div><h2>Designed around<br>the next useful click.</h2></div><p>The following highlights are based on the visible blog experience. They describe the product surface without assuming undocumented implementation details.</p></div>
-    <div class="feature-grid">
+    <div class="feature-grid" data-card-gallery="Key features">
         <article class="feature reveal"><div class="feature-icon">⌕</div><h3>Searchable content</h3><p>A prominent search input helps visitors start with a topic instead of scanning every post manually.</p></article>
         <article class="feature reveal"><div class="feature-icon">▤</div><h3>Latest-post feed</h3><p>Posts are presented as a numbered, chronological list with dates and clear article titles.</p></article>
         <article class="feature reveal"><div class="feature-icon">↗</div><h3>Article detail flow</h3><p>Dedicated article links let readers move from a compact preview into the full post.</p></article>
@@ -65,7 +66,7 @@
 </div></section>
 <section class="section"><div class="wrap">
     <div class="section-head reveal"><div><div class="eyebrow">03 / Interface details</div><h2>Clear hierarchy.<br>Less cognitive load.</h2></div><p>The visual system in this case-study presentation emphasizes a predictable reading order: page heading, search, post title, supporting excerpt, then the full-article action. Replace these illustrative panels with actual screenshots for a pixel-accurate portfolio presentation.</p></div>
-    <div class="showcase"><figure class="reveal"><img src="https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=85" alt="Editorial workspace with notebook and laptop" loading="lazy"><figcaption><h3>01 — Browse and scan</h3><p>Consistent post rows make the feed easier to skim and help readers compare topics quickly.</p></figcaption></figure><figure class="reveal"><img src="https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&w=1200&q=85" alt="Abstract artificial intelligence visualization" loading="lazy"><figcaption><h3>02 — Continue the conversation</h3><p>The AI chat route extends the experience beyond static reading into a question-led interaction.</p></figcaption></figure></div>
+    <div class="showcase" data-card-gallery="Interface previews" data-card-size="wide"><figure class="reveal"><img src="https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=85" alt="Editorial workspace with notebook and laptop" loading="lazy"><figcaption><h3>01 — Browse and scan</h3><p>Consistent post rows make the feed easier to skim and help readers compare topics quickly.</p></figcaption></figure><figure class="reveal"><img src="https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&w=1200&q=85" alt="Abstract artificial intelligence visualization" loading="lazy"><figcaption><h3>02 — Continue the conversation</h3><p>The AI chat route extends the experience beyond static reading into a question-led interaction.</p></figcaption></figure></div>
 </div></section>
 <section class="section" id="architecture"><div class="wrap">
     <div class="section-head reveal"><div><div class="eyebrow">04 / Conceptual architecture</div><h2>How the experience<br>can be organized.</h2></div><p>This is a high-level product flow diagram—not a claim about the site's actual backend, database schema, or framework. Adapt the labels to match the implementation before publishing technical specifics.</p></div>
@@ -76,7 +77,7 @@
     <div class="stack reveal"><span>Responsive UI</span><span>Content management</span><span>Search workflow</span><span>AI chat integration</span><span>Article detail pages</span><span>SEO-friendly content</span></div>
     <p class="note">Portfolio tip: replace these capability labels with confirmed framework, language, database, hosting, and AI model/provider names once verified.</p>
 </div></section>
-<section class="section"><div class="wrap"><div class="process reveal">
+<section class="section"><div class="wrap"><div class="process reveal" data-card-gallery="Design process">
     <article class="step"><small>PHASE 01</small><h3>Discover</h3><p>Identify key visitor paths: browse recent content, search a subject, open a post, or enter AI chat.</p></article>
     <article class="step"><small>PHASE 02</small><h3>Structure</h3><p>Give the page a clear hierarchy with persistent navigation and repeatable article previews.</p></article>
     <article class="step"><small>PHASE 03</small><h3>Connect</h3><p>Link content discovery to article reading, publishing, and the AI conversation entry point.</p></article>

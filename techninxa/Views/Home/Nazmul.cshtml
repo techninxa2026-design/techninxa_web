@@ -1046,6 +1046,7 @@
             .detail-column:first-child, .detail-column:last-child { grid-column: auto; }
         }
     </style>
+    <partial name="_CardMotionAssets" />
 </head>
 
 <body>
@@ -1181,7 +1182,7 @@
                             its value and make a memorable first impression.
                         </p>
 
-                        <div class="feature-grid">
+                        <div class="feature-grid" data-card-gallery="Key features">
                             <div class="feature">
                                 <div class="feature-icon">✧</div>
                                 <div>
@@ -1225,7 +1226,7 @@
                             understand the agency and explore its work.
                         </p>
 
-                        <div class="process-list">
+                        <div class="process-list" data-card-panel="collection">
                             <div class="process-row">
                                 <div class="process-number">01</div>
                                 <div>
@@ -1274,7 +1275,7 @@
                     </p>
                 </div>
 
-                <div class="device-gallery">
+                <div class="device-gallery" data-card-gallery="Screen previews">
                     <div class="device-card reveal">
                         <div class="device-frame desktop">
                             <img src="/images/desktopui.png"
@@ -1311,7 +1312,7 @@
         <!-- COLOR SYSTEM / FEATURES / RESULTS -->
         <section class="details-section">
             <div class="container">
-                <div class="details-grid">
+                <div class="details-grid" data-card-panel="collection">
                     <div class="detail-column reveal">
                         <h3 class="detail-title">Color Palette</h3>
 

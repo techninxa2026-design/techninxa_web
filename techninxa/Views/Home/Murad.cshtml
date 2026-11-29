@@ -1012,6 +1012,7 @@
             .reveal { opacity: 1; transform: none; }
         }
     </style>
+    <partial name="_CardMotionAssets" />
 </head>
 <body>
     <div class="scroll-progress" id="scrollProgress"></div>
@@ -1062,7 +1063,7 @@
                         </div>
                     </div>
 
-                    <aside class="profile-card reveal delay-2" id="profileCard">
+                    <aside class="profile-card reveal delay-2" data-card-panel="lift" id="profileCard">
                         <div class="profile-top">
                             <span class="availability"><i></i> Designer profile</span>
                             <span class="pro-label">FIVERR PRO · VETTED</span>
@@ -1170,7 +1171,7 @@
                     </div>
                 </article>
 
-                <div class="project-grid">
+                <div class="project-grid" data-card-gallery="Selected projects">
                     @foreach (var project in projects.Skip(1))
                     {
                         <article class="project-card reveal">
@@ -1205,7 +1206,7 @@
                     </p>
                 </div>
 
-                <div class="challenge-grid">
+                <div class="challenge-grid" data-card-gallery="Project challenges">
                     <article class="challenge-card reveal">
                         <div class="challenge-icon">◈</div>
                         <h3>Information overload</h3>
@@ -1239,7 +1240,7 @@
                             </p>
                         </div>
 
-                        <div class="process-list">
+                        <div class="process-list" data-card-panel="collection">
                             <div class="process-item">
                                 <span class="process-number">01 / DISCOVER</span>
                                 <div>

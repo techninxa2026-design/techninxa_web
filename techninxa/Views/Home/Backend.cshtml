@@ -801,6 +801,7 @@
             .nx-reveal { opacity: 1; transform: none; }
         }
     </style>
+    <partial name="_CardMotionAssets" />
 </head>
 
 <body>
@@ -879,7 +880,7 @@
 
     <!-- PROJECT SUMMARY -->
     <section class="nx-metrics">
-        <div class="nx-wrap nx-metric-grid">
+        <div class="nx-wrap nx-metric-grid" data-card-panel="collection">
             <div class="nx-metric">
                 <b>NestJS</b>
                 <span>Backend framework</span>
@@ -944,7 +945,7 @@
                 </p>
             </div>
 
-            <div class="nx-card-grid">
+            <div class="nx-card-grid" data-card-gallery="Backend capabilities">
 
                 <article class="nx-card nx-reveal">
                     <div class="nx-icon">⌘</div>
@@ -1205,7 +1206,7 @@
                 <h2>Tools for a modern backend.</h2>
             </div>
 
-            <div class="nx-stack">
+            <div class="nx-stack" data-card-panel="collection">
                 <div class="nx-stack-item nx-reveal">
                     <small>Framework</small>
                     <b>NestJS</b>

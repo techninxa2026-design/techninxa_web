@@ -3,9 +3,17 @@
     ViewData["Description"] = "Zenesen visual design case study by MH Anik, showcasing creative direction, graphic composition, visual systems and digital communication.";
     Layout = null;
 }
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@ViewData["Title"]</title>
+    <meta name="description" content="@ViewData["Description"]">
 <style>
+body{margin:0}
 :root{--zs-bg:#100b19;--zs-panel:#191126;--zs-panel2:#211630;--zs-text:#fff8ff;--zs-muted:#bcaec8;--zs-line:rgba(242,222,255,.14);--zs-accent:#c4ff4d;--zs-accent2:#d8a7ff}
-.zenesen-case{background:var(--zs-bg);color:var(--zs-text);overflow:hidden;margin:-1rem calc(50% - 50vw) 0;font-family:inherit}
+.zenesen-case{background:var(--zs-bg);color:var(--zs-text);overflow:hidden;font-family:inherit}
 .zenesen-case *{box-sizing:border-box}.zs-wrap{width:min(1180px,calc(100% - 44px));margin:auto}
 .zs-eyebrow{display:inline-flex;gap:10px;align-items:center;color:var(--zs-accent);font-size:.76rem;letter-spacing:.18em;text-transform:uppercase;font-weight:800}.zs-eyebrow:before{content:"";width:26px;height:1px;background:currentColor}
 .zs-hero{position:relative;padding:110px 0 76px;isolation:isolate;background:radial-gradient(ellipse at 80% 18%,rgba(196,255,77,.15),transparent 34%),radial-gradient(ellipse at 12% 85%,rgba(216,167,255,.12),transparent 34%),linear-gradient(140deg,#100b19,#1b1027 60%,#100b19)}
@@ -33,6 +41,9 @@
 @@media(max-width:560px){.zs-wrap{width:min(100% - 28px,1180px)}.zs-hero h1{font-size:clamp(3rem,15vw,4.5rem)}.zs-metric-grid{grid-template-columns:repeat(2,1fr)}.zs-metric:nth-child(2){border-right:0}.zs-metric:nth-child(-n+2){border-bottom:1px solid var(--zs-line)}.zs-card-grid,.zs-process{grid-template-columns:1fr}.zs-card{min-height:0}.zs-stack{grid-template-columns:1fr 1fr}.zs-stack-item{padding:14px}.zs-section{padding:60px 0}.zs-cta{padding:25px}.zs-caption{flex-direction:column;gap:5px}.zs-sticker{width:82px;right:-5px}}
 @@media(prefers-reduced-motion:reduce){.zenesen-case *{animation:none!important;transition:none!important;scroll-behavior:auto!important}.zs-reveal{opacity:1;transform:none}}
 </style>
+    <partial name="_CardMotionAssets" />
+</head>
+<body>
 
 <main class="zenesen-case" id="zenesenCaseStudy">
     <section class="zs-hero">
@@ -57,7 +68,7 @@
         </div>
     </section>
 
-    <section class="zs-metrics"><div class="zs-wrap zs-metric-grid">
+    <section class="zs-metrics"><div class="zs-wrap zs-metric-grid" data-card-panel="collection">
         <div class="zs-metric"><b>Visual identity</b><span>Creative focus</span></div>
         <div class="zs-metric"><b>Digital-first</b><span>Presentation format</span></div>
         <div class="zs-metric"><b>Design system</b><span>Visual consistency</span></div>
@@ -75,7 +86,7 @@
 
     <section class="zs-section alt" id="zenesen-features"><div class="zs-wrap">
         <div class="zs-section-head zs-reveal"><span class="zs-eyebrow">02 / Creative capabilities</span><h2>More than a graphic.<br>A connected visual experience.</h2><p>These focus areas explain how a well-considered visual design can communicate a message and support a consistent brand presence.</p></div>
-        <div class="zs-card-grid">
+        <div class="zs-card-grid" data-card-gallery="Design capabilities">
             <article class="zs-card zs-reveal"><div class="zs-icon">Aa</div><h3>Typography & hierarchy</h3><p>Use type scale, weight and spacing to make the primary message clear and the supporting information easy to scan.</p></article>
             <article class="zs-card zs-reveal"><div class="zs-icon">◒</div><h3>Colour direction</h3><p>Build a considered palette that creates mood, supports contrast and gives the creative a recognizable tone.</p></article>
             <article class="zs-card zs-reveal"><div class="zs-icon">▧</div><h3>Composition & balance</h3><p>Arrange the visual elements with intentional alignment, rhythm and negative space.</p></article>
@@ -109,7 +120,7 @@
         </div>
         <p class="zs-diagram-note">This is a conceptual design-system illustration for explaining the project. Replace or refine the labels to reflect the actual brief, source files and design decisions for Zenesen.</p>
         <div style="height:28px"></div>
-        <div class="zs-stack zs-reveal">
+        <div class="zs-stack zs-reveal" data-card-panel="collection">
             <div class="zs-stack-item"><small>01 / Strategy</small><b>Message & audience</b><p>Clarify what the design needs to say, who it is for and the tone it should communicate.</p></div>
             <div class="zs-stack-item"><small>02 / Visuals</small><b>Colour & imagery</b><p>Define the mood and supporting visual cues that shape the creative direction.</p></div>
             <div class="zs-stack-item"><small>03 / Layout</small><b>Type & composition</b><p>Organize content through scale, alignment, contrast and deliberate spacing.</p></div>
@@ -119,7 +130,7 @@
 
     <section class="zs-section"><div class="zs-wrap">
         <div class="zs-section-head zs-reveal"><span class="zs-eyebrow">05 / Design process</span><h2>From intent to a finished visual.</h2><p>A clear way to communicate the creative workflow to potential clients, from understanding the brief through refinement and delivery.</p></div>
-        <div class="zs-process">
+        <div class="zs-process" data-card-gallery="Design process">
             <article class="zs-step zs-reveal"><b>STEP 01</b><h3>Understand</h3><p>Define the audience, communication goal, content and tone before making visual choices.</p></article>
             <article class="zs-step zs-reveal"><b>STEP 02</b><h3>Explore</h3><p>Compare reference directions, palette options, typography and possible compositions.</p></article>
             <article class="zs-step zs-reveal"><b>STEP 03</b><h3>Compose</h3><p>Bring the selected direction together with intentional hierarchy and visual balance.</p></article>
@@ -129,7 +140,7 @@
 
     <section class="zs-section alt"><div class="zs-wrap">
         <div class="zs-section-head zs-reveal"><span class="zs-eyebrow">06 / Design principles</span><h2>Every choice should earn its place.</h2></div>
-        <div class="zs-card-grid">
+        <div class="zs-card-grid" data-card-gallery="Design outcomes">
             <article class="zs-card zs-reveal"><div class="zs-icon">01</div><h3>Message before decoration</h3><p>Visual impact should reinforce the communication goal instead of distracting from it.</p></article>
             <article class="zs-card zs-reveal"><div class="zs-icon">02</div><h3>Hierarchy creates clarity</h3><p>Scale, contrast and spacing help viewers understand what matters first.</p></article>
             <article class="zs-card zs-reveal"><div class="zs-icon">03</div><h3>Consistency builds recognition</h3><p>Repeatable rules help related pieces feel like parts of one coherent visual world.</p></article>
@@ -185,3 +196,5 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && box.classList.contains('open')) closeBox(); });
 })();
 </script>
+</body>
+</html>
