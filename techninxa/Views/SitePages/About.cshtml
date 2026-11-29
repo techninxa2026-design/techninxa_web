@@ -1,4 +1,5 @@
 @using Techninxa.Services
+@model IReadOnlyList<CatalogueCategory>
 @{
     ViewData["Title"] = "About Cytech Engineering";
 }
@@ -34,14 +35,16 @@
 
     <section class="cy-real-section" style="background:#f4f7fa">
         <div class="cy-real-shell">
-            <div class="cy-real-section-head"><div><span class="cy-real-eyebrow">04 / WHAT WE SUPPLY</span><h2>38 product sections.<br><em>One connected catalogue.</em></h2></div><div class="cy-real-side-copy"><p>Discover the product types listed in Cytech Engineering's 2026 industrial catalogue.</p><a class="cy-real-text-link" href="/products">Browse our products <span aria-hidden="true">↗</span></a></div></div>
+            <div class="cy-real-section-head"><div><span class="cy-real-eyebrow">04 / WHAT WE SUPPLY</span><h2>@Model.Count product sections.<br><em>One connected catalogue.</em></h2></div><div class="cy-real-side-copy"><p>Discover the product types listed in Cytech Engineering's 2026 industrial catalogue.</p><a class="cy-real-text-link" href="/products">Browse our products <span aria-hidden="true">↗</span></a></div></div>
             <div class="cy-real-family-grid">
                 @foreach (var family in CytechCatalogue.Families)
                 {
-                    var items = CytechCatalogue.Items.Where(x => x.Family == family).ToList();
+                    var items = Model.Where(x => x.Family == family).ToList();
+                    if (items.Count == 0) { continue; }
+                    var photo = CytechProductMedia.For(items[0]);
                     <a class="cy-real-family-card cy-about-family-card" href="/products?family=@Uri.EscapeDataString(family)">
                         <div class="cy-pro-family-image">
-                            <img src="@CytechProductMedia.For(items[0].Number).Url" alt="@CytechProductMedia.For(items[0].Number).Alt" width="820" height="520" loading="lazy" decoding="async" data-cy-catalogue-photo data-fallback-src="@CytechVisuals.FamilyImage(family)" />
+                            <img src="@photo.Url" alt="@photo.Alt" width="820" height="520" loading="lazy" decoding="async" data-cy-catalogue-photo data-fallback-src="@CytechVisuals.FamilyImage(family)" />
                             <span class="cy-pro-family-photo-number">@items.Count.ToString("D2") / SECTIONS</span>
                         </div>
                         <div class="cy-pro-family-info">

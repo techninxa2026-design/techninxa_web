@@ -31,6 +31,8 @@ public class ApplicationDbContext : DbContext
 
 	public DbSet<HolidaySetting> HolidaySettings { get; set; }
 
+	public DbSet<CatalogueProduct> CatalogueProducts { get; set; }
+
 	public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
 		: base((DbContextOptions)(object)options)
 	{
@@ -39,6 +41,7 @@ public class ApplicationDbContext : DbContext
 	protected override void OnModelCreating(ModelBuilder modelBuilder)
 	{
 		base.OnModelCreating(modelBuilder);
+		modelBuilder.Entity<CatalogueProduct>().HasIndex(product => product.Slug).IsUnique();
 		modelBuilder.Entity<Project>().HasMany<ProjectMedia>((Expression<Func<Project, IEnumerable<ProjectMedia>>>)((Project p) => p.Media)).WithOne((Expression<Func<ProjectMedia, Project>>)((ProjectMedia m) => m.Project))
 			.HasForeignKey((Expression<Func<ProjectMedia, object>>)((ProjectMedia m) => m.ProjectId))
 			.OnDelete((DeleteBehavior)3);

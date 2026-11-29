@@ -1,9 +1,9 @@
 @using Techninxa.Services
 @model CatalogueCategory
 @{
-    var photo = CytechProductMedia.For(Model.Number);
+    var photo = CytechProductMedia.For(Model);
 }
-<a href="/products/@Model.Slug"
+<a asp-controller="SitePages" asp-action="ProductDetails" asp-route-slug="@Model.Slug"
    class="cy-catalogue-card cy-catalogue-card-photo"
    data-cy-product-card
    data-family="@Model.Family"
@@ -20,7 +20,10 @@
              data-cy-catalogue-photo
              data-fallback-src="@CytechVisuals.FamilyImage(Model.Family)" />
         <span class="cy-prod-photo-label">PRODUCT EXAMPLE</span>
-        <span class="cy-prod-photo-index">@Model.Number.ToString("D2") / 38</span>
+        @if (Model.Number is { } number)
+        {
+            <span class="cy-prod-photo-index">@number.ToString("D2") / 38</span>
+        }
     </div>
     <div class="cy-prod-card-body">
         <div class="cy-catalogue-card-header">

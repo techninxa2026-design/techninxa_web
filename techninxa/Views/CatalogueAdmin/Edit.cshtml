@@ -1,0 +1,65 @@
+@using Techninxa.Models
+@using Techninxa.Services
+@model CatalogueProductForm
+@{
+    var id = ViewData["ProductId"] as int?;
+    var slug = ViewData["ProductSlug"] as string;
+    ViewData["Title"] = id is null ? "Add product" : "Edit product";
+}
+
+<main class="container cy-admin">
+    <a asp-action="Index">Back to products</a>
+    <h1 class="cy-admin-title">@ViewData["Title"]</h1>
+    @if (slug is not null)
+    {
+        <p><a asp-controller="SitePages" asp-action="ProductDetails" asp-route-slug="@slug">View published product</a></p>
+    }
+    <form class="cy-admin-form" asp-action="@(id is null ? "Create" : "Edit")" asp-route-id="@id" method="post">
+        @if (id is not null)
+        {
+            <input asp-for="Version" type="hidden" />
+        }
+        <div asp-validation-summary="All" class="cy-admin-wide" role="alert"></div>
+        <div>
+            <label asp-for="Title"></label>
+            <input asp-for="Title" maxlength="150" required />
+        </div>
+        <div>
+            <label asp-for="Family"></label>
+            <select asp-for="Family" required>
+                <option value="">Select a family</option>
+                @foreach (var family in CytechCatalogue.Families)
+                {
+                    <option value="@family">@family</option>
+                }
+            </select>
+        </div>
+        <div class="cy-admin-wide">
+            <label asp-for="Description"></label>
+            <textarea asp-for="Description" rows="4" maxlength="1000" required></textarea>
+        </div>
+        <div>
+            <label asp-for="ProductTypes"></label>
+            <textarea asp-for="ProductTypes" rows="5" maxlength="4000" aria-describedby="product-types-help" required></textarea>
+            <small id="product-types-help">Enter one product type per line.</small>
+        </div>
+        <div>
+            <label asp-for="BrandNames"></label>
+            <textarea asp-for="BrandNames" rows="5" maxlength="2000" aria-describedby="brand-names-help"></textarea>
+            <small id="brand-names-help">Enter one brand per line.</small>
+        </div>
+        <div class="cy-admin-wide">
+            <label asp-for="ImageUrl"></label>
+            <input asp-for="ImageUrl" type="url" maxlength="500" aria-describedby="product-image-help" />
+            <small id="product-image-help">Optional. Paste an HTTPS image link or leave this blank to use the catalogue image.</small>
+        </div>
+        <div class="cy-admin-wide">
+            <button type="submit" class="btn btn-primary">@(id is null ? "Publish product" : "Save changes")</button>
+            <a asp-action="Index" class="btn btn-ghost">Cancel</a>
+        </div>
+    </form>
+</main>
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/cytech-admin.css" asp-append-version="true" />
+}

@@ -1,20 +1,23 @@
 @using Techninxa.Services
-@using System.Linq
-@model CatalogueCategory
+@using Techninxa.Models
+@model CatalogueProductDetails
 @{
-    ViewData["Title"] = Model.Title + " - Industrial Products";
-    var related = CytechCatalogue.Items.Where(x => x.Family == Model.Family && x.Number != Model.Number).Take(4).ToList();
-    var photo = CytechProductMedia.For(Model.Number);
-    var quoteUrl = "/contact?service=Supply%20of%20Industrial%20Products&product=" + Uri.EscapeDataString(Model.Title);
+    var product = Model.Product;
+    ViewData["Title"] = product.Title + " - Industrial Products";
+    var photo = CytechProductMedia.For(product);
+    var quoteUrl = Url.Action("Contact", "SitePages", new { service = "Supply of Industrial Products", productSlug = product.Slug });
 }
 <div class="cy-real cy-product-detail">
     <section class="cy-real-page-hero">
         <div class="cy-real-shell">
-            <nav class="cy-real-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><a href="/products">Products</a><span aria-hidden="true">/</span><span>@Model.Title</span></nav>
-            <div style="margin-top:35px"><span class="cy-real-eyebrow">CATALOGUE SECTION @Model.Number.ToString("D2") / @Model.Family</span></div>
-            <h1>@Model.Title</h1>
-            <p>@Model.Description</p>
-            <div class="cy-real-page-meta"><span>CYTECH INDUSTRIAL PRODUCT CATALOGUE 2026</span><span>SOURCE PAGE @Model.SourcePage</span></div>
+            <nav class="cy-real-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><a href="/products">Products</a><span aria-hidden="true">/</span><span>@product.Title</span></nav>
+            <div style="margin-top:35px"><span class="cy-real-eyebrow">@(product.Number is int number ? $"CATALOGUE SECTION {number:D2} / " : "")@product.Family</span></div>
+            <h1>@product.Title</h1>
+            <p>@product.Description</p>
+            @if (product.SourcePage is int sourcePage)
+            {
+                <div class="cy-real-page-meta"><span>CYTECH INDUSTRIAL PRODUCT CATALOGUE 2026</span><span>ORIGINAL SOURCE PAGE @sourcePage</span></div>
+            }
         </div>
     </section>
     <section class="cy-real-content-section">
@@ -22,22 +25,25 @@
             <div>
                 <figure class="cy-prod-detail-figure">
                     <div class="cy-prod-detail-photo">
-                        <img src="@photo.Url" alt="@photo.Alt" width="1100" height="740" decoding="async" fetchpriority="high" data-cy-catalogue-photo data-fallback-src="@CytechVisuals.FamilyImage(Model.Family)" />
+                        <img src="@photo.Url" alt="@photo.Alt" width="1100" height="740" decoding="async" fetchpriority="high" data-cy-catalogue-photo data-fallback-src="@CytechVisuals.FamilyImage(product.Family)" />
                         <span class="cy-prod-photo-label">REPRESENTATIVE EQUIPMENT</span>
                     </div>
-                    <figcaption>Example equipment image from <a href="@photo.SourcePage" target="_blank" rel="noopener noreferrer">@photo.Source</a>. Actual models and specifications require confirmation with Cytech.</figcaption>
+                    @if (!string.IsNullOrEmpty(photo.Source))
+                    {
+                        <figcaption>Example equipment image from <a href="@photo.SourcePage" target="_blank" rel="noopener noreferrer">@photo.Source</a>. Actual models and specifications require confirmation with Cytech.</figcaption>
+                    }
                 </figure>
                 <span class="cy-real-eyebrow">WHAT'S IN THIS SECTION</span>
                 <h2>Available product types in the catalogue</h2>
                 <p>The Cytech Engineering catalogue includes the following types of products and components within this section. Contact us to confirm a specific model, rating, specification or quotation.</p>
                 <ul class="cy-real-product-list">
-                    @foreach (var product in Model.Products) { <li>@product</li> }
+                    @foreach (var type in product.Products) { <li>@type</li> }
                 </ul>
-                @if (Model.Brands.Length > 0)
+                @if (product.Brands.Length > 0)
                 {
-                    <div class="cy-real-brands"><strong>Brands referenced in this catalogue section</strong>@string.Join(" · ", Model.Brands)</div>
+                    <div class="cy-real-brands"><strong>Brands referenced in this catalogue section</strong>@string.Join(" · ", product.Brands)</div>
                 }
-                <div class="cy-real-detail-note">The brands above are referenced in the supplied product catalogue. This does not establish authorized-distributor status. Product availability, prices and technical specifications require direct confirmation.</div>
+                <div class="cy-real-detail-note">Contact Cytech to confirm availability, prices, technical specifications and distributor status.</div>
             </div>
             <aside class="cy-real-detail-card">
                 <strong>REQUIRE PRODUCT INFORMATION?</strong>
@@ -47,13 +53,13 @@
             </aside>
         </div>
     </section>
-    @if (related.Count > 0)
+    @if (Model.RelatedProducts.Count > 0)
     {
         <section class="cy-real-section" style="background:#f5f8fb">
             <div class="cy-real-shell">
-                <div class="cy-real-section-head"><div><span class="cy-real-eyebrow">EXPLORE RELATED SECTIONS</span><h2>More in @Model.Family</h2></div><a href="/products?family=@Uri.EscapeDataString(Model.Family)" class="cy-real-text-link">Browse family <span aria-hidden="true">↗</span></a></div>
+                <div class="cy-real-section-head"><div><span class="cy-real-eyebrow">EXPLORE RELATED SECTIONS</span><h2>More in @product.Family</h2></div><a href="/products?family=@Uri.EscapeDataString(product.Family)" class="cy-real-text-link">Browse family <span aria-hidden="true">↗</span></a></div>
                 <div class="cy-catalogue-grid">
-                    @foreach (var item in related)
+                    @foreach (var item in Model.RelatedProducts)
                     {
                         <partial name="_CatalogueProductCard" model="item" />
                     }

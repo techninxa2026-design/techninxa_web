@@ -9,16 +9,10 @@
 <section class="login-section">
     <div class="container login-container">
         <div class="login-card">
-              @if (TempData["LoginError"] != null)
-{
-    <p class="login-error-message mb-4">
-        @TempData["LoginError"]
-    </p>
-}
             <div class="login-form-wrapper">
 
                 <div class="login-header">
-                    <span class="login-kicker">ACCOUNT ACCESS</span>
+                    <span class="login-kicker">ADMIN ACCESS</span>
 
                     <h1>Welcome <span>back.</span></h1>
 
@@ -56,19 +50,6 @@
         </div>
 
         <span asp-validation-for="Password" class="field-error"></span>
-    </div>
-
-    <div class="login-options">
-
-        <label class="remember-me">
-            <input for="RememberMe" />
-            <span>Remember me</span>
-        </label>
-
-        <a href="#" class="forgot-password">
-            Forgot password?
-        </a>
-
     </div>
 
     <button type="submit" class="login-submit">

@@ -29,40 +29,42 @@ namespace techninxa.Controllers
 
         private readonly ApplicationDbContext _db;
         private readonly ILogger<SitePagesController> _logger;
+        private readonly ProductCatalogue _catalogue;
 
-        public SitePagesController(ApplicationDbContext db, ILogger<SitePagesController> logger)
+        public SitePagesController(ApplicationDbContext db, ILogger<SitePagesController> logger, ProductCatalogue catalogue)
         {
             _db = db;
             _logger = logger;
+            _catalogue = catalogue;
         }
 
-        public IActionResult Home()
+        public async Task<IActionResult> Home(CancellationToken ct)
         {
             SetPage("Home", "Electrical supply and installation, manpower, networking, and IT & IoT services.");
-            return View("Home");
+            return View("Home", await _catalogue.ListAsync(ct));
         }
 
         [HttpGet("/about")]
-        public IActionResult About()
+        public async Task<IActionResult> About(CancellationToken ct)
         {
             SetPage("About", "Learn about Cytech Engineering and its four technical service divisions.");
-            return View("About");
+            return View("About", await _catalogue.ListAsync(ct));
         }
 
         [HttpGet("/contact")]
-        public IActionResult Contact()
+        public async Task<IActionResult> Contact(CancellationToken ct)
         {
             SetPage("Contact", "Contact Cytech Engineering about electrical, manpower, networking or IT & IoT requirements.");
             var requestedDivision = Request.Query["service"].ToString();
-            var requestedProduct = CytechCatalogue.FindByTitle(Request.Query["product"].ToString());
+            var requestedProduct = await _catalogue.FindForInquiryAsync(Request.Query["productSlug"].ToString(), Request.Query["product"].ToString(), ct);
             var model = new CorporateInquiryViewModel
             {
                 ServiceDivision = Divisions.Contains(requestedDivision, StringComparer.Ordinal)
                     ? requestedDivision
                     : requestedProduct != null ? "Supply of Industrial Products" : string.Empty,
-                InquiryType = requestedProduct != null ? "Request a quotation" : "Request a quotation",
+                InquiryType = "Request a quotation",
                 Details = requestedProduct != null
-                    ? $"Please provide a quotation and availability for {requestedProduct.Title} (catalogue category {requestedProduct.Number:D2})."
+                    ? $"Please provide a quotation and availability for {requestedProduct.Title}."
                     : string.Empty
             };
             return View("Contact", model);
@@ -134,27 +136,29 @@ namespace techninxa.Controllers
         }
 
         [HttpGet("/products")]
-        public IActionResult Products()
+        public async Task<IActionResult> Products(CancellationToken ct)
         {
-            SetPage("Products", "Explore 38 product sections from the Cytech Engineering Industrial Product Catalogue 2026.");
-            return View("Products", CytechCatalogue.Items);
+            SetPage("Products", "Explore the Cytech Engineering industrial product catalogue.");
+            return View("Products", await _catalogue.ListAsync(ct));
         }
 
         [HttpGet("/products/{slug}")]
-        public IActionResult ProductDetails(string slug)
+        public async Task<IActionResult> ProductDetails(string slug, CancellationToken ct)
         {
-            var item = CytechCatalogue.Find(slug);
+            var products = await _catalogue.ListAsync(ct);
+            var item = products.FirstOrDefault(product => string.Equals(product.Slug, slug, StringComparison.OrdinalIgnoreCase));
             if (item == null) return NotFound();
-            SetPage(item.Title, $"{item.Description} Equipment categories from the Cytech Engineering 2026 catalogue.");
+            SetPage(item.Title, item.Description);
             ViewData["ActiveProductSection"] = item.Family;
-            return View("ProductDetails", item);
+            var related = products.Where(product => product.Family == item.Family && product.Slug != item.Slug).Take(4).ToArray();
+            return View("ProductDetails", new CatalogueProductDetails(item, related));
         }
 
         [HttpGet("/services")]
-        public IActionResult Services()
+        public async Task<IActionResult> Services(CancellationToken ct)
         {
             SetPage("Services", "Cytech Engineering supplies industrial products and provides system integration, installation, commissioning, maintenance, support and technical consultation.");
-            return View("Services", CytechCatalogue.Services);
+            return View("Services", await _catalogue.ListAsync(ct));
         }
 
         private void SetPage(string title, string description)

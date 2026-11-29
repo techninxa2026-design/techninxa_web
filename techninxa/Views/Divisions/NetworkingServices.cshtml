@@ -1,9 +1,10 @@
 @using Techninxa.Services
 @using System.Linq
+@model IReadOnlyList<CatalogueCategory>
 @{
     ViewData["Title"] = "Industrial Networking & Structured Cabling";
     var ids = new[] { 1, 7, 8, 9, 12, 13, 18, 19, 26, 27 };
-    var categories = CytechCatalogue.Items.Where(x => ids.Contains(x.Number)).ToList();
+    var categories = Model.Where(x => (x.Number is int number && ids.Contains(number)) || (x.Number is null && x.Family == "Networking & Connectivity")).ToList();
 }
 <div class="cy-real">
     <section class="cy-real-page-hero">

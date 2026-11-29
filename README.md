@@ -7,15 +7,16 @@ ASP.NET Core MVC (.NET 10), Razor, EF Core SQL Server, and SignalR.
 - `/`: industrial engineering corporate homepage
 - `/about`: catalogue-verified company profile and industries
 - `/services`: product supply, integration, installation/commissioning, maintenance/support, technical consultation
-- `/products`: searchable/filterable industrial product catalogue (38 source sections)
+- `/products`: searchable industrial product catalogue, initially populated with all 38 source sections
 - `/products/{slug}`: product-section details, listed component types, brand references and quotation links
 - `/contact`: corporate inquiry form (saves into existing `ContactMessages` table)
 - `/networking-services`, `/electrical-supply-installation`: focused product collections
 - `/it-iot-services`: existing IT/IoT portfolio and original administrative backend (preserved)
+- `/AdminAccess`: sign in to the dashboard and manage catalogue products, portfolio projects, team members, inquiries and scheduling
 
 ## Source of corporate information
 
-The supplied **Cytech Engineering Industrial Product Catalogue 2026** is the authority for the public industrial product range. Its numbered sections 01-38 occupy PDF pages 2-39. Page 40 provides the company description, five services, seven industry areas and contact information. `techninxa/Services/CytechCatalogue.cs` keeps that source-aligned data in one place.
+The original industrial product range comes from the **Cytech Engineering Industrial Product Catalogue 2026**, numbered sections 01–38 on PDF pages 2–39. The catalogue migration imports these sections into SQL Server with their original URLs. Dashboard edits update the public catalogue. Page 40 supplies the company description, five services, seven industry areas and contact information.
 
 Product families are navigation groupings created for this website. They are **not** additional claims in the PDF. Brand names are catalogue references, not evidence of authorized dealership status. No prices, SKU stock levels or certifications have been invented.
 
@@ -27,7 +28,7 @@ dotnet build techninxa.sln --configuration Release
 dotnet run --project techninxa/techninxa.csproj
 ```
 
-The application needs SQL Server connection settings from local/environment configuration. **Do not commit credentials.** The corporate home, About, Services and Products pages do not query SQL Server; contact submission does.
+The application needs a SQL Server connection string and the database migrations applied. Keep credentials in local or deployment configuration.
 
 ## Styling
 

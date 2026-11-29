@@ -1,4 +1,5 @@
 ﻿@using Techninxa.Models
+@using Microsoft.AspNetCore.Mvc.Rendering
 @model Project
 
 @{
@@ -651,7 +652,7 @@
             @Html.AntiForgeryToken()
             <input type="hidden" asp-for="Id" />
 
-            <div asp-validation-summary="ModelOnly"
+            <div asp-validation-summary="All"
                  class="edit-validation-summary"></div>
 
             <div class="edit-layout">
@@ -780,6 +781,13 @@
                                       class="edit-validation"></span>
                             </div>
 
+                            <div class="edit-field">
+                                <label asp-for="NextProjectId" class="edit-label">Next project</label>
+                                <select asp-for="NextProjectId" asp-items="@(ViewData["NextProjects"] as SelectList)" class="edit-select">
+                                    <option value="">None</option>
+                                </select>
+                            </div>
+
                         </div>
                     </section>
 
@@ -807,7 +815,7 @@
                                 <textarea asp-for="ShortDescription"
                                           class="edit-textarea"
                                           rows="3"
-                                          maxlength="500"
+                                          maxlength="300"
                                           placeholder="A concise overview of the project..."></textarea>
 
                                 <span asp-validation-for="ShortDescription"

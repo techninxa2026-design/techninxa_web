@@ -15,28 +15,32 @@
         <nav class="dashboard-nav">
 
             <form asp-controller="Home" asp-action="AdminLogout" method="post"><button type="submit">Sign out</button></form>
+            <a asp-controller="CatalogueAdmin" asp-action="Index" class="dashboard-nav-link">
+                <span>▤</span>
+                <span>Manage Products</span>
+            </a>
             <a href="/InsertProject" class="dashboard-nav-link">
                 <span>＋</span>
                 <span>Add Project</span>
             </a>
-            <a href="/ProjectList" class="dashboard-nav-link" style="margin-top: 50px">
+            <a href="/ProjectList" class="dashboard-nav-link">
                 <span>Project List</span>
             </a>
-            <a href="/setholydays" class="dashboard-nav-link" style="margin-top: 50px">
+            <a href="/setholydays" class="dashboard-nav-link">
                 <span>Set Holidays</span>
             </a>
-             <a href="/Team" class="dashboard-nav-link" style="margin-top: 50px">
+             <a href="/Team" class="dashboard-nav-link">
                 <span>Teams</span>
             </a>
-            <a href="/timeslots" class="dashboard-nav-link" style="margin-top: 50px">
+            <a href="/timeslots" class="dashboard-nav-link">
                 <span>Time Slots</span>
             </a>
 
-            <a href="/meetingstojoin" class="dashboard-nav-link" style="margin-top: 50px">
+            <a href="/meetingstojoin" class="dashboard-nav-link">
                 <span>Meetings to Join</span>
             </a>
-            <a href="/clientsmesseges" class="dashboard-nav-link" style="margin-top: 50px">
-                <span>Client Messeges</span>
+            <a href="/clientsmesseges" class="dashboard-nav-link">
+                <span>Client Inquiries</span>
             </a>
 
         </nav>

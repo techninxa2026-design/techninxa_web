@@ -1,0 +1,52 @@
+@using Techninxa.Models
+@model IReadOnlyList<CatalogueProduct>
+@{
+    ViewData["Title"] = "Manage products";
+}
+
+<main class="container cy-admin">
+    <a asp-controller="Home" asp-action="Dashboard">Back to dashboard</a>
+    <div class="cy-admin-heading">
+        <h1>Manage products</h1>
+        <a asp-action="Create" class="btn btn-primary">Add product</a>
+    </div>
+    @if (TempData["ProductStatus"] is string status)
+    {
+        <p role="status">@status</p>
+    }
+    @if (Model.Count == 0)
+    {
+        <p>The product catalogue is empty.</p>
+    }
+    else
+    {
+        <div class="cy-admin-table">
+            <table>
+                <caption hidden>Published catalogue products</caption>
+                <thead><tr><th scope="col">Product</th><th scope="col">Family</th><th scope="col">Actions</th></tr></thead>
+                <tbody>
+                @foreach (var product in Model)
+                {
+                    <tr>
+                        <th scope="row"><a asp-controller="SitePages" asp-action="ProductDetails" asp-route-slug="@product.Slug">@product.Title</a></th>
+                        <td>@product.Family</td>
+                        <td>
+                            <div class="cy-admin-actions">
+                                <a asp-action="Edit" asp-route-id="@product.Id" class="btn btn-ghost">Edit</a>
+                                <form asp-action="Delete" asp-route-id="@product.Id" method="post" onsubmit="return confirm('Remove this product from the public catalogue?');">
+                                    <input type="hidden" name="version" value="@Convert.ToBase64String(product.Version)" />
+                                    <button type="submit" class="btn cy-admin-delete">Delete</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</main>
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/cytech-admin.css" asp-append-version="true" />
+}

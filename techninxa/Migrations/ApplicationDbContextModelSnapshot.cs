@@ -11,8 +11,24 @@ internal class ApplicationDbContextModelSnapshot : ModelSnapshot
 {
 	protected override void BuildModel(ModelBuilder modelBuilder)
 	{
-		modelBuilder.HasAnnotation("ProductVersion", (object)"10.0.1").HasAnnotation("Relational:MaxIdentifierLength", (object)128);
+		modelBuilder.HasAnnotation("ProductVersion", (object)"10.0.12").HasAnnotation("Relational:MaxIdentifierLength", (object)128);
 		SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder, 1L, 1);
+		modelBuilder.Entity("Techninxa.Models.CatalogueProduct", b =>
+		{
+			b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
+			b.Property<int?>("SourceNumber").HasColumnType("int");
+			b.Property<string>("Slug").IsRequired().HasMaxLength(160).HasColumnType("nvarchar(160)");
+			b.Property<string>("Title").IsRequired().HasMaxLength(150).HasColumnType("nvarchar(150)");
+			b.Property<string>("Family").IsRequired().HasMaxLength(80).HasColumnType("nvarchar(80)");
+			b.Property<string>("Description").IsRequired().HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+			b.Property<string>("ProductTypes").IsRequired().HasMaxLength(4000).HasColumnType("nvarchar(4000)");
+			b.Property<string>("BrandNames").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+			b.Property<string>("ImageUrl").HasMaxLength(500).HasColumnType("nvarchar(500)");
+			b.Property<byte[]>("Version").IsRequired().IsRowVersion().HasColumnType("rowversion");
+			b.HasKey("Id");
+			b.HasIndex("Slug").IsUnique();
+			b.ToTable("CatalogueProducts");
+		});
 		modelBuilder.Entity("Techninxa.Models.ContactMessage", (Action<EntityTypeBuilder>)((EntityTypeBuilder b) =>
 		{
 			RelationalPropertyBuilderExtensions.HasColumnType<int>(b.Property<int>("Id").ValueGeneratedOnAdd(), "int");

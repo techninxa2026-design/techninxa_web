@@ -10,7 +10,8 @@ using Techninxa.Hubs;
 using Techninxa.Services;
 
 var migrateOnly = args.Contains("--migrate");
-var builder = WebApplication.CreateBuilder(args.Where(x => x != "--migrate").ToArray());
+var resetAdmin = args.Contains("--reset-admin");
+var builder = WebApplication.CreateBuilder(args.Where(x => x is not ("--migrate" or "--reset-admin")).ToArray());
 var connection = builder.Configuration.GetConnectionString("DefaultConnection");
 if (string.IsNullOrWhiteSpace(connection))
     throw new InvalidOperationException("Set ConnectionStrings__DefaultConnection.");
@@ -28,6 +29,8 @@ builder.Services.AddAuthentication("CompanyChat").AddCookie("CompanyChat", optio
 });
 builder.Services.AddAuthorization();
 builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(connection));
+builder.Services.AddScoped<ProductCatalogue>();
+builder.Services.AddScoped<ManagedUploads>();
 builder.Services.AddDistributedMemoryCache();
 var edge = builder.Configuration.GetValue<bool>("ReverseProxy:EdgeTerminatesHttps");
 builder.Services.AddSession(options =>
@@ -74,12 +77,15 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 var app = builder.Build();
-if (migrateOnly)
+if (migrateOnly || resetAdmin)
 {
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    await db.Database.MigrateAsync();
-    await AdminCredentials.BootstrapAsync(db, app.Configuration);
+    if (migrateOnly)
+        await db.Database.MigrateAsync();
+
+    if (await AdminCredentials.BootstrapAsync(db, app.Configuration, required: resetAdmin))
+        Console.WriteLine("Admin credentials saved. Sign in at /AdminAccess.");
     return;
 }
 if (edge) app.UseForwardedHeaders();
