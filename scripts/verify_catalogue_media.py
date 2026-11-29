@@ -5,10 +5,10 @@ import re
 import sys
 
 root = Path(__file__).resolve().parents[1]
-catalogue = (root / "techninxa/Services/CytechCatalogue.cs").read_text(encoding="utf-8")
+catalogue = next((root / "techninxa/Migrations").glob("*_ManageProductCatalogue.cs")).read_text(encoding="utf-8")
 media = (root / "techninxa/Services/CytechProductMedia.cs").read_text(encoding="utf-8")
 
-sections = [int(n) for n in re.findall(r'new CatalogueCategory\(\s*(\d+),', catalogue)]
+sections = [int(n) for n in re.findall(r'^\s*\{\s*(\d+),\s*"', catalogue, re.MULTILINE)]
 photos = re.findall(r'\[(\d+)\]\s*=\s*new CytechProductPhoto\("([^"]+)"', media)
 ids = [int(n) for n, _ in photos]
 

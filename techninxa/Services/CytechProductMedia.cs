@@ -62,6 +62,15 @@ public static class CytechProductMedia
             ? image
             : throw new ArgumentOutOfRangeException(nameof(number), "No catalogue photo found.");
 
+    public static CytechProductPhoto For(CatalogueCategory item)
+    {
+        if (item.ImageUrl is { } imageUrl)
+            return new CytechProductPhoto(imageUrl, item.Title, string.Empty, string.Empty);
+        if (item.Number is { } number && Photos.TryGetValue(number, out var photo))
+            return photo;
+        return new CytechProductPhoto(CytechVisuals.FamilyImage(item.Family), item.Family, string.Empty, string.Empty);
+    }
+
     public static bool HasImage(int number) => Photos.ContainsKey(number);
 
     public static int ImageCount => Photos.Count;

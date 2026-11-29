@@ -1,26 +1,34 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Authentication;
 using System.Security.Claims;
 using Microsoft.AspNetCore.RateLimiting;
 using System.ComponentModel.DataAnnotations;
+using System.Data;
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using System.Text.RegularExpressions;
 using techninxa.Models;
 using Techninxa;
 using Techninxa.Models;
+using Techninxa.Services;
 
 namespace techninxa.Controllers
 {
     public class HomeController : Controller
     {
         private readonly ApplicationDbContext dbContext;
+        private readonly ManagedUploads uploads;
+        private readonly ILogger<HomeController> logger;
 
         private readonly IConfiguration Configuration;
-        public HomeController(ApplicationDbContext dbContext, IConfiguration configuration)
+        public HomeController(ApplicationDbContext dbContext, IConfiguration configuration, ManagedUploads uploads, ILogger<HomeController> logger)
         {
             this.dbContext = dbContext;
             Configuration = configuration;
+            this.uploads = uploads;
+            this.logger = logger;
         }
 
         // ==============================
@@ -528,593 +536,175 @@ namespace techninxa.Controllers
             });
         }
 
-        // ==============================
-        // INSERT PROJECT - PROTECTED
-        // ==============================
-        [Route("/InsertProject")]
-        public IActionResult AddProjects()
+        [HttpGet("/InsertProject")]
+        public async Task<IActionResult> AddProjects()
         {
-            // Check if admin is logged in
             if (HttpContext.Session.GetString("AdminLoggedIn") != "true")
-            {
-                return RedirectToAction("AdminAccess");
-            }
+                return RedirectToAction(nameof(AdminAccess));
 
-            return View();
+            return await ShowAddProjectAsync(new ProjectCreateViewModel());
         }
-        // ==============================
-        // ADD PROJECT - POST
-        // ==============================
+
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [RequestSizeLimit(ManagedUploads.MaxProjectRequestBytes)]
         public async Task<IActionResult> AddProject(ProjectCreateViewModel model)
         {
-            // ==========================================
-            // CHECK ADMIN LOGIN
-            // ==========================================
-
             if (HttpContext.Session.GetString("AdminLoggedIn") != "true")
+                return RedirectToAction(nameof(AdminAccess));
+
+            var hero = model.HeroImage;
+            if (hero is null)
+                ModelState.AddModelError(nameof(model.HeroImage), "Choose a project cover.");
+            else if (ManagedUploads.ImageError(hero) is { } heroError)
+                ModelState.AddModelError(nameof(model.HeroImage), heroError);
+
+            foreach (var image in model.Images)
             {
-                return RedirectToAction("AdminAccess");
+                if (ManagedUploads.ImageError(image) is { } error)
+                    ModelState.AddModelError(nameof(model.Images), $"{Path.GetFileName(image.FileName)}: {error}");
             }
 
-
-            // ==========================================
-            // HERO IMAGE REQUIRED
-            // ==========================================
-
-            if (model.HeroImage == null || model.HeroImage.Length == 0)
+            foreach (var video in model.Videos)
             {
-                ModelState.AddModelError(
-                    "HeroImage",
-                    "Hero image is required."
-                );
+                if (video.Length is 0 or > ManagedUploads.MaxVideoBytes ||
+                    video.ContentType.ToLowerInvariant() is not ("video/mp4" or "video/webm" or "video/quicktime"))
+                    ModelState.AddModelError(nameof(model.Videos), "Choose MP4, WEBM or MOV videos of 50 MB or less.");
             }
 
+            var technologies = model.Technologies
+                .Where(item => !string.IsNullOrWhiteSpace(item)).Select(item => item.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (technologies.Any(item => item.Length > 100))
+                ModelState.AddModelError(nameof(model.Technologies), "Technology names must be 100 characters or fewer.");
+            if (model.FeatureTitles.Any(item => item?.Trim().Length > 150))
+                ModelState.AddModelError(nameof(model.FeatureTitles), "Feature titles must be 150 characters or fewer.");
 
-            // ==========================================
-            // IF MODEL VALIDATION FAILED
-            // ==========================================
+            ValidateProjectUrl(model.ProjectUrl);
+            await ValidateNextProjectAsync(model.NextProject);
 
-            if (!ModelState.IsValid || model.HeroImage == null || model.HeroImage.Length == 0)
-                return View("AddProjects", model);
-
-
-            // ==========================================
-            // ALLOWED FILE TYPES
-            // ==========================================
-
-            string[] allowedImageTypes =
-            {
-        "image/jpeg",
-        "image/png",
-        "image/webp"
-    };
-
-            string[] allowedVideoTypes =
-            {
-        "video/mp4",
-        "video/webm",
-        "video/quicktime"
-    };
-
-
-            // ==========================================
-            // VALIDATE HERO IMAGE
-            // ==========================================
-
-            if (!allowedImageTypes.Contains(
-                model.HeroImage!.ContentType.ToLowerInvariant()))
-            {
-                ModelState.AddModelError(
-                    "HeroImage",
-                    "Only JPG, PNG and WEBP images are allowed."
-                );
-
-                return View("AddProjects", model);
-            }
-
-
-            // Maximum 5 MB
-            const long maxHeroSize = 5 * 1024 * 1024;
-
-            if (model.HeroImage.Length > maxHeroSize)
-            {
-                ModelState.AddModelError(
-                    "HeroImage",
-                    "Hero image cannot be larger than 5 MB."
-                );
-
-                return View("AddProjects", model);
-            }
-
-
-            // ==========================================
-            // GENERATE SLUG
-            // ==========================================
-
-            string slug;
-
-            if (string.IsNullOrWhiteSpace(model.Slug))
-            {
-                slug = GenerateSlug(model.Title);
-            }
-            else
-            {
-                slug = GenerateSlug(model.Slug);
-            }
-
-
-            // ==========================================
-            // MAKE SLUG UNIQUE
-            // ==========================================
-
-            string baseSlug = slug;
-            int slugNumber = 1;
-
-            while (await dbContext.Projects.AnyAsync(
-                p => p.Slug == slug))
-            {
-                slug = $"{baseSlug}-{slugNumber}";
-                slugNumber++;
-            }
-
-
-            // ==========================================
-            // CREATE PROJECT
-            // ==========================================
+            if (!ModelState.IsValid || hero is null)
+                return await ShowAddProjectAsync(model);
 
             var project = new Project
             {
                 Title = model.Title.Trim(),
-
                 Category = model.Category.Trim(),
-
-                Client = string.IsNullOrWhiteSpace(model.Client)
-                    ? null
-                    : model.Client.Trim(),
-
+                Client = model.Client?.Trim(),
                 Year = model.Year,
-
-                ProjectUrl = string.IsNullOrWhiteSpace(model.ProjectUrl)
-                    ? null
-                    : model.ProjectUrl.Trim(),
-
-                ShortDescription =
-                    string.IsNullOrWhiteSpace(model.ShortDescription)
-                        ? null
-                        : model.ShortDescription.Trim(),
-
-                Overview =
-                    string.IsNullOrWhiteSpace(model.Overview)
-                        ? null
-                        : model.Overview.Trim(),
-
-                Slug = slug,
-
-                Status = model.Status == "published"
-                    ? "published"
-                    : "draft",
-
-                NextProjectId = model.NextProject,
-
-                CreatedAt = DateTime.UtcNow,
-
-                UpdatedAt = null,
-
-                PublishedAt =
-                    model.Status == "published"
-                        ? DateTime.UtcNow
-                        : null
+                ProjectUrl = model.ProjectUrl?.Trim(),
+                ShortDescription = model.ShortDescription?.Trim(),
+                Overview = model.Overview?.Trim(),
+                Status = model.Status == "published" ? "published" : "draft",
+                PublishedAt = model.Status == "published" ? DateTime.UtcNow : null,
+                NextProjectId = model.NextProject
             };
-
-
-            // ==========================================
-            // ADD PROJECT TO DATABASE
-            // ==========================================
-
-            dbContext.Projects.Add(project);
-
-            await dbContext.SaveChangesAsync();
-
-
-            // At this point project.Id exists
-            // ==========================================
-            // PROJECT FOLDER
-            // ==========================================
-
-            string projectFolder = Path.Combine(
-                Directory.GetCurrentDirectory(),
-                "wwwroot",
-                "uploads",
-                "projects",
-                project.Id.ToString()
-            );
-
-            Directory.CreateDirectory(projectFolder);
-
-
+            var files = new List<string>();
             try
             {
-                // ======================================
-                // HERO IMAGE
-                // ======================================
-
-                string heroExtension =
-                    Techninxa.Services.UploadTypes.Extension(model.HeroImage.ContentType);
-
-                string heroFileName =
-                    $"{Guid.NewGuid():N}{heroExtension}";
-
-                string heroPhysicalPath =
-                    Path.Combine(
-                        projectFolder,
-                        heroFileName
-                    );
-
-                using (var stream = new FileStream(
-                    heroPhysicalPath,
-                    FileMode.Create))
-                {
-                    await model.HeroImage.CopyToAsync(stream);
-                }
-
-                project.HeroImage =
-                    $"/uploads/projects/{project.Id}/{heroFileName}";
-
-
-                // ======================================
-                // PROJECT IMAGES
-                // ======================================
-
-                int imageOrder = 0;
-
-                if (model.Images != null)
-                {
-                    foreach (var image in model.Images)
-                    {
-                        if (image == null || image.Length == 0)
-                            continue;
-
-
-                        // Validate image type
-
-                        if (image.Length > 5 * 1024 * 1024 || !allowedImageTypes.Contains(
-                            image.ContentType.ToLowerInvariant()))
-                        {
-                            continue;
-                        }
-
-
-                        string extension =
-                            Techninxa.Services.UploadTypes.Extension(image.ContentType);
-
-                        string fileName =
-                            $"{Guid.NewGuid():N}{extension}";
-
-                        string physicalPath =
-                            Path.Combine(
-                                projectFolder,
-                                fileName
-                            );
-
-
-                        using (var stream = new FileStream(
-                            physicalPath,
-                            FileMode.Create))
-                        {
-                            await image.CopyToAsync(stream);
-                        }
-
-
-                        var media = new ProjectMedia
-                        {
-                            ProjectId = project.Id,
-
-                            MediaType = "image",
-
-                            FilePath =
-                                $"/uploads/projects/{project.Id}/{fileName}",
-
-                            OriginalFileName =
-                                image.FileName,
-
-                            ContentType =
-                                image.ContentType,
-
-                            FileSize =
-                                image.Length,
-
-                            DisplayOrder =
-                                imageOrder++,
-
-                            CreatedAt =
-                                DateTime.UtcNow
-                        };
-
-
-                        dbContext.ProjectMedia.Add(media);
-                    }
-                }
-
-
-                // ======================================
-                // PROJECT VIDEOS
-                // ======================================
-
-                int videoOrder = 0;
-
-                if (model.Videos != null)
-                {
-                    foreach (var video in model.Videos)
-                    {
-                        if (video == null || video.Length == 0)
-                            continue;
-
-
-                        // Validate video type
-
-                        if (video.Length > 50 * 1024 * 1024 || !allowedVideoTypes.Contains(
-                            video.ContentType.ToLowerInvariant()))
-                        {
-                            continue;
-                        }
-
-
-                        string extension =
-                            Techninxa.Services.UploadTypes.Extension(video.ContentType);
-
-                        string fileName =
-                            $"{Guid.NewGuid():N}{extension}";
-
-                        string physicalPath =
-                            Path.Combine(
-                                projectFolder,
-                                fileName
-                            );
-
-
-                        using (var stream = new FileStream(
-                            physicalPath,
-                            FileMode.Create))
-                        {
-                            await video.CopyToAsync(stream);
-                        }
-
-
-                        var media = new ProjectMedia
-                        {
-                            ProjectId = project.Id,
-
-                            MediaType = "video",
-
-                            FilePath =
-                                $"/uploads/projects/{project.Id}/{fileName}",
-
-                            OriginalFileName =
-                                video.FileName,
-
-                            ContentType =
-                                video.ContentType,
-
-                            FileSize =
-                                video.Length,
-
-                            DisplayOrder =
-                                videoOrder++,
-
-                            CreatedAt =
-                                DateTime.UtcNow
-                        };
-
-
-                        dbContext.ProjectMedia.Add(media);
-                    }
-                }
-
-
-                // ======================================
-                // TECHNOLOGIES
-                // ======================================
-
-                if (model.Technologies != null)
-                {
-                    int technologyOrder = 0;
-
-                    foreach (var technology in model.Technologies)
-                    {
-                        if (string.IsNullOrWhiteSpace(technology))
-                            continue;
-
-
-                        string cleanTechnology =
-                            technology.Trim();
-
-
-                        // Prevent duplicate technologies
-
-                        bool alreadyExists =
-                            model.Technologies
-                                .Take(technologyOrder)
-                                .Any(x =>
-                                    string.Equals(
-                                        x.Trim(),
-                                        cleanTechnology,
-                                        StringComparison.OrdinalIgnoreCase
-                                    )
-                                );
-
-
-                        if (alreadyExists)
-                            continue;
-
-
-                        var projectTechnology =
-                            new ProjectTechnology
-                            {
-                                ProjectId = project.Id,
-
-                                Name = cleanTechnology,
-
-                                DisplayOrder =
-                                    technologyOrder++
-                            };
-
-
-                        dbContext.ProjectTechnologies.Add(
-                            projectTechnology
-                        );
-                    }
-                }
-
-
-                // ======================================
-                // FEATURES
-                // ======================================
-
-                if (model.FeatureTitles != null)
-                {
-                    for (
-                        int i = 0;
-                        i < model.FeatureTitles.Count;
-                        i++
-                    )
-                    {
-                        string title =
-                            model.FeatureTitles[i]?.Trim()
-                            ?? string.Empty;
-
-
-                        if (string.IsNullOrWhiteSpace(title))
-                            continue;
-
-
-                        string? description = null;
-
-
-                        if (
-                            model.FeatureDescriptions != null &&
-                            i < model.FeatureDescriptions.Count
-                        )
-                        {
-                            string cleanDescription =
-                                model.FeatureDescriptions[i]
-                                ?.Trim()
-                                ?? string.Empty;
-
-
-                            if (!string.IsNullOrWhiteSpace(
-                                cleanDescription))
-                            {
-                                description =
-                                    cleanDescription;
-                            }
-                        }
-
-
-                        var feature =
-                            new ProjectFeature
-                            {
-                                ProjectId = project.Id,
-
-                                Title = title,
-
-                                Description = description,
-
-                                DisplayOrder = i
-                            };
-
-
-                        dbContext.ProjectFeatures.Add(feature);
-                    }
-                }
-
-
-                // ======================================
-                // SAVE ALL CHILD DATA
-                // ======================================
-
+                await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+                project.Slug = await AvailableProjectSlugAsync(model.Slug ?? model.Title);
+                dbContext.Projects.Add(project);
                 await dbContext.SaveChangesAsync();
 
+                var folder = $"projects/{project.Id}";
+                project.HeroImage = await uploads.SaveAsync(hero, folder);
+                files.Add(project.HeroImage);
+                await AddProjectMediaAsync(project, model.Images, "image", folder, files);
+                await AddProjectMediaAsync(project, model.Videos, "video", folder, files);
 
-                // ======================================
-                // UPDATE PROJECT WITH HERO IMAGE
-                // ======================================
+                for (var i = 0; i < technologies.Length; i++)
+                    project.Technologies.Add(new ProjectTechnology { Name = technologies[i], DisplayOrder = i });
 
-                dbContext.Projects.Update(project);
+                for (var i = 0; i < model.FeatureTitles.Count; i++)
+                {
+                    if (model.FeatureTitles[i]?.Trim() is { Length: > 0 } title)
+                    {
+                        project.Features.Add(new ProjectFeature
+                        {
+                            Title = title,
+                            Description = model.FeatureDescriptions.ElementAtOrDefault(i)?.Trim(),
+                            DisplayOrder = i
+                        });
+                    }
+                }
 
                 await dbContext.SaveChangesAsync();
-
-
-                // ======================================
-                // SUCCESS
-                // ======================================
-
-                TempData["ProjectSuccess"] =
-                    project.Status == "published"
-                        ? "Project published successfully!"
-                        : "Project saved as draft successfully!";
-
-
-                // ======================================
-                // RETURN TO ADD PROJECT PAGE
-                // ======================================
-                TempData["ProjectSuccess"] =
-     project.Status == "published"
-         ? "Project published successfully!"
-         : "Project saved as draft successfully!";
-                return RedirectToAction("AddProjects");
+                await transaction.CommitAsync();
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DbUpdateException or DbException)
             {
-                // ======================================
-                // DELETE UPLOADED FILES
-                // ======================================
-
-                if (Directory.Exists(projectFolder))
-                {
-                    try
-                    {
-                        Directory.Delete(
-                            projectFolder,
-                            true
-                        );
-                    }
-                    catch
-                    {
-                        // Ignore cleanup failure
-                    }
-                }
-
-
-                // ======================================
-                // DELETE PROJECT FROM DATABASE
-                // ======================================
-
-                var savedProject =
-                    await dbContext.Projects
-                        .FirstOrDefaultAsync(
-                            p => p.Id == project.Id
-                        );
-
-                if (savedProject != null)
-                {
-                    dbContext.Projects.Remove(
-                        savedProject
-                    );
-
-                    await dbContext.SaveChangesAsync();
-                }
-
-
-                ModelState.AddModelError(
-                    "",
-                    "Something went wrong while saving the project."
-                );
-
-
-                return View("AddProjects", model);
+                foreach (var file in files)
+                    uploads.DeleteFile(file);
+                logger.LogError(ex, "Could not create a portfolio project.");
+                ModelState.AddModelError(string.Empty, "The project could not be saved. Check your files and try again.");
+                return await ShowAddProjectAsync(model);
             }
+
+            TempData["ProjectSuccess"] = project.Status == "published"
+                ? "Project published successfully."
+                : "Project saved as a draft.";
+            return RedirectToAction(nameof(AddProjects));
+        }
+
+        private async Task AddProjectMediaAsync(Project project, List<IFormFile> media, string type, string folder, List<string> files)
+        {
+            for (var i = 0; i < media.Count; i++)
+            {
+                var file = media[i];
+                var path = await uploads.SaveAsync(file, folder);
+                files.Add(path);
+                var originalName = Path.GetFileName(file.FileName);
+                project.Media.Add(new ProjectMedia
+                {
+                    MediaType = type,
+                    FilePath = path,
+                    OriginalFileName = originalName.Length > 255 ? originalName[..255] : originalName,
+                    ContentType = file.ContentType,
+                    FileSize = file.Length,
+                    DisplayOrder = i
+                });
+            }
+        }
+
+        private async Task<IActionResult> ShowAddProjectAsync(ProjectCreateViewModel model)
+        {
+            await SetNextProjectsAsync(null, model.NextProject);
+            return View("AddProjects", model);
+        }
+
+        private async Task SetNextProjectsAsync(int? projectId, int? selectedId)
+        {
+            var options = await dbContext.Projects.AsNoTracking()
+                .Where(item => item.Id != projectId).OrderBy(item => item.Title)
+                .Select(item => new { item.Id, item.Title }).ToListAsync();
+            ViewData["NextProjects"] = new SelectList(options, "Id", "Title", selectedId);
+        }
+
+        private async Task ValidateNextProjectAsync(int? nextId, int? currentId = null)
+        {
+            if (nextId.HasValue && (nextId == currentId || !await dbContext.Projects.AnyAsync(item => item.Id == nextId.Value)))
+                ModelState.AddModelError(string.Empty, "Choose an existing project as the next project.");
+        }
+
+        private void ValidateProjectUrl(string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(value) &&
+                (!Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri) ||
+                 uri.Scheme is not ("http" or "https") || string.IsNullOrEmpty(uri.Host)))
+                ModelState.AddModelError(nameof(Project.ProjectUrl), "Enter a website URL beginning with https:// or http://.");
+        }
+
+        private async Task<string> AvailableProjectSlugAsync(string text, int? projectId = null)
+        {
+            var baseSlug = GenerateSlug(text);
+            var slug = baseSlug;
+            for (var i = 1; await dbContext.Projects.AnyAsync(item => item.Id != projectId && item.Slug == slug); i++)
+            {
+                var suffix = $"-{i}";
+                slug = baseSlug[..Math.Min(baseSlug.Length, 200 - suffix.Length)] + suffix;
+            }
+            return slug;
         }
 
         // ==============================
@@ -1186,10 +776,13 @@ namespace techninxa.Controllers
         // ==============================
         // ADMIN LOGIN PAGE
         // ==============================
-        [Route("/AdminAccess")]
+        [HttpGet("/AdminAccess")]
+        [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
         public IActionResult AdminAccess()
         {
-            return View();
+            return HttpContext.Session.GetString("AdminLoggedIn") == "true"
+                ? RedirectToAction("Dashboard")
+                : View(new LoginViewModel());
         }
 
         // ==============================
@@ -1239,278 +832,123 @@ namespace techninxa.Controllers
             var msg = await dbContext.ContactMessages.ToListAsync();
             return View(msg);
         }
-        // ==============================
-        // PROJECT LIST - ADMIN
-        // ==============================
-        
-// ==========================================
-// EDIT PROJECT - GET
-// URL: /Project/Edit/5
-// ==========================================
-[HttpGet("/Project/Edit/{id:int}")]
-public async Task<IActionResult> EditProject(int id)
+        [HttpGet("/Project/Edit/{id:int}")]
+        public async Task<IActionResult> EditProject([FromRoute] int id)
         {
-            // Check admin login
             if (HttpContext.Session.GetString("AdminLoggedIn") != "true")
-            {
-                return RedirectToAction("AdminAccess");
-            }
+                return RedirectToAction(nameof(AdminAccess));
 
-            // Load project with related data
-            var project = await dbContext.Projects
-                .Include(p => p.Media)
-                .Include(p => p.Technologies)
-                .Include(p => p.Features)
-                .FirstOrDefaultAsync(p => p.Id == id);
-
-            if (project == null)
-            {
+            var project = await dbContext.Projects.FindAsync(id);
+            if (project is null)
                 return NotFound();
-            }
 
-            return View("EditProject", project);
+            return await ShowEditProjectAsync(project);
         }
 
-        
-// ==========================================
-// DELETE PROJECT - POST
-// URL: /Project/Delete/5
-
-[HttpPost("/Project/Delete/{id:int}")]
-[ValidateAntiForgeryToken]
-public async Task<IActionResult> DeleteProject(int id)
+        [HttpPost("/Project/Delete/{id:int}")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteProject([FromRoute] int id)
         {
             if (HttpContext.Session.GetString("AdminLoggedIn") != "true")
-                return RedirectToAction("AdminAccess");
+                return RedirectToAction(nameof(AdminAccess));
 
             var project = await dbContext.Projects
-                .Include(p => p.Media)
-                .Include(p => p.Technologies)
-                .Include(p => p.Features)
-                .FirstOrDefaultAsync(p => p.Id == id);
-
-            if (project == null)
+                .Include(item => item.Media).Include(item => item.Technologies).Include(item => item.Features)
+                .AsSplitQuery().FirstOrDefaultAsync(item => item.Id == id);
+            if (project is null)
                 return NotFound();
 
-            // Clear references from other projects before deleting this project.
-            var referencingProjects = await dbContext.Projects
-                .Where(p => p.NextProjectId == id)
-                .ToListAsync();
-
+            var referencingProjects = await dbContext.Projects.Where(item => item.NextProjectId == id).ToListAsync();
             foreach (var item in referencingProjects)
                 item.NextProjectId = null;
-
-            string projectFolder = Path.Combine(
-                Directory.GetCurrentDirectory(),
-                "wwwroot",
-                "uploads",
-                "projects",
-                project.Id.ToString());
 
             dbContext.ProjectMedia.RemoveRange(project.Media);
             dbContext.ProjectTechnologies.RemoveRange(project.Technologies);
             dbContext.ProjectFeatures.RemoveRange(project.Features);
             dbContext.Projects.Remove(project);
-
             await dbContext.SaveChangesAsync();
 
-            try
-            {
-                if (Directory.Exists(projectFolder))
-                    Directory.Delete(projectFolder, recursive: true);
-            }
-            catch (IOException)
-            {
-                // The database deletion succeeded; uploaded files may need cleanup.
-            }
-            catch (UnauthorizedAccessException)
-            {
-                // The database deletion succeeded; check folder permissions.
-            }
-
+            uploads.DeleteProjectFolder(id);
             TempData["ProjectSuccess"] = "Project deleted successfully.";
-
             return RedirectToAction(nameof(ProjectList));
         }
 
-        // ==========================================
-        // EDIT PROJECT - POST
-        // URL: /Project/Edit/5
-        // ==========================================
         [HttpPost("/Project/Edit/{id:int}")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> EditProject(
-            int id,
-            Project model,
+            [FromRoute] int id,
+            [Bind("Id,Title,Category,Client,Year,ProjectUrl,ShortDescription,Overview,Slug,Status,NextProjectId")] Project model,
             IFormFile? HeroImage)
         {
-            // Check admin login
             if (HttpContext.Session.GetString("AdminLoggedIn") != "true")
-            {
-                return RedirectToAction("AdminAccess");
-            }
+                return RedirectToAction(nameof(AdminAccess));
 
             if (id != model.Id)
-            {
                 return BadRequest();
-            }
 
-            var project = await dbContext.Projects
-                .FirstOrDefaultAsync(p => p.Id == id);
-
-            if (project == null)
-            {
+            var project = await dbContext.Projects.FindAsync(id);
+            if (project is null)
                 return NotFound();
-            }
 
-            // Validate required fields
-            if (string.IsNullOrWhiteSpace(model.Title) ||
-                string.IsNullOrWhiteSpace(model.Category))
+            if (string.IsNullOrWhiteSpace(model.Slug))
+                ModelState.Remove(nameof(Project.Slug));
+            if (!string.Equals(project.ProjectUrl, model.ProjectUrl, StringComparison.Ordinal))
+                ValidateProjectUrl(model.ProjectUrl);
+
+            var nextProjectId = Request.Form.ContainsKey(nameof(Project.NextProjectId)) ? model.NextProjectId : project.NextProjectId;
+            if (nextProjectId != project.NextProjectId)
+                await ValidateNextProjectAsync(nextProjectId, id);
+            if (HeroImage is not null && ManagedUploads.ImageError(HeroImage) is { } error)
+                ModelState.AddModelError(nameof(HeroImage), error);
+
+            if (!ModelState.IsValid)
+                return await ShowEditProjectAsync(project);
+
+            string? newImage = null;
+            try
             {
-                ModelState.AddModelError(
-                    "",
-                    "Project title and category are required.");
-
-                return View("EditProject", project);
-            }
-
-            // Update project information
-            project.Title = model.Title.Trim();
-
-            project.Category = model.Category.Trim();
-
-            project.Client = string.IsNullOrWhiteSpace(model.Client)
-                ? null
-                : model.Client.Trim();
-
-            project.Year = model.Year;
-
-            project.ProjectUrl = string.IsNullOrWhiteSpace(model.ProjectUrl)
-                ? null
-                : model.ProjectUrl.Trim();
-
-            project.ShortDescription =
-                string.IsNullOrWhiteSpace(model.ShortDescription)
-                    ? null
-                    : model.ShortDescription.Trim();
-
-            project.Overview =
-                string.IsNullOrWhiteSpace(model.Overview)
-                    ? null
-                    : model.Overview.Trim();
-
-            // Generate a unique slug if the slug changes
-            string requestedSlug = GenerateSlug(
-                string.IsNullOrWhiteSpace(model.Slug)
-                    ? model.Title
-                    : model.Slug);
-
-            string slug = requestedSlug;
-            int suffix = 1;
-
-            while (await dbContext.Projects.AnyAsync(p =>
-                p.Slug == slug && p.Id != id))
-            {
-                slug = $"{requestedSlug}-{suffix++}";
-            }
-
-            project.Slug = slug;
-
-            // Update publishing status
-            bool wasPublished = project.Status == "published";
-            bool shouldPublish = model.Status == "published";
-
-            project.Status = shouldPublish ? "published" : "draft";
-
-            if (shouldPublish && !wasPublished)
-            {
-                project.PublishedAt = DateTime.UtcNow;
-            }
-
-            if (!shouldPublish)
-            {
-                project.PublishedAt = null;
-            }
-
-            project.UpdatedAt = DateTime.UtcNow;
-
-            // ==========================================
-            // OPTIONAL HERO IMAGE UPDATE
-            // ==========================================
-            if (HeroImage != null && HeroImage.Length > 0)
-            {
-                string[] allowedTypes =
+                await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+                if (HeroImage is not null)
                 {
-            "image/jpeg",
-            "image/png",
-            "image/webp"
-        };
-
-                if (!allowedTypes.Contains(
-                    HeroImage.ContentType.ToLowerInvariant()))
-                {
-                    ModelState.AddModelError(
-                        "HeroImage",
-                        "Only JPG, PNG and WEBP images are allowed.");
-
-                    return View("EditProject", project);
+                    newImage = await uploads.SaveAsync(HeroImage, $"projects/{id}");
+                    project.HeroImage = newImage;
                 }
 
-                const long maxSize = 5 * 1024 * 1024;
+                project.Title = model.Title.Trim();
+                project.Category = model.Category.Trim();
+                project.Client = model.Client?.Trim();
+                project.Year = model.Year;
+                project.ProjectUrl = model.ProjectUrl?.Trim();
+                project.ShortDescription = model.ShortDescription?.Trim();
+                project.Overview = model.Overview?.Trim();
+                project.NextProjectId = nextProjectId;
+                if (!string.Equals(model.Slug, project.Slug, StringComparison.Ordinal))
+                    project.Slug = await AvailableProjectSlugAsync(string.IsNullOrWhiteSpace(model.Slug) ? model.Title : model.Slug, id);
+                project.Status = model.Status == "published" ? "published" : "draft";
+                project.PublishedAt = project.Status == "published" ? project.PublishedAt ?? DateTime.UtcNow : null;
+                project.UpdatedAt = DateTime.UtcNow;
 
-                if (HeroImage.Length > maxSize)
-                {
-                    ModelState.AddModelError(
-                        "HeroImage",
-                        "Hero image cannot be larger than 5 MB.");
-
-                    return View("EditProject", project);
-                }
-
-                string folder = Path.Combine(
-                    Directory.GetCurrentDirectory(),
-                    "wwwroot",
-                    "uploads",
-                    "projects",
-                    project.Id.ToString());
-
-                Directory.CreateDirectory(folder);
-
-                string extension = Techninxa.Services.UploadTypes.Extension(HeroImage.ContentType);
-
-                string fileName = $"{Guid.NewGuid():N}{extension}";
-
-                string filePath = Path.Combine(folder, fileName);
-
-                using (var stream = new FileStream(
-                    filePath,
-                    FileMode.CreateNew))
-                {
-                    await HeroImage.CopyToAsync(stream);
-                }
-
-                // Save new image path; old image file is retained
-                project.HeroImage =
-                    $"/uploads/projects/{project.Id}/{fileName}";
+                await dbContext.SaveChangesAsync();
+                await transaction.CommitAsync();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DbUpdateException or DbException)
+            {
+                uploads.DeleteFile(newImage);
+                logger.LogError(ex, "Could not update portfolio project {ProjectId}.", id);
+                await dbContext.Entry(project).ReloadAsync();
+                ModelState.AddModelError(string.Empty, "The project could not be updated. Check your changes and try again.");
+                return await ShowEditProjectAsync(project);
             }
 
-            // ==========================================
-            // SAVE CHANGES
-            // ==========================================
-            await dbContext.SaveChangesAsync();
-
-            TempData["ProjectSuccess"] =
-                project.Status == "published"
-                    ? "Project updated and published successfully!"
-                    : "Project updated and saved as draft!";
-
+            TempData["ProjectSuccess"] = "Project updated successfully.";
             return RedirectToAction(nameof(ProjectList));
         }
 
-
-
-
-
+        private async Task<IActionResult> ShowEditProjectAsync(Project project)
+        {
+            await SetNextProjectsAsync(project.Id, project.NextProjectId);
+            return View("EditProject", project);
+        }
 
         [Route("/ProjectList")]
         [HttpGet]
@@ -1798,8 +1236,9 @@ public async Task<IActionResult> DeleteProject(int id)
                 return RedirectToAction("AdminAccess");
             }
 
-            if (model == null || model.Count == 0)
+            if (!ModelState.IsValid || model.Count == 0 || model.Select(item => item.Day).Distinct().Count() != model.Count)
             {
+                TempData["HolidayError"] = "Choose valid weekdays and try again.";
                 return RedirectToAction("Setholydays");
             }
 
@@ -1848,14 +1287,13 @@ public async Task<IActionResult> DeleteProject(int id)
             }
 
             var user = await dbContext.User
-                .FirstOrDefaultAsync(x => x.Username == model.Username);
+                .FirstOrDefaultAsync(x => x.Username == model.Username.Trim());
 
             // Invalid login
             if (user == null || !Techninxa.Services.AdminCredentials.Verify(user, model.Password))
             {
-                TempData["LoginError"] = "Invalid Username or Password!";
-
-                return RedirectToAction("AdminAccess");
+                ModelState.AddModelError(string.Empty, "The admin username or password is incorrect.");
+                return View("AdminAccess", model);
             }
 
             // ==============================
@@ -1935,7 +1373,8 @@ public async Task<IActionResult> DeleteProject(int id)
                 "-"
             );
 
-            return text.Trim('-');
+            var slug = text.Trim('-');
+            return slug.Length == 0 ? Guid.NewGuid().ToString("N") : slug;
         }
         // =========================
         // TEAM MEMBERS
@@ -1956,324 +1395,153 @@ public async Task<IActionResult> DeleteProject(int id)
         }
 
 
-        // =========================
-        // CREATE TEAM MEMBER
-        // =========================
-
-        [HttpGet]
-        [Route("/Team/Create")]
+        [HttpGet("/Team/Create")]
         public IActionResult CreateTeam()
         {
             if (HttpContext.Session.GetString("AdminLoggedIn") != "true")
-                return RedirectToAction("AdminAccess");
+                return RedirectToAction(nameof(AdminAccess));
 
-            return View();
+            return View(new TeamMember());
         }
 
-
-        [HttpPost]
-        [Route("/Team/Create")]
+        [HttpPost("/Team/Create")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CreateTeam(
-            TeamMember model,
+            [Bind("Name,Department,Role,AltText,DisplayOrder,IsActive")] TeamMember model,
             IFormFile? ImageFile)
         {
             if (HttpContext.Session.GetString("AdminLoggedIn") != "true")
-                return RedirectToAction("AdminAccess");
+                return RedirectToAction(nameof(AdminAccess));
 
+            ValidateTeamImage(ImageFile);
             if (!ModelState.IsValid)
                 return View(model);
 
-            model.Id = 0;
-            model.Image = null;
-            // Image upload
-            if (ImageFile != null && ImageFile.Length > 0)
-            {
-                string[] allowedTypes =
-                {
-            "image/jpeg",
-            "image/png",
-            "image/webp"
-        };
+            var member = new TeamMember();
+            SetTeamFields(member, model);
+            dbContext.TeamMembers.Add(member);
+            if (!await SaveTeamAsync(member, ImageFile))
+                return View(model);
 
-                if (!allowedTypes.Contains(
-                    ImageFile.ContentType.ToLowerInvariant()))
-                {
-                    ModelState.AddModelError(
-                        "ImageFile",
-                        "Only JPG, PNG and WEBP images are allowed.");
-
-                    return View(model);
-                }
-
-                const long maxSize = 5 * 1024 * 1024;
-
-                if (ImageFile.Length > maxSize)
-                {
-                    ModelState.AddModelError(
-                        "ImageFile",
-                        "Image cannot be larger than 5 MB.");
-
-                    return View(model);
-                }
-
-                string folder = Path.Combine(
-                    Directory.GetCurrentDirectory(),
-                    "wwwroot",
-                    "uploads",
-                    "teams");
-
-                Directory.CreateDirectory(folder);
-
-                string extension =
-                    Techninxa.Services.UploadTypes.Extension(ImageFile.ContentType);
-
-                string fileName =
-                    $"{Guid.NewGuid():N}{extension}";
-
-                string filePath =
-                    Path.Combine(folder, fileName);
-
-                using (var stream =
-                       new FileStream(filePath, FileMode.Create))
-                {
-                    await ImageFile.CopyToAsync(stream);
-                }
-
-                model.Image =
-                    $"/uploads/teams/{fileName}";
-            }
-
-            model.Name = model.Name.Trim();
-            model.Department = model.Department.Trim();
-            model.Role = model.Role.Trim();
-
-            if (!string.IsNullOrWhiteSpace(model.AltText))
-                model.AltText = model.AltText.Trim();
-
-            model.CreatedAt = DateTime.UtcNow;
-
-            dbContext.TeamMembers.Add(model);
-
-            await dbContext.SaveChangesAsync();
-
-            TempData["TeamSuccess"] =
-                "Team member added successfully.";
-
+            TempData["TeamSuccess"] = "Team member added successfully.";
             return RedirectToAction(nameof(Team));
         }
 
-
-        // =========================
-        // EDIT TEAM MEMBER
-        // =========================
-
-        [HttpGet]
-        [Route("/Team/Edit/{id:int}")]
-        public async Task<IActionResult> EditTeam(int id)
+        [HttpGet("/Team/Edit/{id:int}")]
+        public async Task<IActionResult> EditTeam([FromRoute] int id)
         {
             if (HttpContext.Session.GetString("AdminLoggedIn") != "true")
-                return RedirectToAction("AdminAccess");
+                return RedirectToAction(nameof(AdminAccess));
 
-            var member =
-                await dbContext.TeamMembers.FindAsync(id);
-
-            if (member == null)
-                return NotFound();
-
-            return View(member);
+            var member = await dbContext.TeamMembers.FindAsync(id);
+            return member is null ? NotFound() : View(member);
         }
 
-
-        [HttpPost]
-        [Route("/Team/Edit/{id:int}")]
+        [HttpPost("/Team/Edit/{id:int}")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> EditTeam(
-            int id,
-            TeamMember model,
+            [FromRoute] int id,
+            [Bind("Id,Name,Department,Role,AltText,DisplayOrder,IsActive")] TeamMember model,
             IFormFile? ImageFile)
         {
             if (HttpContext.Session.GetString("AdminLoggedIn") != "true")
-                return RedirectToAction("AdminAccess");
+                return RedirectToAction(nameof(AdminAccess));
 
             if (id != model.Id)
                 return BadRequest();
 
+            var member = await dbContext.TeamMembers.FindAsync(id);
+            if (member is null)
+                return NotFound();
+
+            var previousImage = member.Image;
+            model.Image = previousImage;
+            ValidateTeamImage(ImageFile);
             if (!ModelState.IsValid)
                 return View(model);
 
-            var member =
-                await dbContext.TeamMembers.FindAsync(id);
+            SetTeamFields(member, model);
+            if (!await SaveTeamAsync(member, ImageFile))
+                return View(model);
 
-            if (member == null)
-                return NotFound();
+            if (ImageFile is not null)
+                await DeleteUnusedTeamImageAsync(previousImage);
 
-
-            // If new image uploaded
-            if (ImageFile != null && ImageFile.Length > 0)
-            {
-                string[] allowedTypes =
-                {
-            "image/jpeg",
-            "image/png",
-            "image/webp"
-        };
-
-                if (!allowedTypes.Contains(
-                    ImageFile.ContentType.ToLowerInvariant()))
-                {
-                    ModelState.AddModelError(
-                        "ImageFile",
-                        "Only JPG, PNG and WEBP images are allowed.");
-
-                    return View(model);
-                }
-
-                const long maxSize = 5 * 1024 * 1024;
-
-                if (ImageFile.Length > maxSize)
-                {
-                    ModelState.AddModelError(
-                        "ImageFile",
-                        "Image cannot be larger than 5 MB.");
-
-                    return View(model);
-                }
-
-
-                // Delete old image
-                if (Techninxa.Services.UploadTypes.IsManagedTeamImage(member.Image))
-                {
-                    string oldFile =
-                        Path.Combine(
-                            Directory.GetCurrentDirectory(),
-                            "wwwroot",
-                            member.Image.TrimStart('/'));
-
-                    if (System.IO.File.Exists(oldFile))
-                    {
-                        try
-                        {
-                            System.IO.File.Delete(oldFile);
-                        }
-                        catch
-                        {
-                            // Ignore delete errors
-                        }
-                    }
-                }
-
-
-                string folder = Path.Combine(
-                    Directory.GetCurrentDirectory(),
-                    "wwwroot",
-                    "uploads",
-                    "teams");
-
-                Directory.CreateDirectory(folder);
-
-                string extension =
-                    Techninxa.Services.UploadTypes.Extension(ImageFile.ContentType);
-
-                string fileName =
-                    $"{Guid.NewGuid():N}{extension}";
-
-                string filePath =
-                    Path.Combine(folder, fileName);
-
-                using (var stream =
-                       new FileStream(filePath, FileMode.Create))
-                {
-                    await ImageFile.CopyToAsync(stream);
-                }
-
-                member.Image =
-                    $"/uploads/teams/{fileName}";
-            }
-
-
-            // Update fields
-            member.Name = model.Name.Trim();
-
-            member.Department =
-                model.Department.Trim();
-
-            member.Role =
-                model.Role.Trim();
-
-            member.AltText =
-                string.IsNullOrWhiteSpace(model.AltText)
-                    ? null
-                    : model.AltText.Trim();
-
-            member.DisplayOrder =
-                model.DisplayOrder;
-
-            member.IsActive =
-                model.IsActive;
-
-
-            await dbContext.SaveChangesAsync();
-
-            TempData["TeamSuccess"] =
-                "Team member updated successfully.";
-
+            TempData["TeamSuccess"] = "Team member updated successfully.";
             return RedirectToAction(nameof(Team));
         }
 
-
-        // =========================
-        // DELETE TEAM MEMBER
-        // =========================
-
-        [HttpPost]
-        [Route("/Team/Delete/{id:int}")]
+        [HttpPost("/Team/Delete/{id:int}")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> DeleteTeam(int id)
+        public async Task<IActionResult> DeleteTeam([FromRoute] int id)
         {
             if (HttpContext.Session.GetString("AdminLoggedIn") != "true")
-                return RedirectToAction("AdminAccess");
+                return RedirectToAction(nameof(AdminAccess));
 
-            var member =
-                await dbContext.TeamMembers.FindAsync(id);
-
-            if (member == null)
+            var member = await dbContext.TeamMembers.FindAsync(id);
+            if (member is null)
                 return NotFound();
 
-
-            // Delete image
-            if (Techninxa.Services.UploadTypes.IsManagedTeamImage(member.Image))
-            {
-                string filePath =
-                    Path.Combine(
-                        Directory.GetCurrentDirectory(),
-                        "wwwroot",
-                        member.Image.TrimStart('/'));
-
-                if (System.IO.File.Exists(filePath))
-                {
-                    try
-                    {
-                        System.IO.File.Delete(filePath);
-                    }
-                    catch
-                    {
-                        // Ignore delete errors
-                    }
-                }
-            }
-
-
             dbContext.TeamMembers.Remove(member);
-
             await dbContext.SaveChangesAsync();
+            await DeleteUnusedTeamImageAsync(member.Image);
 
-            TempData["TeamSuccess"] =
-                "Team member deleted successfully.";
-
+            TempData["TeamSuccess"] = "Team member deleted successfully.";
             return RedirectToAction(nameof(Team));
         }
 
+        private void ValidateTeamImage(IFormFile? image)
+        {
+            if (image is not null && ManagedUploads.ImageError(image) is { } error)
+                ModelState.AddModelError("ImageFile", error);
+        }
+
+        private static void SetTeamFields(TeamMember member, TeamMember form)
+        {
+            member.Name = form.Name.Trim();
+            member.Department = form.Department.Trim();
+            member.Role = form.Role.Trim();
+            member.AltText = form.AltText?.Trim();
+            member.DisplayOrder = form.DisplayOrder;
+            member.IsActive = form.IsActive;
+        }
+
+        private async Task<bool> SaveTeamAsync(TeamMember member, IFormFile? photo)
+        {
+            string? newImage = null;
+            try
+            {
+                if (photo is not null)
+                {
+                    newImage = await uploads.SaveAsync(photo, "teams");
+                    member.Image = newImage;
+                }
+                await dbContext.SaveChangesAsync();
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DbUpdateException)
+            {
+                uploads.DeleteFile(newImage);
+                logger.LogError(ex, "Could not save team member {MemberId}.", member.Id);
+                ModelState.AddModelError(string.Empty, "The team member could not be saved. Check the details and try again.");
+                return false;
+            }
+        }
+
+        private async Task DeleteUnusedTeamImageAsync(string? image)
+        {
+            if (!UploadTypes.IsManagedTeamImage(image))
+                return;
+            try
+            {
+                if (!await dbContext.TeamMembers.AnyAsync(member => member.Image == image))
+                    uploads.DeleteFile(image);
+            }
+            catch (DbException ex)
+            {
+                logger.LogWarning(ex, "Could not check whether a former team photo is still referenced.");
+            }
+        }
 
         // =========================
         // ACTIVE / INACTIVE
@@ -2282,7 +1550,7 @@ public async Task<IActionResult> DeleteProject(int id)
         [HttpPost]
         [Route("/Team/Toggle/{id:int}")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> ToggleTeam(int id)
+        public async Task<IActionResult> ToggleTeam([FromRoute] int id)
         {
             if (HttpContext.Session.GetString("AdminLoggedIn") != "true")
                 return RedirectToAction("AdminAccess");
@@ -2294,9 +1562,9 @@ public async Task<IActionResult> DeleteProject(int id)
                 return NotFound();
 
             member.IsActive = !member.IsActive;
-
             await dbContext.SaveChangesAsync();
 
+            TempData["TeamSuccess"] = member.IsActive ? "Team member is now visible." : "Team member is hidden.";
             return RedirectToAction(nameof(Team));
         }
     }

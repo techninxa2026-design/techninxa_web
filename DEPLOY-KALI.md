@@ -8,7 +8,6 @@ Ensure Docker Compose v2, at least 2 GB available for SQL Server alone, sufficie
 ```sh
 git clone https://github.com/techninxa2026-design/techninxa_web.git
 cd techninxa_web
-git checkout release/kali-production
 cp .env.example .env
 chmod 600 .env
 nano .env
@@ -43,4 +42,34 @@ Use the existing host-level cloudflared connector. Configure the public hostname
 - Build a new image and run the one-off migration only after a backup; use versioned image tags in production and keep the prior image available. Rollback of incompatible schema requires restoring a tested backup.
 - Monitor app and DB with Beszel/Portainer; alert on disk usage, restart loops and HTTP availability.
 
-No live Kali machine was accessed during preparation. Local tests in CI do not prove public DNS, SSL, browser functionality or production-data compatibility.
+## Update the existing CytechBD installation
+
+Run on Kali after taking a current SQL Server backup. The `techninxa_web` Compose project name selects the existing database, uploads and key volumes.
+
+```bash
+cd /srv/CYTECH_HOSTING/ASP.NET/cytechbd.com/source
+git pull --ff-only origin main
+docker compose -p techninxa_web build app
+docker compose -p techninxa_web run --rm --no-deps app --migrate
+docker compose -p techninxa_web up -d --no-deps app
+curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8105/health/ready
+```
+
+The catalogue migration creates a new table and imports the 38 original sections on its first run. It preserves their URLs and leaves the existing admin accounts, projects and team records in place. Use the database owner connection for the migration if the running site's SQL login has limited permissions.
+
+## Set or reset an admin login
+
+Run this in Bash on the Kali host, from the site source directory. Use an existing admin email to reset that account or an email you control to create a new admin. Choose a password of 14–128 characters. The password prompt keeps it off screen and out of shell history.
+
+```bash
+(
+  read -r -p 'Admin email: ' BootstrapAdmin__Email
+  read -r -s -p 'New admin password: ' BootstrapAdmin__Password
+  echo
+  export BootstrapAdmin__Email BootstrapAdmin__Password
+  docker compose -p techninxa_web run --rm --no-deps \
+    -e BootstrapAdmin__Email -e BootstrapAdmin__Password app --reset-admin
+)
+```
+
+Sign in at <https://cytechbd.com/AdminAccess>. The dashboard links to **Manage Products**, portfolio projects, team members, time slots, holidays, meetings and client inquiries. Company chat uses its separate configured login.

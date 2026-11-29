@@ -21,7 +21,7 @@ ViewData["ActiveNav"] = "Team";
 
         <p>
             Add a new member to your Cytech Engineering team.
-            Their information will appear on the homepage when active.
+            Active members appear on the IT &amp; IoT services page.
         </p>
     </div>
 </div>
@@ -46,14 +46,14 @@ ViewData["ActiveNav"] = "Team";
 
 
         <form method="post"
-              action="/Team/Create"
+              asp-action="CreateTeam"
               enctype="multipart/form-data"
               class="team-form">
 
             @Html.AntiForgeryToken()
 
             <!-- VALIDATION -->
-            <div asp-validation-summary="ModelOnly"
+            <div asp-validation-summary="All"
                  class="validation-summary">
             </div>
 
@@ -230,15 +230,14 @@ ViewData["ActiveNav"] = "Team";
                     <label class="switch-wrapper">
 
                         <input asp-for="IsActive"
-                               type="checkbox"
-                               checked />
+                               type="checkbox" />
 
                         <span class="switch"></span>
 
                         <span class="switch-text">
                             <strong>Active</strong>
                             <small>
-                                Show this member on the homepage
+                                Show this member on the IT &amp; IoT services page
                             </small>
                         </span>
 

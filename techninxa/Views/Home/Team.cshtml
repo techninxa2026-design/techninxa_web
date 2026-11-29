@@ -26,7 +26,7 @@
 
             <p>
                 Add, edit, remove and manage the team members
-                displayed on the Cytech Engineering homepage.
+                displayed on the IT &amp; IoT services page.
             </p>
 
         </div>
@@ -39,8 +39,8 @@
                 Add Team Member
             </a>
 
-            <a href="/" class="admin-btn admin-btn-secondary">
-                View Website ↗
+            <a href="/Dashboard" class="admin-btn admin-btn-secondary">
+                Back to dashboard
             </a>
 
         </div>
@@ -311,7 +311,7 @@
                                         <form method="post"
                                               action="/Team/Delete/@member.Id"
                                               class="team-action-form"
-                                              onsubmit="return confirm('Are you sure you want to delete @member.Name? This will also remove the uploaded image.');">
+                                              onsubmit="return confirm('Delete this team member?');">
 
                                             @Html.AntiForgeryToken()
 

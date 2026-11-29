@@ -1,8 +1,9 @@
 @using Techninxa.Services
 @using System.Linq
+@model IReadOnlyList<CatalogueCategory>
 @{
     ViewData["Title"] = "Industrial Products, Engineering & Integration";
-    var featured = CytechCatalogue.Items.Where(x => new[] { 3, 19, 20, 23, 28, 30 }.Contains(x.Number)).ToList();
+    var featured = Model.OrderByDescending(x => x.Number is int number && new[] { 3, 19, 20, 23, 28, 30 }.Contains(number)).Take(6);
 }
 <div class="cy-real cy-real-home">
     <section class="cy-real-hero">
@@ -28,7 +29,7 @@
 
     <section class="cy-real-proof" aria-label="Catalogue at a glance">
         <div class="cy-real-shell cy-real-proof-inner">
-            <div><strong>38</strong><span>Numbered product sections in our catalogue</span></div>
+            <div><strong>@Model.Count</strong><span>Product sections in our catalogue</span></div>
             <div><strong>05</strong><span>Service areas listed by Cytech</span></div>
             <div><strong>07</strong><span>Industries identified in our catalogue</span></div>
             <a href="/about">Get to know Cytech <span aria-hidden="true">↗</span></a>
@@ -39,18 +40,20 @@
         <div class="cy-real-shell">
             <div class="cy-real-section-head">
                 <div><span class="cy-real-eyebrow">01 / PRODUCT RANGE</span><h2>Industrial equipment.<br><em>Organized for the job.</em></h2></div>
-                <div class="cy-real-side-copy"><p>Browse real product types from the Cytech Engineering Industrial Product Catalogue 2026. Share your specifications to discuss suitability and availability.</p><a class="cy-real-text-link" href="/products">View all 38 sections <span aria-hidden="true">↗</span></a></div>
+                <div class="cy-real-side-copy"><p>Browse real product types from the Cytech Engineering Industrial Product Catalogue 2026. Share your specifications to discuss suitability and availability.</p><a class="cy-real-text-link" href="/products">View the full catalogue <span aria-hidden="true">↗</span></a></div>
             </div>
             <div class="cy-real-family-grid">
                 @foreach (var family in CytechCatalogue.Families)
                 {
-                    var group = CytechCatalogue.Items.Where(x => x.Family == family).ToList();
+                    var group = Model.Where(x => x.Family == family).ToList();
+                    if (group.Count == 0) { continue; }
+                    var photo = CytechProductMedia.For(group[0]);
                     var familyClass = family == "Automation & Instrumentation" ? "automation"
                         : family == "Electrical & Power" ? "electrical"
                         : family == "Networking & Connectivity" ? "network"
                         : family == "Safety & Security" ? "safety" : "infrastructure";
                     <a class="cy-real-family-card cy-real-family-@familyClass" href="/products?family=@Uri.EscapeDataString(family)">
-                        <div class="cy-pro-family-image"><img src="@CytechProductMedia.For(group[0].Number).Url" alt="@CytechProductMedia.For(group[0].Number).Alt" data-cy-catalogue-photo data-fallback-src="@CytechVisuals.FamilyImage(family)" loading="lazy" decoding="async" width="840" height="530"><span class="cy-pro-family-photo-number">@group.Count.ToString("D2") / CATEGORIES</span></div>
+                        <div class="cy-pro-family-image"><img src="@photo.Url" alt="@photo.Alt" data-cy-catalogue-photo data-fallback-src="@CytechVisuals.FamilyImage(family)" loading="lazy" decoding="async" width="840" height="530"><span class="cy-pro-family-photo-number">@group.Count.ToString("D2") / CATEGORIES</span></div>
                         <div class="cy-pro-family-info"><h3>@family</h3><p>@string.Join(" · ", group.Take(3).Select(x => x.Title))</p><span class="cy-real-family-link">Browse this division <span class="cy-pro-link-arrow" aria-hidden="true">↗</span></span></div>
                     </a>
                 }
@@ -64,9 +67,10 @@
             <div class="cy-real-featured-grid">
                 @foreach (var item in featured)
                 {
-                    <a class="cy-real-feature-card" href="/products/@item.Slug">
-                        <div class="cy-real-feature-top"><span>CATALOGUE / @item.Number.ToString("D2")</span><span class="cy-real-feature-arrow" aria-hidden="true">↗</span></div>
-                        <div class="cy-pro-feature-photo"><img src="@CytechProductMedia.For(item.Number).Url" alt="@CytechProductMedia.For(item.Number).Alt" data-cy-catalogue-photo data-fallback-src="@CytechVisuals.FamilyImage(item.Family)" loading="lazy" decoding="async" width="900" height="560"></div>
+                    var photo = CytechProductMedia.For(item);
+                    <a class="cy-real-feature-card" asp-controller="SitePages" asp-action="ProductDetails" asp-route-slug="@item.Slug">
+                        <div class="cy-real-feature-top"><span>@(item.Number is int number ? $"CATALOGUE / {number:D2}" : "PRODUCT CATALOGUE")</span><span class="cy-real-feature-arrow" aria-hidden="true">↗</span></div>
+                        <div class="cy-pro-feature-photo"><img src="@photo.Url" alt="@photo.Alt" data-cy-catalogue-photo data-fallback-src="@CytechVisuals.FamilyImage(item.Family)" loading="lazy" decoding="async" width="900" height="560"></div>
                         <div class="cy-pro-feature-content"><span class="cy-real-feature-family">@item.Family</span><h3>@item.Title</h3><p>@item.Description</p><span class="cy-pro-feature-open">Explore products <span aria-hidden="true">↗</span></span></div>
                     </a>
                 }

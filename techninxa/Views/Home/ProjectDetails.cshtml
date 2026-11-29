@@ -1,7 +1,50 @@
 @model Techninxa.Models.Project
-<main class="container py-5"><a href="/Projects">All projects</a><h1>@Model.Title</h1><p>@Model.Category · @Model.Year</p>
-@if (!string.IsNullOrEmpty(Model.HeroImage)) { <img src="@Model.HeroImage" alt="@Model.Title" style="max-width:100%" /> }
-<p>@Model.ShortDescription</p><p style="white-space:pre-wrap">@Model.Overview</p>
-@foreach (var media in Model.Media) { if (media.MediaType == "image") { <img src="@media.FilePath" alt="@Model.Title" style="max-width:100%" loading="lazy" /> } else if (media.MediaType == "video") { <video src="@media.FilePath" controls preload="metadata" style="max-width:100%"></video> } }
-@if (Model.NextProject != null) { <a href="/Projects/Details/@Model.NextProject.Slug">Next project: @Model.NextProject.Title</a> }
+@{
+    ViewData["Title"] = Model.Title;
+}
+<main class="section">
+    <div class="container">
+        <a href="/Projects">All projects</a>
+        <h1>@Model.Title</h1>
+        <p>@Model.Category @if (Model.Year.HasValue) { <span>· @Model.Year</span> }</p>
+        <p>@Model.ShortDescription</p>
+        @if (Uri.TryCreate(Model.ProjectUrl, UriKind.Absolute, out var projectUrl) && projectUrl.Scheme is "https" or "http")
+        {
+            <p><a href="@projectUrl.AbsoluteUri" target="_blank" rel="noopener noreferrer">Visit project website</a></p>
+        }
+        @if (!string.IsNullOrEmpty(Model.HeroImage))
+        {
+            <img src="@Model.HeroImage" alt="@Model.Title" style="max-width:100%" />
+        }
+        <p style="white-space:pre-wrap">@Model.Overview</p>
+        @if (Model.Technologies.Count > 0)
+        {
+            <h2>Technologies</h2>
+            <ul>@foreach (var technology in Model.Technologies) { <li>@technology.Name</li> }</ul>
+        }
+        @if (Model.Features.Count > 0)
+        {
+            <h2>Features</h2>
+            @foreach (var feature in Model.Features)
+            {
+                <h3>@feature.Title</h3>
+                <p>@feature.Description</p>
+            }
+        }
+        @foreach (var media in Model.Media)
+        {
+            if (media.MediaType == "image")
+            {
+                <img src="@media.FilePath" alt="@Model.Title" style="max-width:100%" loading="lazy" />
+            }
+            else if (media.MediaType == "video")
+            {
+                <video src="@media.FilePath" controls preload="metadata" style="max-width:100%"></video>
+            }
+        }
+        @if (Model.NextProject is { } nextProject)
+        {
+            <a asp-action="ProjectDetails" asp-route-slug="@nextProject.Slug">Next project · @nextProject.Title</a>
+        }
+    </div>
 </main>

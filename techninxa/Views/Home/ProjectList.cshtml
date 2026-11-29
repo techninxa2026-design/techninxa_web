@@ -627,7 +627,7 @@
 
         <header class="pl-header">
             <div class="pl-heading">
-                <p class="pl-eyebrow">Cytech Engineering· Administration</p>
+                <a href="/Dashboard" class="pl-eyebrow">Back to dashboard</a>
                 <h1>Project Management</h1>
                 <p>Manage, review and organize your portfolio projects.</p>
             </div>
@@ -641,6 +641,10 @@
                 Add New Project
             </a>
         </header>
+        @if (TempData["ProjectSuccess"] is string projectStatus)
+        {
+            <p role="status">@projectStatus</p>
+        }
 
         @{
             var publishedCount = projects.Count(p =>
