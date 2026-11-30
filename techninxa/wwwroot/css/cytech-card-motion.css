@@ -390,3 +390,7 @@ html:not(.js) :is(.reveal, .cs-reveal, .nx-reveal, .zs-reveal, .pp-reveal, .sum-
 .cy-tech-marquee.cy-paused > .cy-tech-row { animation-play-state:paused; }
 .cy-stack-pause {grid-column:-2/-1;justify-self:start;padding:8px 12px;border:1px solid currentColor;border-radius:999px;color:inherit;background:transparent;cursor:pointer}
 @media(prefers-reduced-motion:reduce) {.cy-stack-pause{display:none}}
+
+/* Decorative light extends beyond the artboard on the standalone case studies. */
+main#top > .hero,
+:where(section, footer):has(> .section-orb) { overflow-x:clip; }
