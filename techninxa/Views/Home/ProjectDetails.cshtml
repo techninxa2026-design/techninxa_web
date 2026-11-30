@@ -41,21 +41,17 @@
                         <p class="cy-project-detail__lead">@Model.ShortDescription</p>
                     }
 
-                    <div class="cy-project-detail__actions">
-                        @if (Uri.TryCreate(Model.ProjectUrl, UriKind.Absolute, out var projectUrl) &&
-                             projectUrl.Scheme is "https" or "http")
-                        {
+                    @if (Uri.TryCreate(Model.ProjectUrl, UriKind.Absolute, out var projectUrl) &&
+                         projectUrl.Scheme is "https" or "http")
+                    {
+                        <div class="cy-project-detail__actions">
                             <a class="cy-project-detail__button cy-project-detail__button--primary"
                                href="@projectUrl.AbsoluteUri" target="_blank" rel="noopener noreferrer">
                                 <span>Visit project website</span>
                                 <svg class="cy-project-detail__icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg>
                             </a>
-                        }
-                        <a class="cy-project-detail__button cy-project-detail__button--secondary" href="/Projects">
-                            <span>All projects</span>
-                            <svg class="cy-project-detail__icon cy-project-detail__icon--back" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#next"></use></svg>
-                        </a>
-                    </div>
+                        </div>
+                    }
                 </div>
 
                 @if (!string.IsNullOrWhiteSpace(Model.HeroImage))
@@ -85,8 +81,7 @@
             @if (hasOverview)
             {
                 <article class="cy-project-detail__overview">
-                    <p class="cy-project-detail__section-label">Project overview</p>
-                    <h2>@Model.Title</h2>
+                    <h2>Project overview</h2>
                     <p class="cy-project-detail__overview-copy">@Model.Overview</p>
                 </article>
             }
