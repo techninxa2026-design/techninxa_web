@@ -97,7 +97,7 @@
         arriving.forEach((index, order) => {
             if (links[index].matches(":focus-visible")) return;
             const link = links[index];
-            const fromLeft = ((order % 2) === 0) !== (direction < 0);
+            const fromLeft = ((index % 2) === 0) !== (direction < 0);
             const offset = (fromLeft ? -22 : 22) + "px";
             const delay = Math.min(order * 60, 180);
             rows[index].classList.add("is-entering");
