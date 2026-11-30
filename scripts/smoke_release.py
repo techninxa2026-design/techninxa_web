@@ -111,8 +111,10 @@ engineering_slugs = ("industrial-products", "system-integration", "installation-
                      "maintenance-support", "technical-consultation")
 all_services = (*engineering_slugs, "electrical", "networking", "it-services", "manpower")
 engineering_page = get(anon, "/services")
+assert homepage.count("data-cy-service-row") == len(all_services)
 for service in all_services:
-    assert f'class="cy-home-service-card" id="{service}"' in homepage
+    assert f'id="{service}"' in homepage
+    assert f'cy-service-title-{service}' in homepage
     assert f'/assets/home-services/{service}.webp' in homepage
 for service in engineering_slugs:
     assert f'href="/services#{service}"' in homepage
