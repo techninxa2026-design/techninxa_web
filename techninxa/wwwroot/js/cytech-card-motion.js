@@ -100,6 +100,10 @@
     });
     changes.observe(document.body, { childList: true, subtree: true });
 
+    document.addEventListener("animationend", event => {
+        if (event.animationName === "cy-card-side-fade" && event.target instanceof Element) finish(event.target);
+    });
+
     document.addEventListener("focusin", event => {
         for (const card of active) if (card.contains(event.target)) finish(card);
     });
