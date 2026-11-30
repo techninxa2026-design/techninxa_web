@@ -40,114 +40,6 @@
        CUSTOM CURSOR
        ========================================================= */
 
-    function setupCustomCursor() {
-        if (!finePointer) return;
-
-        // Prevent duplicate cursors if this script is accidentally loaded twice.
-        if (document.querySelector('.custom-cursor')) return;
-
-        const cursor = document.createElement('div');
-        cursor.className = 'custom-cursor';
-        cursor.setAttribute('aria-hidden', 'true');
-
-        const dot = document.createElement('span');
-        dot.className = 'custom-cursor-dot';
-
-        cursor.appendChild(dot);
-        document.body.appendChild(cursor);
-
-        let mouseX = -100;
-        let mouseY = -100;
-        let cursorX = -100;
-        let cursorY = -100;
-        let frame = null;
-        let active = false;
-
-        function renderCursor() {
-            const easing = reducedMotion ? 1 : 0.20;
-
-            cursorX += (mouseX - cursorX) * easing;
-            cursorY += (mouseY - cursorY) * easing;
-
-            cursor.style.transform =
-                `translate3d(${cursorX}px, ${cursorY}px, 0)`;
-
-            if (
-                Math.abs(mouseX - cursorX) > 0.15 ||
-                Math.abs(mouseY - cursorY) > 0.15
-            ) {
-                frame = requestAnimationFrame(renderCursor);
-            } else {
-                frame = null;
-            }
-        }
-
-        function moveCursor(event) {
-            if (event.pointerType && event.pointerType !== 'mouse') return;
-
-            mouseX = event.clientX;
-            mouseY = event.clientY;
-
-            if (!active) {
-                active = true;
-                cursor.classList.add('is-active');
-            }
-
-            if (frame === null) {
-                frame = requestAnimationFrame(renderCursor);
-            }
-        }
-
-        function updateHover(event) {
-            if (!(event.target instanceof Element)) return;
-
-            const interactive = event.target.closest(
-                'a, button, input, textarea, select, label, ' +
-                '[role="button"], [data-cursor="hover"]'
-            );
-
-            cursor.classList.toggle('is-hovering', Boolean(interactive));
-        }
-
-        document.addEventListener('pointermove', moveCursor, {
-            passive: true
-        });
-
-        document.addEventListener('pointerover', updateHover);
-
-        document.addEventListener('pointerdown', () => {
-            cursor.classList.add('is-clicking');
-        });
-
-        document.addEventListener('pointerup', () => {
-            cursor.classList.remove('is-clicking');
-        });
-
-        document.addEventListener('pointercancel', () => {
-            cursor.classList.remove('is-clicking');
-        });
-
-        document.addEventListener('pointerout', event => {
-            if (!event.relatedTarget) {
-                active = false;
-                cursor.classList.remove('is-active', 'is-hovering');
-            }
-        });
-
-        window.addEventListener('blur', () => {
-            active = false;
-            cursor.classList.remove(
-                'is-active',
-                'is-hovering',
-                'is-clicking'
-            );
-        });
-
-        window.addEventListener('focus', () => {
-            active = false;
-        });
-    }
-
     /* =========================================================
        BUTTON FEEDBACK AND FILTERS
        ========================================================= */
@@ -1313,8 +1205,7 @@
        ========================================================= */
 
     function initialize() {
-        // Cursor is independent of whether project/team sections exist.
-        setupCustomCursor();
+
 
         setupProjects();
         setupTeam();

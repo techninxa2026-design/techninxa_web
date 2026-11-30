@@ -141,11 +141,11 @@
 
             @if (ViewData["IsCorporatePage"] is true)
             {
-                <a class="nav-cta" href="/contact">Request a Quote <span>↗</span></a>
+                <a class="nav-cta" href="/contact">Request a Quote <span><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span></a>
             }
             else
             {
-                <a class="nav-cta" href="tel:+8801711015660">Let's Talk <span>↗</span></a>
+                <a class="nav-cta" href="tel:+8801711015660">Let's Talk <span><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span></a>
             }
 
         </div>
@@ -158,19 +158,19 @@
         <nav class="cy-it-rail" aria-label="IT and IoT section navigation">
             <span class="cy-it-rail__caption">IT / IoT</span>
             <a href="/it-iot-services" data-it-section="home" class="cy-it-rail__link">
-                <span class="cy-it-rail__icon" aria-hidden="true">⌂</span><span>Home</span>
+                <span class="cy-it-rail__icon" aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#home"></use></svg></span><span>Home</span>
             </a>
             <a href="/it-iot-services#services" data-it-section="services" class="cy-it-rail__link">
-                <span class="cy-it-rail__icon" aria-hidden="true">◈</span><span>Services</span>
+                <span class="cy-it-rail__icon" aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#services"></use></svg></span><span>Services</span>
             </a>
             <a href="/Projects" data-it-section="projects" class="cy-it-rail__link">
-                <span class="cy-it-rail__icon" aria-hidden="true">▤</span><span>Projects</span>
+                <span class="cy-it-rail__icon" aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#projects"></use></svg></span><span>Projects</span>
             </a>
             <a href="/it-iot-services#about" data-it-section="about" class="cy-it-rail__link">
-                <span class="cy-it-rail__icon" aria-hidden="true">ⓘ</span><span>About</span>
+                <span class="cy-it-rail__icon" aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#info"></use></svg></span><span>About</span>
             </a>
             <a href="/it-iot-services#contact" data-it-section="contact" class="cy-it-rail__link">
-                <span class="cy-it-rail__icon" aria-hidden="true">✉</span><span>Contact</span>
+                <span class="cy-it-rail__icon" aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#mail"></use></svg></span><span>Contact</span>
             </a>
         </nav>
     }
@@ -295,8 +295,6 @@
         <span>↑</span>
     </button>
 
-    <div class="cursor-dot"></div>
-    <div class="cursor-ring"></div>
 
     <!-- SCRIPTS -->
     <script src="~/js/main.js" asp-append-version="true"></script>

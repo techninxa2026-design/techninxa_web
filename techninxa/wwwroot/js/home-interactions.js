@@ -245,18 +245,6 @@
        COUNTERS
        ========================================================= */
 
-    function setupCounters() {
-        document.querySelectorAll("[data-count]").forEach(counter => {
-            const target = Number(
-                counter.getAttribute("data-count")
-            );
-
-            if (!Number.isFinite(target)) return;
-
-            counter.textContent = String(target);
-        });
-    }
-
     /* =========================================================
        INITIALIZATION
        ========================================================= */
@@ -270,7 +258,7 @@
         setupTeam();
         setupContactLinks();
         setupBackToTop();
-        setupCounters();
+
     }
 
     ready(initialize);
@@ -281,114 +269,4 @@
         showHeroImmediately,
         { once: true }
     );
-})();
-
-
-    
-/* =========================================================
-   TECHNINXA CUSTOM CURSOR
-   Add this at the bottom of home-interactions.js
-========================================================= */
-(() => {
-    "use strict";
-
-    function initTechninxaCursor() {
-        // Prevent duplicate cursor elements if this script initializes twice.
-        if (document.querySelector(".custom-cursor")) return;
-
-        // Custom cursors are intended only for mouse/trackpad devices.
-        if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
-            return;
-        }
-
-        if (!document.body) return;
-
-        const cursor = document.createElement("div");
-        cursor.className = "custom-cursor";
-        cursor.setAttribute("aria-hidden", "true");
-
-        const dot = document.createElement("span");
-        dot.className = "custom-cursor-dot";
-        cursor.appendChild(dot);
-
-        document.body.appendChild(cursor);
-
-        let mouseX = -100;
-        let mouseY = -100;
-        let frameRequested = false;
-
-        function moveCursor() {
-            cursor.style.transform =
-                `translate3d(${mouseX}px, ${mouseY}px, 0)`;
-
-            frameRequested = false;
-        }
-
-        document.addEventListener("pointermove", (event) => {
-            if (event.pointerType && event.pointerType !== "mouse") return;
-
-            mouseX = event.clientX;
-            mouseY = event.clientY;
-
-            cursor.classList.add("is-active");
-
-            if (!frameRequested) {
-                frameRequested = true;
-                window.requestAnimationFrame(moveCursor);
-            }
-        }, { passive: true });
-
-        document.addEventListener("pointerover", (event) => {
-            if (event.pointerType && event.pointerType !== "mouse") return;
-
-            const target = event.target;
-
-            if (!(target instanceof Element)) return;
-
-            const interactive = target.closest(
-                "a, button, input, textarea, select, " +
-                "[role='button'], [data-cursor-hover]"
-            );
-
-            cursor.classList.toggle("is-hovering", Boolean(interactive));
-        }, { passive: true });
-
-        document.addEventListener("pointerdown", (event) => {
-            if (event.pointerType === "mouse") {
-                cursor.classList.add("is-clicking");
-            }
-        });
-
-        document.addEventListener("pointerup", () => {
-            cursor.classList.remove("is-clicking");
-        });
-
-        document.addEventListener("pointerout", (event) => {
-            // Hide when the pointer leaves the browser viewport.
-            if (!event.relatedTarget) {
-                cursor.classList.remove("is-active", "is-hovering", "is-clicking");
-            }
-        });
-
-        window.addEventListener("blur", () => {
-            cursor.classList.remove("is-active", "is-hovering", "is-clicking");
-        });
-
-        document.addEventListener("visibilitychange", () => {
-            if (document.hidden) {
-                cursor.classList.remove("is-active", "is-hovering", "is-clicking");
-            }
-        });
-
-        // Keep the native cursor if JavaScript fails to initialize fully.
-        document.documentElement.classList.add("techninxa-custom-cursor-ready");
-    }
-
-    if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", initTechninxaCursor, {
-            once: true
-        });
-    } else {
-        initTechninxaCursor();
-    }
 })();

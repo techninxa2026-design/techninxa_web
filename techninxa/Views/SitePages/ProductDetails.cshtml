@@ -41,14 +41,14 @@
                 </ul>
                 @if (product.Brands.Length > 0)
                 {
-                    <div class="cy-real-brands"><strong>Brands referenced in this catalogue section</strong>@string.Join(" · ", product.Brands)</div>
+                    <div class="cy-real-brands"><strong>Brands referenced in this catalogue section</strong>@foreach (var brand in product.Brands) { <span>@brand</span> }</div>
                 }
                 <div class="cy-real-detail-note">Contact Cytech to confirm availability, prices, technical specifications and distributor status.</div>
             </div>
             <aside class="cy-real-detail-card" data-card-panel="focus">
                 <strong>REQUIRE PRODUCT INFORMATION?</strong>
                 <p>Send Cytech your required model or product type, technical specifications, project location, quantities and delivery timeline.</p>
-                <a class="cy-real-btn cy-real-btn-primary" style="color:white!important;display:flex" href="@quoteUrl">Request a quotation <span aria-hidden="true">↗</span></a>
+                <a class="cy-real-btn cy-real-btn-primary" style="color:white!important;display:flex" href="@quoteUrl">Request a quotation <span aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span></a>
                 <div style="margin-top:24px;border-top:1px solid #dce3e9;padding-top:20px"><strong>CONTACT CYTECH</strong><p><a href="mailto:info@cytechbd.com" style="display:inline;color:#e94a12!important">info@cytechbd.com</a></p><p><a href="tel:+8801711015660" style="display:inline;color:#e94a12!important">+880 1711 015660</a></p></div>
             </aside>
         </div>
@@ -57,7 +57,7 @@
     {
         <section class="cy-real-section" style="background:#f5f8fb">
             <div class="cy-real-shell">
-                <div class="cy-real-section-head"><div><span class="cy-real-eyebrow">EXPLORE RELATED SECTIONS</span><h2>More in @product.Family</h2></div><a href="/products?family=@Uri.EscapeDataString(product.Family)" class="cy-real-text-link">Browse family <span aria-hidden="true">↗</span></a></div>
+                <div class="cy-real-section-head"><div><span class="cy-real-eyebrow">EXPLORE RELATED SECTIONS</span><h2>More in @product.Family</h2></div><a href="/products?family=@Uri.EscapeDataString(product.Family)" class="cy-real-text-link">Browse family <span aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span></a></div>
                 <div class="cy-catalogue-grid" data-card-gallery="Related product sections">
                     @foreach (var item in Model.RelatedProducts)
                     {

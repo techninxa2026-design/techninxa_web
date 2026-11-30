@@ -16,7 +16,16 @@
         const initialFamily = new URLSearchParams(window.location.search).get("family");
         let family = filters.some(button => button.dataset.cyFilter === initialFamily) ? initialFamily : "all";
 
+        let initialized = false;
+        const movement = new Map();
         const apply = () => {
+            const animate = initialized && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+            const positions = new Map();
+            for (const card of cards) {
+                if (animate && !card.hidden) positions.set(card, card.getBoundingClientRect());
+                movement.get(card)?.cancel();
+            }
+            initialized = true;
             const query = normalize(search.value);
             let visible = 0;
             cards.forEach(card => {
@@ -29,6 +38,21 @@
                 if (show) visible++;
             });
 
+            if (animate) {
+                for (const card of cards) {
+                    if (card.hidden || !card.animate) continue;
+                    const from = positions.get(card);
+                    const to = card.getBoundingClientRect();
+                    if (to.bottom < 0 || to.top > innerHeight) continue;
+                    const dx = from ? from.left - to.left : 0;
+                    const dy = from ? from.top - to.top : 8;
+                    if (!dx && !dy) continue;
+                    movement.set(card, card.animate([
+                        {translate: dx + "px " + dy + "px", opacity: from ? 1 : .5},
+                        {translate: "0 0", opacity: 1}
+                    ], {duration: 400, easing: "cubic-bezier(.22,1,.36,1)"}));
+                }
+            }
             filters.forEach(button => {
                 const isSelected = button.dataset.cyFilter === family;
                 button.classList.toggle("is-active", isSelected);

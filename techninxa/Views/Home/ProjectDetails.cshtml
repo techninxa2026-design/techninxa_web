@@ -25,11 +25,13 @@
         @if (Model.Features.Count > 0)
         {
             <h2>Features</h2>
+            <div class="cy-project-features" data-card-gallery="Project features">
             @foreach (var feature in Model.Features)
             {
-                <h3>@feature.Title</h3>
-                <p>@feature.Description</p>
+                <article class="cy-project-feature"><h3>@feature.Title</h3>
+                <p>@feature.Description</p></article>
             }
+            </div>
         }
         @foreach (var media in Model.Media)
         {
