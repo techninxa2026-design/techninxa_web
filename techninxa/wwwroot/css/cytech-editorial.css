@@ -37,8 +37,9 @@
     gap: 0;
     border-bottom: 1px solid var(--cy-rule);
 }
-.cy-home-service-grid:not(.cy-card-slides) .cy-home-service-card {
+.cy-real-home .cy-home-service-grid:not(.cy-card-slides) .cy-home-service-card {
     display: grid;
+    grid-column: 1 / -1;
     grid-template-columns: clamp(76px, 18%, 200px) minmax(0, 1fr);
     align-items: center;
     gap: clamp(12px, 3vw, 48px);
