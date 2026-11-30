@@ -78,8 +78,6 @@
         animation-delay: var(--cy-enter-delay, 0ms);
     }
     .cy-card:active { scale: .99; }
-    .cy-card-icon { transition: translate var(--cy-feedback) var(--cy-ease); }
-    .cy-card:is(:hover, :focus-within) .cy-card-icon { translate: 1px -1px; }
 
     @keyframes cy-page-arrive {
         from { opacity: 0; transform: translateY(8px); }
