@@ -1,52 +1,221 @@
 @model Techninxa.Models.Project
 @{
     ViewData["Title"] = Model.Title;
+    var hasOverview = !string.IsNullOrWhiteSpace(Model.Overview);
+    var hasTechnologies = Model.Technologies?.Any() == true;
+    var hasFeatures = Model.Features?.Any() == true;
+    var hasProjectMedia = Model.Media?.Any(media => media.MediaType == "image" || media.MediaType == "video") == true;
 }
-<main class="section">
-    <div class="container">
-        <a href="/Projects">All projects</a>
-        <h1>@Model.Title</h1>
-        <p>@Model.Category @if (Model.Year.HasValue) { <span>· @Model.Year</span> }</p>
-        <p>@Model.ShortDescription</p>
-        @if (Uri.TryCreate(Model.ProjectUrl, UriKind.Absolute, out var projectUrl) && projectUrl.Scheme is "https" or "http")
-        {
-            <p><a href="@projectUrl.AbsoluteUri" target="_blank" rel="noopener noreferrer">Visit project website</a></p>
-        }
-        @if (!string.IsNullOrEmpty(Model.HeroImage))
-        {
-            <img src="@Model.HeroImage" alt="@Model.Title" style="max-width:100%" />
-        }
-        <p style="white-space:pre-wrap">@Model.Overview</p>
-        @if (Model.Technologies.Count > 0)
-        {
-            <h2>Technologies</h2>
-            <ul>@foreach (var technology in Model.Technologies) { <li>@technology.Name</li> }</ul>
-        }
-        @if (Model.Features.Count > 0)
-        {
-            <h2>Features</h2>
-            <div class="cy-project-features" data-card-gallery="Project features">
-            @foreach (var feature in Model.Features)
-            {
-                <article class="cy-project-feature"><h3>@feature.Title</h3>
-                <p>@feature.Description</p></article>
-            }
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/cytech-project-detail.css" asp-append-version="true">
+}
+
+<div class="cy-project-detail">
+    <section class="cy-project-detail__hero" aria-labelledby="cy-project-title">
+        <div class="cy-project-detail__shell">
+            <nav class="cy-project-detail__breadcrumb" aria-label="Breadcrumb">
+                <a href="/Projects">
+                    <svg aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#next"></use></svg>
+                    <span>All projects</span>
+                </a>
+                <span class="cy-project-detail__breadcrumb-current" aria-current="page">@Model.Title</span>
+            </nav>
+
+            <div class="cy-project-detail__hero-grid">
+                <div class="cy-project-detail__hero-copy">
+                    <p class="cy-project-detail__eyebrow">
+                        <span class="cy-project-detail__eyebrow-dot" aria-hidden="true"></span>
+                        <span>@Model.Category</span>
+                        @if (Model.Year.HasValue)
+                        {
+                            <span class="cy-project-detail__eyebrow-separator" aria-hidden="true">/</span>
+                            <span>@Model.Year</span>
+                        }
+                    </p>
+
+                    <h1 class="cy-project-detail__title" id="cy-project-title">@Model.Title</h1>
+
+                    @if (!string.IsNullOrWhiteSpace(Model.ShortDescription))
+                    {
+                        <p class="cy-project-detail__lead">@Model.ShortDescription</p>
+                    }
+
+                    <div class="cy-project-detail__actions">
+                        @if (Uri.TryCreate(Model.ProjectUrl, UriKind.Absolute, out var projectUrl) &&
+                             projectUrl.Scheme is "https" or "http")
+                        {
+                            <a class="cy-project-detail__button cy-project-detail__button--primary"
+                               href="@projectUrl.AbsoluteUri" target="_blank" rel="noopener noreferrer">
+                                <span>Visit project website</span>
+                                <svg class="cy-project-detail__icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg>
+                            </a>
+                        }
+                        <a class="cy-project-detail__button cy-project-detail__button--secondary" href="/Projects">
+                            <span>All projects</span>
+                            <svg class="cy-project-detail__icon cy-project-detail__icon--back" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#next"></use></svg>
+                        </a>
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(Model.HeroImage))
+                {
+                    <div class="cy-project-detail__hero-visual library-image">
+                        <img src="@Model.HeroImage" alt="@Model.Title" loading="eager" fetchpriority="high" decoding="async">
+                        <span class="cy-project-detail__visual-index" aria-hidden="true">CYTECH / @Model.Category</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="cy-project-detail__hero-visual cy-project-detail__hero-visual--fallback" aria-hidden="true">
+                        <span class="cy-project-detail__visual-index">CYTECH / @Model.Category</span>
+                        <span class="cy-project-detail__fallback-word">@Model.Title</span>
+                        @if (Model.Year.HasValue)
+                        {
+                            <span class="cy-project-detail__fallback-year">@Model.Year</span>
+                        }
+                    </div>
+                }
             </div>
-        }
-        @foreach (var media in Model.Media)
-        {
-            if (media.MediaType == "image")
+        </div>
+    </section>
+
+    <div class="cy-project-detail__shell">
+        <section class="cy-project-detail__details @(hasOverview ? "has-overview" : "is-compact")" aria-label="Project information">
+            @if (hasOverview)
             {
-                <img src="@media.FilePath" alt="@Model.Title" style="max-width:100%" loading="lazy" />
+                <article class="cy-project-detail__overview">
+                    <p class="cy-project-detail__section-label">Project overview</p>
+                    <h2>@Model.Title</h2>
+                    <p class="cy-project-detail__overview-copy">@Model.Overview</p>
+                </article>
             }
-            else if (media.MediaType == "video")
-            {
-                <video src="@media.FilePath" controls preload="metadata" style="max-width:100%"></video>
-            }
-        }
-        @if (Model.NextProject is { } nextProject)
-        {
-            <a asp-action="ProjectDetails" asp-route-slug="@nextProject.Slug">Next project · @nextProject.Title</a>
-        }
+
+            <aside class="cy-project-detail__snapshot" aria-labelledby="cy-project-details-title">
+                <div class="cy-project-detail__snapshot-heading">
+                    <div>
+                        <p class="cy-project-detail__snapshot-kicker">At a glance</p>
+                        <h2 id="cy-project-details-title">Project details</h2>
+                    </div>
+                    <span class="cy-project-detail__snapshot-mark" aria-hidden="true">
+                        <svg focusable="false"><use href="/assets/cy-ui-icons.svg#projects"></use></svg>
+                    </span>
+                </div>
+
+                <dl class="cy-project-detail__facts">
+                    <div>
+                        <dt>Category</dt>
+                        <dd>@Model.Category</dd>
+                    </div>
+                    @if (Model.Client is not null && !string.IsNullOrWhiteSpace(Model.Client))
+                    {
+                        <div>
+                            <dt>Client</dt>
+                            <dd>@Model.Client</dd>
+                        </div>
+                    }
+                    @if (Model.Year.HasValue)
+                    {
+                        <div>
+                            <dt>Year</dt>
+                            <dd>@Model.Year</dd>
+                        </div>
+                    }
+                </dl>
+
+                @if (hasTechnologies)
+                {
+                    <div class="cy-project-detail__technology-block">
+                        <h3>Technologies</h3>
+                        <ul class="cy-project-detail__technology-list">
+                            @foreach (var technology in Model.Technologies)
+                            {
+                                <li>@technology.Name</li>
+                            }
+                        </ul>
+                    </div>
+                }
+            </aside>
+        </section>
     </div>
-</main>
+
+    @if (hasFeatures)
+    {
+        <section class="cy-project-detail__section cy-project-detail__features" aria-labelledby="cy-project-features-title">
+            <div class="cy-project-detail__shell">
+                <div class="cy-project-detail__section-heading">
+                    <p class="cy-project-detail__section-label">Project capabilities</p>
+                    <h2 id="cy-project-features-title">Features</h2>
+                </div>
+
+                <div class="cy-project-detail__feature-grid" data-card-gallery="Project features">
+                    @{
+                        var featureIndex = 0;
+                    }
+                    @foreach (var feature in Model.Features)
+                    {
+                        featureIndex++;
+                        <article class="cy-project-detail__feature">
+                            <span class="cy-project-detail__feature-index" aria-hidden="true">@featureIndex.ToString("00")</span>
+                            <h3>@feature.Title</h3>
+                            <p>@feature.Description</p>
+                        </article>
+                    }
+                </div>
+            </div>
+        </section>
+    }
+
+    @if (hasProjectMedia)
+    {
+        <section class="cy-project-detail__section cy-project-detail__gallery-section" aria-labelledby="cy-project-media-title">
+            <div class="cy-project-detail__shell">
+                <div class="cy-project-detail__section-heading">
+                    <p class="cy-project-detail__section-label">@Model.Category</p>
+                    <h2 id="cy-project-media-title">Project media</h2>
+                </div>
+
+                <div class="cy-project-detail__gallery" data-card-gallery="Project media">
+                    @{
+                        var mediaIndex = 0;
+                    }
+                    @foreach (var media in Model.Media)
+                    {
+                        if (media.MediaType == "image")
+                        {
+                            mediaIndex++;
+                            <figure class="cy-project-detail__gallery-item library-image">
+                                <span class="cy-project-detail__gallery-index" aria-hidden="true">@mediaIndex.ToString("00")</span>
+                                <img src="@media.FilePath" alt="@Model.Title" loading="lazy" decoding="async">
+                            </figure>
+                        }
+                        else if (media.MediaType == "video")
+                        {
+                            mediaIndex++;
+                            <figure class="cy-project-detail__gallery-item cy-project-detail__gallery-item--video">
+                                <span class="cy-project-detail__gallery-index" aria-hidden="true">@mediaIndex.ToString("00")</span>
+                                <video src="@media.FilePath" controls preload="metadata" aria-label="@Model.Title video"></video>
+                            </figure>
+                        }
+                    }
+                </div>
+            </div>
+        </section>
+    }
+
+    @if (Model.NextProject is { } nextProject)
+    {
+        <section class="cy-project-detail__next" aria-label="Next project">
+            <div class="cy-project-detail__shell cy-project-detail__next-inner">
+                <div>
+                    <p class="cy-project-detail__next-label">Next project</p>
+                    <h2>@nextProject.Title</h2>
+                </div>
+                <a asp-action="ProjectDetails" asp-route-slug="@nextProject.Slug" class="cy-project-detail__button cy-project-detail__button--light">
+                    <span>Next project · @nextProject.Title</span>
+                    <svg class="cy-project-detail__icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg>
+                </a>
+            </div>
+        </section>
+    }
+</div>
