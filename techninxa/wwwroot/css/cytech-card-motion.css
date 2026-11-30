@@ -111,11 +111,17 @@
         [data-card-gallery]:has(> .cy-card:hover) > .cy-card:not(:hover, :focus-within) { opacity: .94; }
     }
 
-    .cy-card[data-cy-enter] { animation: cy-card-enter var(--cy-enter) var(--cy-ease) backwards; animation-delay: calc(var(--cy-order, 0) * var(--cy-stagger)); }
-    @keyframes cy-card-enter {
-        from { opacity: .35; translate: 0 var(--cy-rise); filter: blur(3px); }
+    .cy-card.cy-sequencing {
+        opacity: var(--cy-reveal-opacity, 1);
+        clip-path: var(--cy-reveal-clip, none);
+        transition-property: translate, rotate, scale;
     }
-
+    @keyframes cy-page-arrive {
+        from { opacity: 0; transform: translateY(8px); }
+    }
+    ::view-transition-new(root) {
+        animation: cy-page-arrive var(--cy-reflow) var(--cy-ease) both;
+    }
     @view-transition { navigation: auto; }
     #siteHeader { view-transition-name: cytech-header; }
     ::view-transition-group(root) { animation-duration: var(--cy-feedback); }
@@ -346,8 +352,7 @@ html:not(.js) :is(.reveal, .cs-reveal, .nx-reveal, .zs-reveal, .pp-reveal, .sum-
     .corporate-nav.open > :nth-child(n+4) {animation-delay:90ms}
     #siteHeader .brand img {transition:scale var(--cy-feedback) var(--cy-ease)}
     .process-card::before {content:"";display:block;height:2px;width:32%;background:var(--cy-orange);transform-origin:left;}
-    .process-card[data-cy-enter]::before {animation:cy-progress var(--cy-enter) var(--cy-ease) both}
-    .cy-card[data-cy-enter] { animation-fill-mode:backwards; }
+    .process-card.cy-sequencing::before {animation:cy-progress var(--cy-enter) var(--cy-ease) both}
     .cy-real-product-list > li {animation:cy-feedback-in var(--cy-feedback) backwards}
     .cy-real-product-list > li:nth-child(2n) {animation-delay:65ms}
 }
