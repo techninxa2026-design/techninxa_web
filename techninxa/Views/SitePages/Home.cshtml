@@ -43,7 +43,7 @@
 }
 
 @section Styles {
-    <link rel="stylesheet" href="~/css/cytech-home.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/cytech-home.css" asp-append-version="true" />\n    <link rel="stylesheet" href="~/css/cytech-services-showcase.css" asp-append-version="true" />
 }
 
 <div class="cy-real cy-real-home">
@@ -82,32 +82,54 @@
 
     <section class="cy-home-services cy-home-section" id="services" aria-labelledby="cy-home-services-title">
         <div class="cy-real-shell">
-            <div class="cy-home-section-head">
-                <h2 id="cy-home-services-title">What we provide</h2>
+            <div class="cy-home-section-head cy-services-preview-head">
+                <h2 id="cy-home-services-title">What we provide<span aria-hidden="true">.</span></h2>
                 <p>Find the equipment, technical services or staff your project needs.</p>
             </div>
-            <div class="cy-home-service-grid" data-card-gallery="Cytech services">
-                @* Industrial and networking photographs reuse the sources in CytechVisuals.
-                   Manpower photo by SMKN 1 Gantar, Unsplash photo nlXv_JCfSHc.
-                   The IT visual is from Cytech's dashboard portfolio. *@
-                @foreach (var service in services)
-                {
-                    <a class="cy-home-service-card" id="@service.Slug" href="@service.Url" aria-labelledby="cy-home-title-@service.Slug">
-                        <div class="cy-home-service-photo">
-                            <img src="@($"~/assets/home-services/{service.Slug}.webp")" asp-append-version="true"
-                                 alt="" width="768" height="448" loading="lazy" decoding="async" />
+            <div class="cy-services-showcase" data-cy-services-showcase>
+                <figure class="cy-services-feature" aria-hidden="true">
+                    <div class="cy-services-stage">
+                        <img class="cy-services-feature-photo is-visible"
+                             src="@($"~/assets/home-services/{services[0].Slug}.webp")"
+                             asp-append-version="true" width="768" height="448" alt="" fetchpriority="high" />
+                        <img class="cy-services-feature-photo" width="768" height="448" alt="" hidden />
+                        <div class="cy-services-caption"><span class="cy-services-feature-title">@services[0].Title</span></div>
+                    </div>
+                    <div class="cy-services-progress">
+                        <span class="cy-services-count"><strong>01</strong> / @services.Length.ToString("D2")</span>
+                        <div class="cy-services-progress-track" aria-hidden="true">
+                            @for (var index = 0; index < services.Length; index++)
+                            {
+                                <span class="@(index == 0 ? "is-current" : "")"></span>
+                            }
                         </div>
-                        <div class="cy-home-service-body">
-                            <div>
-                                <h3 id="cy-home-title-@service.Slug">@service.Title</h3>
-                                <p>@service.Summary</p>
-                            </div>
-                            <span class="cy-home-card-arrow" aria-hidden="true"><span class="cy-home-arrow"></span></span>
-                        </div>
-                    </a>
-                }
+                    </div>
+                </figure>
+                <ol class="cy-services-list" aria-label="Cytech Engineering services">
+                    @for (var index = 0; index < services.Length; index++)
+                    {
+                        var service = services[index];
+                        var photoLoading = index == 0 ? "eager" : "lazy";
+                        <li class="cy-services-row @(index == 0 ? "is-current" : "")" id="@service.Slug"
+                            data-cy-service-row data-cy-index="@index">
+                            <a class="cy-services-link" href="@service.Url"
+                               aria-labelledby="cy-service-title-@service.Slug"
+                               aria-describedby="cy-service-summary-@service.Slug">
+                                <span class="cy-services-thumb">
+                                    <img src="@($"~/assets/home-services/{service.Slug}.webp")" asp-append-version="true"
+                                         width="768" height="448" alt="" loading="@photoLoading" decoding="async" />
+                                </span>
+                                <span class="cy-services-copy">
+                                    <span class="cy-services-title" id="cy-service-title-@service.Slug">@service.Title</span>
+                                    <span class="cy-services-summary" id="cy-service-summary-@service.Slug">@service.Summary</span>
+                                </span>
+                                <span class="cy-services-arrow" aria-hidden="true">↗</span>
+                            </a>
+                        </li>
+                    }
+                </ol>
+                <p class="cy-home-image-note">Service photos are illustrative.</p>
             </div>
-            <p class="cy-home-image-note">Service photos are illustrative.</p>
         </div>
     </section>
 
