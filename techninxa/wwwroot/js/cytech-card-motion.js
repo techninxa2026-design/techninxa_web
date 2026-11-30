@@ -16,6 +16,7 @@
         card.classList.remove("cy-sequencing");
         card.style.removeProperty("--cy-reveal-opacity");
         card.style.removeProperty("--cy-reveal-clip");
+        card.style.removeProperty("--cy-row-offset");
     }
 
     function reveal(card, index) {
@@ -24,9 +25,16 @@
         const fromTop = upwards;
         const intensity = root.dataset.motion;
         const stagger = intensity === "subtle" ? 55 : intensity === "rich" ? 115 : 90;
+        const serviceRow = card.matches("#services .cy-home-service-card");
+        const travel = intensity === "subtle" ? 16 : 36;
         function paint() {
             const inset = (1 - state.progress) * 100;
             card.style.setProperty("--cy-reveal-opacity", state.progress);
+            if (serviceRow) {
+                const offset = (fromTop ? -travel : travel) * (1 - state.progress);
+                card.style.setProperty("--cy-row-offset", offset + "px");
+                return;
+            }
             card.style.setProperty("--cy-reveal-clip", fromTop
                 ? `inset(${inset}% 0 0 0)` : `inset(0 0 ${inset}% 0)`);
         }

@@ -116,6 +116,11 @@
         clip-path: var(--cy-reveal-clip, none);
         transition-property: translate, rotate, scale;
     }
+    /* Keep the observed row still while its photo, copy and link move together. */
+    #services .cy-home-service-card.cy-sequencing > :is(.cy-home-service-photo, .cy-home-service-body) {
+        translate: 0 var(--cy-row-offset, 0px);
+    }
+
     @keyframes cy-page-arrive {
         from { opacity: 0; transform: translateY(8px); }
     }
