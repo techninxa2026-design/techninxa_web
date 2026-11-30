@@ -220,12 +220,6 @@ img{display:block;max-width:100%}
 html{scroll-behavior:smooth}
 body{cursor:auto}
 .motion-progress{position:fixed;z-index:100;top:0;left:0;height:2px;width:var(--scroll-progress);background:linear-gradient(90deg,var(--red),var(--cyan));box-shadow:0 0 15px #ff303b80;pointer-events:none;transform-origin:left center}
-.cursor-aura,.cursor-core{position:fixed;z-index:99;left:0;top:0;pointer-events:none;border-radius:50%;opacity:0;transform:translate(-50%,-50%);transition:opacity .25s,border-color .2s,background .2s}
-.cursor-aura{width:38px;height:38px;border:1px solid #ff596480;background:#ff303b08;mix-blend-mode:screen}
-.cursor-core{width:5px;height:5px;background:var(--red);box-shadow:0 0 12px #ff303b}
-body.has-pointer .cursor-aura,body.has-pointer .cursor-core{opacity:1}
-body.cursor-hover .cursor-aura{width:58px;height:58px;border-color:#64e5ffbb;background:#64e5ff12}
-body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);background:var(--cyan)}
 .hero{--hero-shift:0px;overflow:hidden}
 .hero-grid{perspective:1200px}
 .hero-visual{transform:translate3d(var(--visual-x,0px),var(--visual-y,0px),0);transform-style:preserve-3d;will-change:transform}
@@ -265,7 +259,6 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
 @@keyframes flowPulse{0%,100%{opacity:.45;transform:translateX(0)}50%{opacity:1;transform:translateX(4px)}}
 .hero-bottom i{animation:lineBreathe 2.4s ease-in-out infinite;transform-origin:left}
 @@keyframes lineBreathe{0%,100%{opacity:.45;transform:scaleX(.72)}50%{opacity:1;transform:scaleX(1)}}
-@@media(hover:hover) and (pointer:fine){body.interactive-cursor{cursor:none}body.interactive-cursor a,body.interactive-cursor button{cursor:none}}
 @@media(max-width:760px){.cursor-aura,.cursor-core{display:none}.section-orb{filter:blur(60px);opacity:.06}.hero-visual{transform:none!important}.hero-image-shell{transform:rotate(.4deg)!important}.visual-card,.feature-card,.stat,.stack-item,.flow-step{transform:none!important}}
 @@media(prefers-reduced-motion:reduce){.motion-progress{display:none}.cursor-aura,.cursor-core{display:none!important}.section-orb{display:none}.flow-arrow,.hero-bottom i{animation:none!important}.hero-visual,.hero-image-shell,.float-card,.visual-card,.feature-card,.stat,.stack-item,.flow-step{transform:none!important;transition:none!important}}
 
@@ -273,10 +266,10 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
     <partial name="_CardMotionAssets" />
 </head>
 <body>
-<div class="motion-progress" aria-hidden="true"></div><div class="cursor-aura" aria-hidden="true"></div><div class="cursor-core" aria-hidden="true"></div>
+<div class="motion-progress" aria-hidden="true"></div>
 <header class="topbar">
  <div class="container topbar-inner">
-  <a class="brand" href="#top" aria-label="Cytech Engineering home"><span class="brand-mark">↗</span><span>TECHNINXA<small>PRODUCT ENGINEERING</small></span></a>
+  <a class="brand" href="#top" aria-label="Cytech Engineering home"><span class="brand-mark"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span><span>TECHNINXA<small>PRODUCT ENGINEERING</small></span></a>
   <button class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
   <nav class="nav" aria-label="Main navigation">
    <a href="#overview">Overview</a><a href="#experience">Experience</a><a href="#architecture">Architecture</a><a href="#data-model">Data model</a><a href="#technology">Technology</a><a class="nav-cta" href="#contact">Build with us ↗</a>
@@ -292,7 +285,7 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
     <div class="hero-kicker"><span class="eyebrow">Mobile product case study</span><span class="pill">01 / FLUTTER</span></div>
     <h1>Moto<span class="line2">Servis<span class="italic">.</span></span><span class="italic">Built for the road ahead.</span></h1>
     <p class="hero-lead">A motorcycle service experience designed to bring workshop discovery, maintenance booking, spare parts and rider history into one considered mobile product.</p>
-    <div class="hero-actions"><a class="button button-primary" href="#experience">Explore the product <span class="arrow">↘</span></a><a class="button button-ghost" href="#architecture">See how it's built <span class="arrow">↗</span></a></div>
+    <div class="hero-actions"><a class="button button-primary" href="#experience">Explore the product <span class="arrow">↘</span></a><a class="button button-ghost" href="#architecture">See how it's built <span class="arrow"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span></a></div>
     <div class="hero-meta">
      <div><span>Discipline</span><b>Flutter app development</b></div><div><span>Product space</span><b>Mobility &amp; servicing</b></div><div><span>Experience</span><b>Android / iOS concept</b></div>
     </div>
@@ -303,7 +296,7 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
      <img src="/assets/projects/labib/motointerface.png" alt="MotoServis mobile interface showing the home dashboard, service booking, service details, workshop and rider profile" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">
      <div class="hero-image-fallback"><div><b>MotoServis</b><span>Mobile servicing experience</span></div></div>
     </div>
-    <div class="float-card float-one"><span class="float-icon">↗</span><span><strong>Service booking</strong><small>Find · Choose · Schedule</small></span></div>
+    <div class="float-card float-one"><span class="float-icon"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span><span><strong>Service booking</strong><small>Find · Choose · Schedule</small></span></div>
     <div class="float-card float-two"><span class="status-dot"></span><span><strong>One connected journey</strong><small>From discovery to service history</small></span></div>
    </div>
   </div>
@@ -324,10 +317,10 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
    </div>
   </div>
   <div class="capability-strip reveal" data-card-panel="collection">
-   <div class="capability"><span class="symbol">⌕</span><div><b>Fast discovery</b><small>Services and workshop browsing</small></div></div>
+   <div class="capability"><span class="symbol"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#search"></use></svg></span><div><b>Fast discovery</b><small>Services and workshop browsing</small></div></div>
    <div class="capability"><span class="symbol">◷</span><div><b>Structured booking</b><small>Service selection to confirmation</small></div></div>
    <div class="capability"><span class="symbol">▣</span><div><b>Account hub</b><small>Profile and order access</small></div></div>
-   <div class="capability"><span class="symbol">↗</span><div><b>Room to scale</b><small>Modular feature and data concepts</small></div></div>
+   <div class="capability"><span class="symbol"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span><div><b>Room to scale</b><small>Modular feature and data concepts</small></div></div>
   </div>
  </div>
 </section>
@@ -383,9 +376,9 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
     <div class="arch-node"><span class="arch-icon">⇄</span><div><b>Repository / data access</b><small>Data models · API clients · local persistence adapters</small></div><em>04 / DATA</em></div>
     <div class="arch-connector"></div>
     <div class="arch-branch">
-     <div class="arch-node"><span class="arch-icon">↗</span><div><b>REST API</b><small>Remote data integration</small></div><em>NETWORK</em></div>
-     <div class="arch-node"><span class="arch-icon">◈</span><div><b>Firebase</b><small>Authentication / backend services where used</small></div><em>CLOUD</em></div>
-     <div class="arch-node"><span class="arch-icon">▤</span><div><b>SQLite</b><small>Local data persistence</small></div><em>LOCAL</em></div>
+     <div class="arch-node"><span class="arch-icon"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span><div><b>REST API</b><small>Remote data integration</small></div><em>NETWORK</em></div>
+     <div class="arch-node"><span class="arch-icon"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#services"></use></svg></span><div><b>Firebase</b><small>Authentication / backend services where used</small></div><em>CLOUD</em></div>
+     <div class="arch-node"><span class="arch-icon"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#projects"></use></svg></span><div><b>SQLite</b><small>Local data persistence</small></div><em>LOCAL</em></div>
     </div>
    </div>
    <p class="arch-note">Architecture is a presentation model based on the technology concepts supplied for this project. Confirm actual package usage, integrations and layer boundaries against the source code before describing them as implemented production components.</p>
@@ -454,11 +447,11 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
  <div class="container">
   <div class="section-head reveal"><div><div class="eyebrow">06 / Feature map</div><h2>Useful journeys.<br><em>Clearly connected.</em></h2></div><p>The feature set below reflects the supplied project concept. Connect each capability to real APIs and workflows before presenting it as live functionality.</p></div>
   <div class="feature-grid" data-card-gallery="MotoServis capabilities">
-   <article class="feature-card reveal"><span class="index">01</span><span class="feature-icon">⌕</span><h3>Service discovery</h3><p>Browse service categories and understand the options available for a motorcycle.</p><small>FIND THE RIGHT SERVICE</small></article>
+   <article class="feature-card reveal"><span class="index">01</span><span class="feature-icon"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#search"></use></svg></span><h3>Service discovery</h3><p>Browse service categories and understand the options available for a motorcycle.</p><small>FIND THE RIGHT SERVICE</small></article>
    <article class="feature-card reveal delay-1"><span class="index">02</span><span class="feature-icon">◷</span><h3>Service booking</h3><p>Move through service selection, workshop choice, scheduling and booking review.</p><small>PLAN A VISIT</small></article>
    <article class="feature-card reveal delay-2"><span class="index">03</span><span class="feature-icon">⌖</span><h3>Workshop discovery</h3><p>Present workshop details and location information to help riders choose where to go.</p><small>CHOOSE A WORKSHOP</small></article>
    <article class="feature-card reveal"><span class="index">04</span><span class="feature-icon">⚙</span><h3>Spare parts</h3><p>Showcase a parts catalogue with product details and an order-oriented journey.</p><small>PARTS &amp; ACCESSORIES</small></article>
-   <article class="feature-card reveal delay-1"><span class="index">05</span><span class="feature-icon">↗</span><h3>Order history</h3><p>Give users a place to review past and current orders, when connected to data.</p><small>ORDER VISIBILITY</small></article>
+   <article class="feature-card reveal delay-1"><span class="index">05</span><span class="feature-icon"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span><h3>Order history</h3><p>Give users a place to review past and current orders, when connected to data.</p><small>ORDER VISIBILITY</small></article>
    <article class="feature-card reveal delay-2"><span class="index">06</span><span class="feature-icon">♙</span><h3>Profile &amp; account</h3><p>Keep account information, contact details and profile settings easy to access.</p><small>ACCOUNT MANAGEMENT</small></article>
    <article class="feature-card reveal"><span class="index">07</span><span class="feature-icon">♧</span><h3>Notifications</h3><p>Provide a channel for booking updates and relevant service information, if implemented.</p><small>KEEP USERS INFORMED</small></article>
    <article class="feature-card reveal delay-1"><span class="index">08</span><span class="feature-icon">◉</span><h3>Service tracking</h3><p>Make booking and maintenance status easier to understand across the service lifecycle.</p><small>STATUS &amp; CONTINUITY</small></article>
@@ -470,9 +463,9 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
  <div class="container">
   <div class="section-head reveal"><div><div class="eyebrow">07 / Example user flow</div><h2>From first tap<br>to <em>confirmed booking.</em></h2></div><p>A simple flow communicates product logic to clients and helps teams discuss edge cases before implementation.</p></div>
   <div class="flow-track reveal">
-   <div class="flow-step"><small>STEP 01</small><b>Select service</b><p>Choose a service category.</p></div><span class="flow-arrow">→</span>
-   <div class="flow-step"><small>STEP 02</small><b>Choose workshop</b><p>Review location and details.</p></div><span class="flow-arrow">→</span>
-   <div class="flow-step"><small>STEP 03</small><b>Pick a time</b><p>Select an available slot.</p></div><span class="flow-arrow">→</span>
+   <div class="flow-step"><small>STEP 01</small><b>Select service</b><p>Choose a service category.</p></div><span class="flow-arrow"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#next"></use></svg></span>
+   <div class="flow-step"><small>STEP 02</small><b>Choose workshop</b><p>Review location and details.</p></div><span class="flow-arrow"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#next"></use></svg></span>
+   <div class="flow-step"><small>STEP 03</small><b>Pick a time</b><p>Select an available slot.</p></div><span class="flow-arrow"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#next"></use></svg></span>
    <div class="flow-step"><small>STEP 04</small><b>Confirm</b><p>Review booking details.</p></div>
   </div>
  </div>
@@ -488,7 +481,7 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
    <div class="stack-item"><span class="stack-symbol">API</span><div><b>REST API</b><small>Remote data integration</small></div></div>
    <div class="stack-item"><span class="stack-symbol">F</span><div><b>Firebase</b><small>Backend services, if configured</small></div></div>
    <div class="stack-item"><span class="stack-symbol">SQL</span><div><b>SQLite</b><small>Local persistence, if used</small></div></div>
-   <div class="stack-item"><span class="stack-symbol">✳</span><div><b>Figma</b><small>Interface design &amp; prototyping</small></div></div>
+   <div class="stack-item"><span class="stack-symbol"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#gear"></use></svg></span><div><b>Figma</b><small>Interface design &amp; prototyping</small></div></div>
    <div class="stack-item"><span class="stack-symbol">QA</span><div><b>Testing &amp; QA</b><small>Validate flows and edge cases</small></div></div>
   </div>
  </div>
@@ -497,7 +490,7 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
 <section class="cta" id="contact">
  <div class="container cta-inner">
   <div class="reveal"><div class="eyebrow">09 / Let's build something useful</div><h2>Great products<br>make complex things<br><em>feel simple.</em></h2><p>MotoServis is an example of how thoughtful mobile UX, clear application structure and well-planned data relationships can come together in a coherent product experience.</p></div>
-  <div class="cta-actions reveal delay-1"><a class="button button-primary" href="https://techninxa.com/#contact">Discuss your project <span class="arrow">↗</span></a><a class="button button-ghost" href="https://techninxa.com/Projects">Explore more projects <span class="arrow">→</span></a></div>
+  <div class="cta-actions reveal delay-1"><a class="button button-primary" href="https://techninxa.com/#contact">Discuss your project <span class="arrow"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span></a><a class="button button-ghost" href="https://techninxa.com/Projects">Explore more projects <span class="arrow"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#next"></use></svg></span></a></div>
  </div>
 </section>
 </main>
@@ -598,10 +591,6 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  const finePointer = window.matchMedia('(hover:hover) and (pointer:fine)').matches;
  const progress = $('.motion-progress');
- const cursorAura = $('.cursor-aura');
- const cursorCore = $('.cursor-core');
- let pointerClientX = window.innerWidth * .5, pointerClientY = window.innerHeight * .5;
- let cursorX = pointerClientX, cursorY = pointerClientY;
  let scrollY = window.scrollY || 0, scrollTicking = false;
  const clamp = (value,min,max) => Math.min(max,Math.max(min,value));
 
@@ -648,44 +637,8 @@ body.cursor-hover .cursor-core{transform:translate(-50%,-50%) scale(1.6);backgro
    });
  }
 
- // Desktop custom cursor with delayed follow for a tactile, premium feel.
- if(finePointer && !reduceMotion && cursorAura && cursorCore){
-   document.body.classList.add('interactive-cursor');
-   document.addEventListener('pointermove',event=>{
-     pointerClientX=event.clientX;pointerClientY=event.clientY;
-     document.body.classList.add('has-pointer');
-     const target=event.target.closest('a,button,.feature-card,.visual-card,.stack-item,.stat,.flow-step,.entity');
-     document.body.classList.toggle('cursor-hover',!!target);
-     document.documentElement.style.setProperty('--pointer-x',`${(event.clientX/window.innerWidth)*100}%`);
-     document.documentElement.style.setProperty('--pointer-y',`${(event.clientY/window.innerHeight)*100}%`);
-   },{passive:true});
-   document.addEventListener('pointerleave',()=>document.body.classList.remove('has-pointer','cursor-hover'));
-   const followCursor=()=>{
-     cursorX+=(pointerClientX-cursorX)*.22;cursorY+=(pointerClientY-cursorY)*.22;
-     cursorAura.style.left=`${cursorX}px`;cursorAura.style.top=`${cursorY}px`;
-     cursorCore.style.left=`${pointerClientX}px`;cursorCore.style.top=`${pointerClientY}px`;
-     requestAnimationFrame(followCursor);
-   };followCursor();
- }
-
  // Perspective tilt on selected cards; disabled on touch and reduced-motion devices.
  if(finePointer && !reduceMotion){
-   const tiltTargets=$$('.feature-card,.visual-card,.stat,.stack-item,.flow-step,.concept-card');
-   tiltTargets.forEach(card=>{
-     card.addEventListener('pointermove',event=>{
-       if(event.pointerType==='touch') return;
-       const rect=card.getBoundingClientRect();
-       const x=(event.clientX-rect.left)/rect.width;
-       const y=(event.clientY-rect.top)/rect.height;
-       const rotateY=(x-.5)*7;
-       const rotateX=(.5-y)*7;
-       card.style.transform=`perspective(900px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateY(-3px)`;
-       card.style.setProperty('--pointer-x',`${x*100}%`);
-       card.style.setProperty('--pointer-y',`${y*100}%`);
-     });
-     card.addEventListener('pointerleave',()=>{card.style.transform='';});
-   });
-
    // Magnetic movement is deliberately subtle, so buttons remain easy to target.
    $$('.hero-actions .button,.cta-actions .button,.nav-cta').forEach(button=>{
      button.addEventListener('pointermove',event=>{

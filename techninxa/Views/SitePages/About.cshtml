@@ -23,7 +23,7 @@
                 <div>
                     <span class="cy-real-eyebrow">02 / WHAT WE DO</span><h3>Our five services</h3>
                     <ul>@foreach (var service in CytechCatalogue.Services) { <li>@service.Name</li> }</ul>
-                    <div style="margin-top:22px"><a class="cy-real-text-link" href="/services">Explore our services <span aria-hidden="true">↗</span></a></div>
+                    <div style="margin-top:22px"><a class="cy-real-text-link" href="/services">Explore our services <span aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span></a></div>
                 </div>
                 <div>
                     <span class="cy-real-eyebrow">03 / WHERE WE WORK</span><h3>Industries we serve</h3>
@@ -35,7 +35,7 @@
 
     <section class="cy-real-section" style="background:#f4f7fa">
         <div class="cy-real-shell">
-            <div class="cy-real-section-head"><div><span class="cy-real-eyebrow">04 / WHAT WE SUPPLY</span><h2>@Model.Count product sections.<br><em>One connected catalogue.</em></h2></div><div class="cy-real-side-copy"><p>Discover the product types listed in Cytech Engineering's 2026 industrial catalogue.</p><a class="cy-real-text-link" href="/products">Browse our products <span aria-hidden="true">↗</span></a></div></div>
+            <div class="cy-real-section-head"><div><span class="cy-real-eyebrow">04 / WHAT WE SUPPLY</span><h2>@Model.Count product sections.<br><em>One connected catalogue.</em></h2></div><div class="cy-real-side-copy"><p>Discover the product types listed in Cytech Engineering's 2026 industrial catalogue.</p><a class="cy-real-text-link" href="/products">Browse our products <span aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span></a></div></div>
             <div class="cy-real-family-grid" data-card-gallery="Product families">
                 @foreach (var family in CytechCatalogue.Families)
                 {
@@ -50,7 +50,7 @@
                         <div class="cy-pro-family-info">
                             <h3>@family</h3>
                             <p>@string.Join(" · ", items.Take(3).Select(x => x.Title))</p>
-                            <span class="cy-real-family-link">Browse category <span aria-hidden="true">↗</span></span>
+                            <span class="cy-real-family-link">Browse category <span aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span></span>
                         </div>
                     </a>
                 }
@@ -62,11 +62,11 @@
             <div class="cy-real-section-head"><div><span class="cy-real-eyebrow">05 / GET IN TOUCH</span><h2>Based in Mirpur,<br><em>Dhaka.</em></h2></div><div class="cy-real-side-copy"><p>Reach our team about industrial equipment, system integration, commissioning, maintenance or technical consultation.</p></div></div>
             <div class="cy-real-about-columns" data-card-panel="collection" style="margin-top:0">
                 <div><span class="cy-real-eyebrow">CONTACT DETAILS</span><h3>Speak with Cytech</h3><p><a href="tel:+8801711015660">+880 1711 015660</a></p><p><a href="tel:+8801790379729">+880 1790 379729</a></p><p><a href="mailto:info@cytechbd.com">info@cytechbd.com</a></p><p>www.cytechbd.com</p></div>
-                <div><span class="cy-real-eyebrow">OFFICE LOCATION</span><h3>Cytech Engineering</h3><p>BSCIC Electronic Complex,<br>Level 6, Avenue 4, Road 3,<br>Section 7, Mirpur, Dhaka, Bangladesh.</p><a class="cy-real-text-link" href="/contact">Send an inquiry <span aria-hidden="true">↗</span></a></div>
+                <div><span class="cy-real-eyebrow">OFFICE LOCATION</span><h3>Cytech Engineering</h3><p>BSCIC Electronic Complex,<br>Level 6, Avenue 4, Road 3,<br>Section 7, Mirpur, Dhaka, Bangladesh.</p><a class="cy-real-text-link" href="/contact">Send an inquiry <span aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span></a></div>
             </div>
         </div>
     </section>
     <section class="cy-real-cta">
-        <div class="cy-real-shell cy-real-cta-inner"><div><span class="cy-real-eyebrow">ENGINEERING / PRODUCT SOLUTIONS</span><h2>Planning an industrial<br>project or purchase?</h2><p>Let us know your equipment list or technical requirements.</p></div><div class="cy-real-cta-right"><a class="cy-real-btn cy-real-btn-light" href="/contact">Contact Cytech <span aria-hidden="true">↗</span></a></div></div>
+        <div class="cy-real-shell cy-real-cta-inner"><div><span class="cy-real-eyebrow">ENGINEERING / PRODUCT SOLUTIONS</span><h2>Planning an industrial<br>project or purchase?</h2><p>Let us know your equipment list or technical requirements.</p></div><div class="cy-real-cta-right"><a class="cy-real-btn cy-real-btn-light" href="/contact">Contact Cytech <span aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span></a></div></div>
     </section>
 </div>

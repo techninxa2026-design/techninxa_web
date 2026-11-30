@@ -38,99 +38,6 @@
             filter: blur(8px);
         }
         
-/* Custom cursor */
-.custom-cursor {
-    position: fixed;
-    top: 0;
-    left: 0;
-    z-index: 99999;
-    width: 34px;
-    height: 34px;
-    border: 1px solid rgba( 255, 75, 11, 0.9);
-    border-radius: 50%;
-    pointer-events: none;
-    opacity: 0;
-    visibility: hidden;
-    margin: -17px 0 0 -17px;
-    background: rgba( 255, 75, 11, 0.07);
-    backdrop-filter: blur(2px);
-    -webkit-backdrop-filter: blur(2px);
-    transition:
-        opacity 180ms ease,
-        visibility 180ms ease,
-        width 220ms ease,
-        height 220ms ease,
-        margin 220ms ease,
-        background 220ms ease,
-        border-color 220ms ease;
-    will-change: transform;
-}
-
-.custom-cursor.is-active {
-    opacity: 1;
-    visibility: visible;
-}
-
-.custom-cursor-dot {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: #ff4b0b;
-    transform: translate(-50%, -50%);
-    transition: transform 220ms ease;
-}
-
-.custom-cursor.is-hovering {
-    width: 52px;
-    height: 52px;
-    margin: -26px 0 0 -26px;
-    background: rgba( 255, 75, 11, 0.13);
-    border-color: #ff4b0b;
-}
-
-.custom-cursor.is-hovering .custom-cursor-dot {
-    transform: translate(-50%, -50%) scale(1.5);
-}
-
-.custom-cursor.is-clicking {
-    background: rgba( 255, 75, 11, 0.25);
-}
-
-@@media (hover: hover) and (pointer: fine) {
-    body {
-        cursor: none;
-    }
-
-    a,
-    button,
-    input,
-    textarea,
-    select,
-    [role="button"] {
-        cursor: none;
-    }
-}
-
-@@media (hover: none), (pointer: coarse) {
-    .custom-cursor {
-        display: none !important;
-    }
-}
-
-@@media (prefers-reduced-motion: reduce) {
-    .custom-cursor {
-        transition: none;
-    }
-
-    .custom-cursor-dot {
-        transition: none;
-    }
-}
-
-
         .home-projects::before {
             top: 90px;
             right: -230px;
@@ -1931,11 +1838,11 @@
             <div class="hero-actions">
 
                 <a class="btn btn-primary" href="/Projects">
-                    Explore Projects <span>↗</span>
+                    Explore Projects <span><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span>
                 </a>
 
                 <a class="btn btn-ghost" href="#contact">
-                    Start a Project <span>→</span>
+                    Start a Project <span><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#next"></use></svg></span>
                 </a>
 
             </div>
@@ -2118,7 +2025,7 @@
 
                     Make a Schedule
 
-                    <span>↗</span>
+                    <span><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span>
 
                 </a>
 
@@ -2244,7 +2151,7 @@
                 </div>
 
                 <a href="#contact">
-                    Discuss a web project <span>↗</span>
+                    Discuss a web project <span><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span>
                 </a>
 
             </article>
@@ -2282,7 +2189,7 @@
                 </div>
 
                 <a href="#contact">
-                    Discuss an app <span>↗</span>
+                    Discuss an app <span><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span>
                 </a>
 
             </article>
@@ -2320,7 +2227,7 @@
                 </div>
 
                 <a href="#contact">
-                    Build software <span>↗</span>
+                    Build software <span><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span>
                 </a>
 
             </article>
@@ -2358,7 +2265,7 @@
                 </div>
 
                 <a href="#contact">
-                    Build an IoT solution <span>↗</span>
+                    Build an IoT solution <span><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span>
                 </a>
 
             </article>
@@ -2386,7 +2293,7 @@
             <div class="home-projects-intro">
                 <p>Explore a selection of our work across web platforms, mobile experiences, custom software and connected technology. Every project starts with a problem worth solving.</p>
                 <a class="home-projects-link" href="/Projects">
-                    Explore the project library <span aria-hidden="true">↗</span>
+                    Explore the project library <span aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span>
                 </a>
             </div>
         </div>
@@ -2398,7 +2305,7 @@
                     <strong class="home-control-count" data-project-count>0 projects</strong>
                 </div>
                 <label class="home-project-search">
-                    <span class="home-search-icon" aria-hidden="true">⌕</span>
+                    <span class="home-search-icon" aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#search"></use></svg></span>
                     <input type="search" data-project-search placeholder="Search projects, services or tech..." aria-label="Search projects" autocomplete="off">
                 </label>
             </div>
@@ -2451,7 +2358,7 @@
 
                             <span class="home-project-category">@project.Category</span>
                             <span class="home-project-number">WORK / @projectIndex.ToString("00")</span>
-                            <span class="home-project-open" aria-hidden="true">↗</span>
+                            <span class="home-project-open" aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span>
                         </div>
 
                         <div class="home-project-content">
@@ -2468,7 +2375,7 @@
 
                             <div class="home-project-footer">
                                 <span>Discover this project</span>
-                                <span class="home-project-footer-arrow" aria-hidden="true">↗</span>
+                                <span class="home-project-footer-arrow" aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span>
                             </div>
                         </div>
                     </a>
@@ -2498,8 +2405,8 @@
                 <p>Tell us what you’re trying to solve. We’ll help shape the idea into a clear, practical next step.</p>
             </div>
             <div class="home-project-cta-actions">
-                <a class="home-project-cta-primary" href="#contact">Start a project <span aria-hidden="true">↗</span></a>
-                <a class="home-project-cta-secondary" href="/makeschedule">Schedule a call <span aria-hidden="true">↗</span></a>
+                <a class="home-project-cta-primary" href="#contact">Start a project <span aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span></a>
+                <a class="home-project-cta-secondary" href="/makeschedule">Schedule a call <span aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span></a>
             </div>
         </div>
     </div>
@@ -2757,7 +2664,7 @@
 
                     See our work
 
-                    <span>↗</span>
+                    <span><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span>
 
                 </a>
 
@@ -2781,7 +2688,7 @@
                 <div class="home-team-heading-side">
                     <p>Good technology comes from thoughtful people working together. Meet the team bringing engineering, creativity and practical problem-solving to every build.</p>
                     <div class="home-team-culture">
-                        <span class="home-team-culture-mark" aria-hidden="true">✳</span>
+                        <span class="home-team-culture-mark" aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#gear"></use></svg></span>
                         <span>Different strengths. One shared goal.</span>
                     </div>
                 </div>
@@ -2794,7 +2701,7 @@
                         <strong class="home-control-count" data-team-count>0 team members</strong>
                     </div>
                     <label class="home-team-search">
-                        <span class="home-search-icon" aria-hidden="true">⌕</span>
+                        <span class="home-search-icon" aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#search"></use></svg></span>
                         <input type="search" data-team-search placeholder="Search by name, role or department..." aria-label="Search team members" autocomplete="off">
                     </label>
                 </div>
@@ -2847,7 +2754,7 @@
 
                                     <a asp-controller="Home" asp-action="MemberPortfolio" asp-route-id="@member.Id"
                                        class="home-team-portfolio" aria-label="View @member.Name's portfolio">
-                                        Portfolio <span aria-hidden="true">↗</span>
+                                        Portfolio <span aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span>
                                     </a>
                                 </div>
                             </div>
@@ -2876,7 +2783,7 @@
                     <strong>Looking for the right people to build with?</strong>
                     <p>Share your goals with us and we’ll help identify a practical way forward.</p>
                 </div>
-                <a href="#contact">Talk to Cytech Engineering<span aria-hidden="true">↗</span></a>
+                <a href="#contact">Talk to Cytech Engineering<span aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span></a>
             </div>
         </div>
     </div>
@@ -3006,7 +2913,7 @@
 
             <button class="btn btn-primary" type="submit">
 
-                Send Message <span>↗</span>
+                Send Message <span><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span>
 
             </button>
 
