@@ -290,14 +290,17 @@
     </footer>
     }
 
-    <!-- BACK TO TOP + CURSOR -->
+    <!-- BACK TO TOP -->
     <button class="back-to-top" id="backToTop" type="button" aria-label="Back to top" title="Back to top">
         <span>↑</span>
     </button>
 
 
     <!-- SCRIPTS -->
-    <script src="~/js/main.js" asp-append-version="true"></script>
+    @if (isItLanding)
+    {
+        <script src="~/js/main.js" asp-append-version="true"></script>
+    }
     <script src="~/js/cytech-navigation.js" asp-append-version="true"></script>
     @if (showItRail)
     {

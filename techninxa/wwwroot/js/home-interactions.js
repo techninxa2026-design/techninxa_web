@@ -198,54 +198,6 @@
     }
 
     /* =========================================================
-       BACK TO TOP
-       ========================================================= */
-
-    function setupBackToTop() {
-        const backToTop = document.querySelector(
-            "#backToTop, .back-to-top, .scroll-top"
-        );
-
-        if (!backToTop) return;
-
-        function updateButton() {
-            const shouldShow = window.scrollY > 300;
-
-            backToTop.style.opacity = shouldShow ? "1" : "0";
-            backToTop.style.visibility = shouldShow
-                ? "visible"
-                : "hidden";
-
-            backToTop.style.pointerEvents = shouldShow
-                ? "auto"
-                : "none";
-        }
-
-        window.addEventListener("scroll", updateButton, {
-            passive: true
-        });
-
-        updateButton();
-
-        backToTop.addEventListener("click", event => {
-            event.preventDefault();
-
-            const reducedMotion = window.matchMedia(
-                "(prefers-reduced-motion: reduce)"
-            ).matches;
-
-            window.scrollTo({
-                top: 0,
-                behavior: reducedMotion ? "auto" : "smooth"
-            });
-        });
-    }
-
-    /* =========================================================
-       COUNTERS
-       ========================================================= */
-
-    /* =========================================================
        INITIALIZATION
        ========================================================= */
 
@@ -257,7 +209,6 @@
         setupProjects();
         setupTeam();
         setupContactLinks();
-        setupBackToTop();
 
     }
 

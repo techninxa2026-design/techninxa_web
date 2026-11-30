@@ -132,6 +132,13 @@
     });
     window.addEventListener("pageshow", () =>
         document.querySelectorAll("form[aria-busy]").forEach(form => form.removeAttribute("aria-busy")));
+    const back = document.getElementById("backToTop");
+    if (back) {
+        const update = () => back.classList.toggle("show", window.scrollY > 300);
+        window.addEventListener("scroll", update, {passive:true});
+        back.addEventListener("click", () => window.scrollTo({top:0, behavior:reduce.matches ? "instant" : "smooth"}));
+        update();
+    }
     const header = document.getElementById("siteHeader");
     if (header && "IntersectionObserver" in window) {
         const marker = document.createElement("span");
