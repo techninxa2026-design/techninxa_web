@@ -143,7 +143,11 @@
                 <h2 id="cy-home-resources-title">Catalogue &amp; portfolio</h2>
             </div>
             <div class="cy-home-resources-grid" data-card-panel="collection">
-                <article class="cy-home-resource" id="product-categories">
+                <article class="cy-home-resource cy-home-resource-catalogue" id="product-categories">
+                    <div class="cy-home-resource-meta">
+                        <span class="cy-home-resource-icon" aria-hidden="true"><svg class="cy-card-icon"><use href="/assets/cy-ui-icons.svg#projects"></use></svg></span>
+                        <span>@productFamilies.Count() product families</span>
+                    </div>
                     <h3>Industrial product catalogue</h3>
                     <p>Browse equipment by product family.</p>
                     <ul class="cy-home-resource-links">
@@ -152,9 +156,13 @@
                             <li><a href="/products?family=@Uri.EscapeDataString(family)">@family <span class="cy-home-arrow" aria-hidden="true"></span></a></li>
                         }
                     </ul>
-                    <a class="cy-home-contact-link" href="/products">View the full catalogue <span class="cy-home-arrow" aria-hidden="true"></span></a>
+                    <a class="cy-home-contact-link cy-home-resource-action" href="/products">View the full catalogue <span class="cy-home-arrow" aria-hidden="true"></span></a>
                 </article>
-                <article class="cy-home-resource" id="software-work">
+                <article class="cy-home-resource cy-home-resource-portfolio" id="software-work">
+                    <div class="cy-home-resource-meta">
+                        <span class="cy-home-resource-icon" aria-hidden="true"><svg class="cy-card-icon"><use href="/assets/cy-ui-icons.svg#services"></use></svg></span>
+                        <span>4 services</span>
+                    </div>
                     <h3>Software &amp; IT portfolio</h3>
                     <p>Explore service details and see examples of our software design.</p>
                     <ul class="cy-home-resource-links">
@@ -164,7 +172,7 @@
                         <li><a href="/it-iot-services#iot-embedded">IoT &amp; embedded systems <span class="cy-home-arrow" aria-hidden="true"></span></a></li>
                     </ul>
                     <p class="cy-home-case-links"><a href="/murad">Dashboard design</a><a href="/motoservice">MotoServis mobile app</a></p>
-                    <a class="cy-home-contact-link" href="/it-iot-services#projects">View the IT portfolio <span class="cy-home-arrow" aria-hidden="true"></span></a>
+                    <a class="cy-home-contact-link cy-home-resource-action" href="/it-iot-services#projects">View the IT portfolio <span class="cy-home-arrow" aria-hidden="true"></span></a>
                 </article>
             </div>
         </div>
