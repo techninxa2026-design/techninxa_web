@@ -8,7 +8,7 @@
    data-cy-product-card
    data-family="@Model.Family"
    data-search="@Model.Title @Model.Description @string.Join(" ", Model.Products) @string.Join(" ", Model.Brands)"
-   aria-label="View @Model.Title products">
+   aria-labelledby="cy-product-title-@Model.Slug">
     <div class="cy-prod-photo-frame">
         <img class="cy-prod-photo"
              src="@photo.Url"
@@ -30,7 +30,7 @@
             <span class="cy-catalogue-card-number">@Model.Family</span>
             <span class="cy-catalogue-card-arrow" aria-hidden="true"><svg class="cy-card-icon" viewBox="0 0 24 24" focusable="false"><path d="M6 18 18 6M8 6h10v10" /></svg></span>
         </div>
-        <h3>@Model.Title</h3>
+        <h3 id="cy-product-title-@Model.Slug">@Model.Title</h3>
         <p>@Model.Description</p>
         <div class="cy-catalogue-card-bottom">
             <span>VIEW EQUIPMENT <svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span>

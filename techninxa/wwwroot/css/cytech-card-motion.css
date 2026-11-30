@@ -361,3 +361,8 @@ html:not(.js) :is(.reveal, .cs-reveal, .nx-reveal, .zs-reveal, .pp-reveal, .sum-
     [data-card-gallery].cy-card-slides {display:block;overflow:visible}
     .cy-card-toolbar,.cy-header-marker {display:none}
 }
+
+.cy-catalogue-page .cy-catalogue-filter.is-active,
+.cy-catalogue-page .cy-catalogue-filter:hover { color:#92370c; }
+.cy-catalogue-page .cy-catalogue-filter span,
+.cy-catalogue-page .cy-catalogue-results-head p { color:#4c5d6c; }
