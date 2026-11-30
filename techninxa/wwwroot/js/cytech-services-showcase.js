@@ -34,20 +34,14 @@
         incoming.src = photos[index].currentSrc || photos[index].src;
         incoming.hidden = false;
         incoming.classList.remove("is-visible");
-        previous.classList.add("is-visible");
-        caption.style.opacity = "0";
-        caption.style.transform = `translateY(${travel * 10}px)`;
+        caption.textContent = rows[index].querySelector(".cy-services-title").textContent;
 
-        requestAnimationFrame(() => {
+        if (!canAnimate || reducedMotion.matches || feature.offsetWidth === 0) {
             incoming.classList.add("is-visible");
-            caption.textContent = rows[index].querySelector(".cy-services-title").textContent;
-            caption.style.opacity = "";
-            caption.style.transform = "";
             previous.classList.remove("is-visible");
             previous.hidden = true;
-        });
-
-        if (!canAnimate || reducedMotion.matches || feature.offsetWidth === 0) return;
+            return;
+        }
 
         const incomingAnimation = incoming.animate([
             { clipPath: travel > 0 ? "inset(100% 0 0 0)" : "inset(0 0 100% 0)", transform: "scale(1.06)" },
@@ -57,6 +51,11 @@
             { opacity: 0, transform: `translateY(${travel * 18}px)` },
             { opacity: 1, transform: "translateY(0)" }
         ], { duration: 470, delay: 115, easing: "cubic-bezier(.22,1,.36,1)" });
+        incomingAnimation.onfinish = () => {
+            incoming.classList.add("is-visible");
+            previous.classList.remove("is-visible");
+            previous.hidden = true;
+        };
         galleryAnimations = [incomingAnimation, captionAnimation];
     }
 
