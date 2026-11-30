@@ -41,3 +41,13 @@
 @media(max-width:760px){#services .cy-services-preview-head{grid-template-columns:1fr;gap:.9rem}#services .cy-services-preview-head h2,#services .cy-services-preview-head p{grid-column:1}#services .cy-services-preview-head h2{font-size:clamp(3rem,12vw,5rem)}#services .cy-services-showcase{grid-template-columns:1fr;gap:1.6rem}#services .cy-services-feature{position:relative;top:auto}#services .cy-services-stage{aspect-ratio:1.35;max-height:none;border-radius:.7rem .7rem 2.7rem .7rem}#services .cy-services-caption{inset:auto 1.3rem 1.3rem}#services .cy-services-feature-title{font-size:clamp(1.55rem,6vw,2.2rem)}#services .cy-services-link{grid-template-columns:5rem minmax(0,1fr) 2rem;min-height:6.6rem;padding:.8rem .4rem;gap:.8rem}#services .cy-services-title{font-size:1rem}#services .cy-services-summary{font-size:.8rem}#services .cy-home-image-note{grid-column:1}}
 @media(max-width:420px){#services .cy-services-link{grid-template-columns:4.25rem minmax(0,1fr) 1.8rem;gap:.65rem}#services .cy-services-arrow{width:1.8rem;height:1.8rem}#services .cy-services-summary{font-size:.75rem}}
 @media(prefers-reduced-motion:reduce){#services .cy-services-feature-photo,#services .cy-services-feature-title,#services .cy-services-thumb img,#services .cy-services-row:before,#services .cy-services-arrow{transition-duration:.01ms!important}}
+
+/* Keep the section title above the two-column image and service list. */
+#services > .cy-real-shell { display: block; }
+#services .cy-services-preview-head { display: block; margin-bottom: clamp(2rem, 4.2vw, 3.7rem); }
+#services .cy-services-preview-head h2 {
+    max-width: none;
+    font-size: clamp(3rem, 6.8vw, 6rem);
+    line-height: .98;
+    text-wrap: balance;
+}
