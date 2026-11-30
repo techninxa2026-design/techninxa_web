@@ -85,18 +85,21 @@ jobs:
                   page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
                   page.wait_for_timeout(250)
               page.goto("http://localhost:8105/")
-              row = page.locator("#services .cy-home-service-card").nth(5)
-              for start, sign in [("0", 1), ("document.body.scrollHeight", -1)]:
-                  page.evaluate(f"window.scrollTo({{top:{start},behavior:'instant'}})")
-                  page.wait_for_timeout(250)
+              row = page.locator("#services .cy-services-row").nth(5)
+              row.evaluate("""el => {
+                  window.serviceRevealStarts = 0;
+                  new MutationObserver(() => {
+                      if (el.classList.contains('is-entering')) window.serviceRevealStarts++;
+                  }).observe(el, {attributes:true, attributeFilter:['class']});
+              }""")
+              page.evaluate("window.scrollTo({top:document.body.scrollHeight, behavior:'instant'})")
+              page.wait_for_timeout(300)
+              for count, target in [(1, "0"), (2, "document.body.scrollHeight")]:
+                  page.evaluate(f"window.scrollTo({{top:{target},behavior:'instant'}})")
+                  page.wait_for_timeout(150)
                   row.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
-                  page.wait_for_function("""([selector, sign]) => {
-                      const photo = document.querySelector(selector + ' .cy-home-service-photo');
-                      const body = document.querySelector(selector + ' .cy-home-service-body');
-                      const y = el => parseFloat(getComputedStyle(el).translate.split(' ')[1]);
-                      return y(photo) * sign > 0 && y(body) === y(photo);
-                  }""", arg=["#services .cy-home-service-card:nth-child(6)", sign])
-                  page.wait_for_function("el => !el.classList.contains('cy-sequencing')", arg=row.element_handle())
+                  page.wait_for_function("n => window.serviceRevealStarts >= n", arg=count)
+                  page.wait_for_function("el => !el.classList.contains('is-entering')", arg=row.element_handle())
               browser.close()
           PY
       - uses: actions/upload-artifact@v4
