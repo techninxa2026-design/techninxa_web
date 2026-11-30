@@ -48,17 +48,19 @@
                 const group = target.closest("[data-card-gallery], [data-card-panel='collection']") || target.parentElement;
                 const index = positions.get(group) || 0;
                 positions.set(group, index + 1);
+                const siblings = group ? Array.from(group.children).filter(card => card.classList.contains("cy-card")) : [];
+                const cardIndex = Math.max(0, siblings.indexOf(target));
 
                 if (target.matches(":focus-within")) {
                     finish(target);
                     continue;
                 }
 
-                const fromLeft = (index % 2 === 0) !== scrollingUp;
-                const base = getComputedStyle(root).getPropertyValue("--cy-enter-distance").trim() || "22px";
-                const distance = Number.parseFloat(base) || 22;
+                const fromLeft = (cardIndex % 2 === 0) !== scrollingUp;
+                const tokens = getComputedStyle(root);
+                const distance = Number.parseFloat(tokens.getPropertyValue("--cy-enter-distance")) || 22;
+                const stagger = Number.parseFloat(tokens.getPropertyValue("--cy-stagger")) || 65;
                 const offset = (fromLeft ? -distance : distance) + "px";
-                const stagger = root.dataset.motion === "subtle" ? 45 : root.dataset.motion === "rich" ? 80 : 65;
 
                 target.style.setProperty("--cy-enter-offset", offset);
                 target.style.setProperty("--cy-enter-delay", Math.min(index, 5) * stagger + "ms");
