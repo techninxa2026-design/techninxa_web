@@ -5,26 +5,94 @@
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
     root.dataset.motion ||= "standard";
 
-    const cards = document.querySelectorAll(
-        "[data-card-gallery] > :not([data-card-empty]), [data-card-panel='collection'] > *, [data-card-panel='lift']"
-    );
-    const observer = "IntersectionObserver" in window && !reduce.matches
-        ? new IntersectionObserver(entries => {
-            let order = 0;
-            for (const { target, isIntersecting } of entries) {
-                if (!isIntersecting) continue;
-                observer.unobserve(target);
-                if (reduce.matches || target.matches(":focus-within")) continue;
-                target.style.setProperty("--cy-order", String(Math.min(order++, 5)));
-                target.setAttribute("data-cy-enter", "");
-            }
-        }, { threshold: .12 })
-        : null;
+    const selector = "[data-card-gallery] > :not([data-card-empty]), [data-card-panel='collection'] > *, [data-card-panel='lift']";
+    const active = new Map();
+    let lastY = window.scrollY;
+    let upwards = false;
 
-    for (const card of cards) {
+    function finish(card) {
+        active.get(card)?.pause();
+        active.delete(card);
+        card.classList.remove("cy-sequencing");
+        card.style.removeProperty("--cy-reveal-opacity");
+        card.style.removeProperty("--cy-reveal-clip");
+    }
+
+    function reveal(card, index) {
+        if (reduce.matches || card.matches(":focus-within") || !window.anime) return;
+        const state = { progress: 0 };
+        const fromTop = upwards;
+        const intensity = root.dataset.motion;
+        const stagger = intensity === "subtle" ? 55 : intensity === "rich" ? 115 : 90;
+        function paint() {
+            const inset = (1 - state.progress) * 100;
+            card.style.setProperty("--cy-reveal-opacity", state.progress);
+            card.style.setProperty("--cy-reveal-clip", fromTop
+                ? `inset(${inset}% 0 0 0)` : `inset(0 0 ${inset}% 0)`);
+        }
+        const animation = window.anime({
+            targets: state, progress: 1, autoplay: false,
+            duration: intensity === "subtle" ? 380 : 620,
+            delay: Math.min(index, 6) * stagger,
+            easing: "easeOutCubic", update: paint,
+            complete: () => finish(card)
+        });
+        active.set(card, animation);
+        paint();
+        card.classList.add("cy-sequencing");
+        animation.play();
+    }
+
+    const observer = "IntersectionObserver" in window ? new IntersectionObserver(entries => {
+        const y = window.scrollY;
+        if (y !== lastY) upwards = y < lastY;
+        lastY = y;
+        const entering = entries.filter(entry => entry.isIntersecting);
+        for (const entry of entries) if (!entry.isIntersecting) finish(entry.target);
+        entering.sort((a, b) => {
+            const vertical = a.boundingClientRect.top - b.boundingClientRect.top;
+            const order = Math.abs(vertical) > 2 ? vertical : a.boundingClientRect.left - b.boundingClientRect.left;
+            return upwards ? -order : order;
+        });
+        const counts = new Map();
+        for (const { target } of entering) {
+            const group = target.closest("[data-card-gallery], [data-card-panel='collection']") || target.parentElement?.parentElement;
+            const count = counts.get(group) || 0;
+            reveal(target, count);
+            counts.set(group, count + 1);
+        }
+    }) : null;
+
+    function register(card) {
+        if (card.classList.contains("cy-card") && observed.has(card)) return;
+        observed.add(card);
         card.classList.add("cy-card");
         observer?.observe(card);
     }
+    const observed = new WeakSet();
+    document.querySelectorAll(selector).forEach(register);
+    const changes = new MutationObserver(records => {
+        for (const record of records) {
+            for (const node of record.addedNodes) {
+                if (!(node instanceof Element)) continue;
+                if (node.matches(selector)) register(node);
+                node.querySelectorAll(selector).forEach(register);
+            }
+            for (const node of record.removedNodes) {
+                if (!(node instanceof Element) || node.isConnected) continue;
+                for (const card of [node, ...node.querySelectorAll(".cy-card")]) {
+                    if (!observed.delete(card)) continue;
+                    observer?.unobserve(card);
+                    finish(card);
+                }
+            }
+        }
+    });
+    changes.observe(document.body, { childList: true, subtree: true });
+    document.addEventListener("focusin", event => {
+        for (const card of active.keys()) if (card.contains(event.target)) finish(card);
+    });
+    reduce.addEventListener("change", () => active.forEach((_, card) => finish(card)));
 
     let frame;
     let lit = new Set();
