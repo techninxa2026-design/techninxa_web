@@ -6,78 +6,80 @@
     root.dataset.motion ||= "standard";
 
     const selector = "[data-card-gallery] > :not([data-card-empty]), [data-card-panel='collection'] > *, [data-card-panel='lift']";
-    const active = new Map();
+    const cards = new Set();
+    const active = new Set();
     let lastY = window.scrollY;
-    let upwards = false;
+    let scrollingUp = false;
 
     function finish(card) {
-        active.get(card)?.pause();
         active.delete(card);
-        card.classList.remove("cy-sequencing");
-        card.style.removeProperty("--cy-reveal-opacity");
-        card.style.removeProperty("--cy-reveal-clip");
-        card.style.removeProperty("--cy-row-offset");
+        card.removeAttribute("data-cy-enter");
+        card.style.removeProperty("--cy-enter-offset");
+        card.style.removeProperty("--cy-enter-delay");
     }
 
-    function reveal(card, index) {
-        if (reduce.matches || card.matches(":focus-within") || !window.anime) return;
-        const state = { progress: 0 };
-        const fromTop = upwards;
-        const intensity = root.dataset.motion;
-        const stagger = intensity === "subtle" ? 55 : intensity === "rich" ? 115 : 90;
-        const serviceRow = card.matches("#services .cy-home-service-card");
-        const travel = intensity === "subtle" ? 16 : 36;
-        function paint() {
-            const inset = (1 - state.progress) * 100;
-            card.style.setProperty("--cy-reveal-opacity", state.progress);
-            if (serviceRow) {
-                const offset = (fromTop ? -travel : travel) * (1 - state.progress);
-                card.style.setProperty("--cy-row-offset", offset + "px");
-                return;
-            }
-            card.style.setProperty("--cy-reveal-clip", fromTop
-                ? `inset(${inset}% 0 0 0)` : `inset(0 0 ${inset}% 0)`);
-        }
-        const animation = window.anime({
-            targets: state, progress: 1, autoplay: false,
-            duration: intensity === "subtle" ? 380 : 620,
-            delay: Math.min(index, 6) * stagger,
-            easing: "easeOutCubic", update: paint,
-            complete: () => finish(card)
-        });
-        active.set(card, animation);
-        paint();
-        card.classList.add("cy-sequencing");
-        animation.play();
-    }
-
-    const observer = "IntersectionObserver" in window ? new IntersectionObserver(entries => {
+    function updateDirection() {
         const y = window.scrollY;
-        if (y !== lastY) upwards = y < lastY;
+        if (Math.abs(y - lastY) > 1) scrollingUp = y < lastY;
         lastY = y;
-        const entering = entries.filter(entry => entry.isIntersecting);
-        for (const entry of entries) if (!entry.isIntersecting) finish(entry.target);
-        entering.sort((a, b) => {
-            const vertical = a.boundingClientRect.top - b.boundingClientRect.top;
-            const order = Math.abs(vertical) > 2 ? vertical : a.boundingClientRect.left - b.boundingClientRect.left;
-            return upwards ? -order : order;
-        });
-        const counts = new Map();
-        for (const { target } of entering) {
-            const group = target.closest("[data-card-gallery], [data-card-panel='collection']") || target.parentElement?.parentElement;
-            const count = counts.get(group) || 0;
-            reveal(target, count);
-            counts.set(group, count + 1);
-        }
-    }) : null;
+    }
+
+    window.addEventListener("scroll", updateDirection, { passive: true });
+
+    const observer = "IntersectionObserver" in window
+        ? new IntersectionObserver(entries => {
+            if (reduce.matches) return;
+
+            const entering = entries.filter(entry => entry.isIntersecting);
+            for (const entry of entries) {
+                if (!entry.isIntersecting) finish(entry.target);
+            }
+
+            entering.sort((a, b) => {
+                const vertical = a.boundingClientRect.top - b.boundingClientRect.top;
+                const order = Math.abs(vertical) > 2
+                    ? vertical
+                    : a.boundingClientRect.left - b.boundingClientRect.left;
+                return scrollingUp ? -order : order;
+            });
+
+            const positions = new Map();
+            for (const { target } of entering) {
+                const group = target.closest("[data-card-gallery], [data-card-panel='collection']") || target.parentElement;
+                const index = positions.get(group) || 0;
+                positions.set(group, index + 1);
+                const siblings = group ? Array.from(group.children).filter(card => card.classList.contains("cy-card")) : [];
+                const cardIndex = Math.max(0, siblings.indexOf(target));
+
+                if (target.matches(":focus-within")) {
+                    finish(target);
+                    continue;
+                }
+
+                const fromLeft = (cardIndex % 2 === 0) !== scrollingUp;
+                const tokens = getComputedStyle(root);
+                const distance = Number.parseFloat(tokens.getPropertyValue("--cy-enter-distance")) || 22;
+                const stagger = Number.parseFloat(tokens.getPropertyValue("--cy-stagger")) || 65;
+                const offset = (fromLeft ? -distance : distance) + "px";
+
+                target.style.setProperty("--cy-enter-offset", offset);
+                target.style.setProperty("--cy-enter-delay", Math.min(index, 5) * stagger + "ms");
+                target.setAttribute("data-cy-enter", fromLeft ? "left" : "right");
+                active.add(target);
+            }
+        }, { threshold: 0.12, rootMargin: "0px 0px -3% 0px" })
+        : null;
 
     function register(card) {
-        if (card.classList.contains("cy-card") && observed.has(card)) return;
-        observed.add(card);
+        if (cards.has(card)) return;
+        cards.add(card);
         card.classList.add("cy-card");
-        observer?.observe(card);
+        if (card.matches(".reveal, .cs-reveal, .nx-reveal, .zs-reveal, .pp-reveal, .sum-reveal, .jp-reveal, .acc-reveal, .cd-reveal")) {
+            card.classList.add("is-visible");
+        }
+        if (observer && !reduce.matches) observer.observe(card);
     }
-    const observed = new WeakSet();
+
     document.querySelectorAll(selector).forEach(register);
     const changes = new MutationObserver(records => {
         for (const record of records) {
@@ -89,7 +91,7 @@
             for (const node of record.removedNodes) {
                 if (!(node instanceof Element) || node.isConnected) continue;
                 for (const card of [node, ...node.querySelectorAll(".cy-card")]) {
-                    if (!observed.delete(card)) continue;
+                    if (!cards.delete(card)) continue;
                     observer?.unobserve(card);
                     finish(card);
                 }
@@ -97,52 +99,20 @@
         }
     });
     changes.observe(document.body, { childList: true, subtree: true });
-    document.addEventListener("focusin", event => {
-        for (const card of active.keys()) if (card.contains(event.target)) finish(card);
-    });
-    reduce.addEventListener("change", () => active.forEach((_, card) => finish(card)));
 
-    let frame;
-    let lit = new Set();
-    function reset(card) {
-        for (const prop of ["--mx", "--my", "--cy-axis", "--cy-turn"]) card.style.removeProperty(prop);
-        card.removeAttribute("data-cy-lit");
-    }
-    function clear() {
-        cancelAnimationFrame(frame);
-        lit.forEach(reset);
-        lit.clear();
-    }
-    document.addEventListener("pointermove", event => {
-        if (event.pointerType !== "mouse" || reduce.matches) return;
-        cancelAnimationFrame(frame);
-        frame = requestAnimationFrame(() => {
-            const card = event.target.closest?.(".cy-card");
-            const grid = event.target.closest?.("[data-card-gallery]");
-            const near = new Set(card ? [card] : []);
-            if (grid) {
-                for (const [dx, dy] of [[-96,0],[96,0],[0,-96],[0,96]]) {
-                    const item = document.elementFromPoint(event.clientX + dx, event.clientY + dy)?.closest(".cy-card");
-                    if (item?.parentElement === grid) near.add(item);
-                }
-            }
-            for (const item of lit) if (!near.has(item)) reset(item);
-            for (const item of near) {
-                const box = item.getBoundingClientRect();
-                const x = event.clientX - box.left;
-                const y = event.clientY - box.top;
-                item.setAttribute("data-cy-lit", "");
-                item.style.setProperty("--mx", x + "px");
-                item.style.setProperty("--my", y + "px");
-                const dx = 2*x/box.width - 1, dy = 2*y/box.height - 1;
-                item.style.setProperty("--cy-axis", (-dy) + " " + dx + " .01");
-                item.style.setProperty("--cy-turn", String(item === card ? Math.min(1, Math.hypot(dx, dy)) : 0));
-            }
-            lit = near;
-        });
-    }, {passive:true});
-    root.addEventListener("pointerleave", clear);
-    reduce.addEventListener("change", clear);
+    document.addEventListener("animationend", event => {
+        if (event.animationName === "cy-card-side-fade" && event.target instanceof Element) finish(event.target);
+    });
+
+    document.addEventListener("focusin", event => {
+        for (const card of active) if (card.contains(event.target)) finish(card);
+    });
+    reduce.addEventListener("change", () => {
+        for (const card of active) finish(card);
+        observer?.disconnect();
+        if (!reduce.matches) for (const card of cards) observer?.observe(card);
+    });
+
 
     const stack = document.querySelector(".tech-cloud");
     if (stack && "IntersectionObserver" in window && !reduce.matches) {

@@ -1,9 +1,3 @@
-@property --cy-angle {
-    syntax: "<angle>";
-    initial-value: 125deg;
-    inherits: false;
-}
-
 :root {
     --cy-ink: #0d1c2c;
     --cy-orange: #e55726;
@@ -15,14 +9,12 @@
     --cy-feedback: 250ms;
     --cy-reflow: 400ms;
     --cy-enter: 700ms;
-    --cy-lift: -6px;
-    --cy-tilt: 4deg;
+    --cy-enter-duration: 520ms;
+    --cy-enter-distance: 22px;
     --cy-stagger: 65ms;
-    --cy-rise: 24px;
-    --cy-glow: 18%;
 }
-:root[data-motion="subtle"] { --cy-lift: -2px; --cy-tilt: 1deg; --cy-stagger: 35ms; --cy-rise: 10px; --cy-glow: 9%; }
-:root[data-motion="rich"] { --cy-tilt: 6deg; --cy-stagger: 75ms; --cy-glow: 24%; }
+:root[data-motion="subtle"] { --cy-enter-duration: 420ms; --cy-enter-distance: 16px; --cy-stagger: 45ms; }
+:root[data-motion="rich"] { --cy-enter-duration: 600ms; --cy-enter-distance: 28px; --cy-stagger: 80ms; }
 
 [data-card-gallery] { min-inline-size: 0; }
 [data-card-gallery] > [hidden] { display: none !important; }
@@ -46,24 +38,6 @@
 .cy-card[data-family*="Safety"] { --cy-accent: #c94050; }
 .cy-card[data-family*="Infrastructure"] { --cy-accent: #317775; }
 
-.cy-card::after {
-    content: "";
-    pointer-events: none;
-    position: absolute;
-    z-index: 4;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1px;
-    background: linear-gradient(125deg, #ffffff90, transparent 40%, var(--cy-accent));
-    background: radial-gradient(225px at var(--mx, 60%) var(--my, 0%),
-        color-mix(in srgb, var(--cy-accent) var(--cy-glow), transparent), transparent),
-        conic-gradient(from var(--cy-angle), transparent, var(--cy-accent), transparent 44%);
-    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-    mask-composite: exclude;
-    opacity: .36;
-    transition: opacity var(--cy-feedback), --cy-angle var(--cy-enter) var(--cy-ease);
-}
-.cy-card:is(:hover, :focus-within)::after { opacity: 1; --cy-angle: 290deg; }
 .cy-card:focus-within, [data-card-panel="focus"]:focus-within {
     outline: 2px solid var(--cy-orange);
     outline-offset: 3px;
@@ -95,31 +69,15 @@
 .cy-pro-services-collection > .cy-pro-services-tile { min-width: 0; }
 
 @media (prefers-reduced-motion: no-preference) {
-    .cy-card {
-        transition: translate var(--cy-reflow) var(--cy-ease), rotate var(--cy-reflow) var(--cy-ease),
-            scale var(--cy-fast), opacity var(--cy-feedback);
+    @keyframes cy-card-side-fade {
+        from { opacity: 0; translate: var(--cy-enter-offset, -22px) 0; }
+        to { opacity: 1; translate: 0 0; }
     }
-    .cy-card:active { scale: .98; }
-    .cy-card img { filter: saturate(.85); transition: scale var(--cy-enter) var(--cy-ease), filter var(--cy-reflow); }
-    .cy-card:is(:hover, :focus-within) img { filter: saturate(1); }
-    .cy-card:is(:hover, :focus-within) :is(.cy-prod-photo, .home-team-portrait img, .library-image img) { scale: 1.06; }
-    .cy-card-icon { transition: translate var(--cy-feedback) var(--cy-ease); }
-    .cy-card:is(:hover, :focus-within) .cy-card-icon { translate: 2px -2px; }
-
-    @media (hover: hover) and (pointer: fine) {
-        .cy-card:hover { translate: 0 var(--cy-lift); rotate: var(--cy-axis, 0 0 1) calc(var(--cy-turn, 0) * var(--cy-tilt)); }
-        [data-card-gallery]:has(> .cy-card:hover) > .cy-card:not(:hover, :focus-within) { opacity: .94; }
+    .cy-card[data-cy-enter] {
+        animation: cy-card-side-fade var(--cy-enter-duration) var(--cy-ease) both;
+        animation-delay: var(--cy-enter-delay, 0ms);
     }
-
-    .cy-card.cy-sequencing {
-        opacity: var(--cy-reveal-opacity, 1);
-        clip-path: var(--cy-reveal-clip, none);
-        transition-property: translate, rotate, scale;
-    }
-    /* Keep the observed row still while its photo, copy and link move together. */
-    #services .cy-home-service-card.cy-sequencing > :is(.cy-home-service-photo, .cy-home-service-body) {
-        translate: 0 var(--cy-row-offset, 0px);
-    }
+    .cy-card:active { scale: .99; }
 
     @keyframes cy-page-arrive {
         from { opacity: 0; transform: translateY(8px); }
@@ -140,6 +98,7 @@
         animation: none !important;
         transition: none !important;
     }
+    .cy-card[data-cy-enter] { translate: none !important; }
 }
 
 /* Keep legacy reveal content available before script initialization. */
@@ -306,7 +265,6 @@ html:not(.js) :is(.reveal, .cs-reveal, .nx-reveal, .zs-reveal, .pp-reveal, .sum-
 
 
 .cy-card-icon { display:inline-block; flex:none; stroke-linecap:round; stroke-linejoin:round; }
-.cy-card[data-cy-lit]::after { opacity:1; }
 .cy-media-pending,.cy-media-missing { position:relative; background:linear-gradient(120deg,#e2e8ed,#fafbfd,#dae5ec); }
 .cy-media-missing { background-image:url('/assets/cy-image-placeholder.svg'),linear-gradient(120deg,#e2e8ed,#fafbfd); background-position:center; background-repeat:no-repeat; }
 .cy-media-missing > img { opacity:0; }
@@ -324,17 +282,13 @@ html:not(.js) :is(.reveal, .cs-reveal, .nx-reveal, .zs-reveal, .pp-reveal, .sum-
     @keyframes cy-feedback-in { from { opacity:.3; transform:translateY(4px); } }
     .cy-real-btn-primary,.nav-cta { position:relative; overflow:hidden; isolation:isolate; }
     :is(.cy-real-btn-primary,.nav-cta):is(:hover,:focus-visible)::after { content:""; pointer-events:none; position:absolute; inset:0; background:linear-gradient(110deg,transparent,#ffffff40,transparent); animation:cy-sweep var(--cy-enter) both; }
-    .cy-card:is(:hover,:focus-within) .cy-prod-photo-index { animation:cy-feedback-in var(--cy-feedback); }
     @supports (animation-timeline:scroll()) {
         body:has(#siteHeader)::before { content:""; position:fixed; inset:0 0 auto; height:2px; background:var(--cy-orange); z-index:9999; pointer-events:none; transform-origin:left; animation:cy-progress linear both; animation-timeline:scroll(); }
         @keyframes cy-progress { from {transform:scaleX(0)} to {transform:scaleX(1)} }
-        .cy-pro-services-tile-photo img { animation:cy-image-drift linear both; animation-timeline:view(); }
-        @keyframes cy-image-drift { from {transform:scale(1.04) translateY(-1%)} to {transform:scale(1.04) translateY(1%)} }
     }
 }
 @media(prefers-reduced-motion:reduce) {
     html {scroll-behavior:auto!important}
-    .cy-card:is(:hover,:focus-within),.cy-card:is(:hover,:focus-within) img {transform:none!important;scale:none!important;translate:none!important}
 }
 
 .cy-project-features { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:var(--cy-space); }
@@ -357,7 +311,7 @@ html:not(.js) :is(.reveal, .cs-reveal, .nx-reveal, .zs-reveal, .pp-reveal, .sum-
     .corporate-nav.open > :nth-child(n+4) {animation-delay:90ms}
     #siteHeader .brand img {transition:scale var(--cy-feedback) var(--cy-ease)}
     .process-card::before {content:"";display:block;height:2px;width:32%;background:var(--cy-orange);transform-origin:left;}
-    .process-card.cy-sequencing::before {animation:cy-progress var(--cy-enter) var(--cy-ease) both}
+    .process-card[data-cy-enter]::before {animation:cy-progress var(--cy-enter) var(--cy-ease) both}
     .cy-real-product-list > li {animation:cy-feedback-in var(--cy-feedback) backwards}
     .cy-real-product-list > li:nth-child(2n) {animation-delay:65ms}
 }

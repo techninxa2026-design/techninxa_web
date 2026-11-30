@@ -1037,32 +1037,6 @@
 
             markVisible(cards);
 
-            if (canAnimate && ScrollTrigger && cards.length) {
-                gsap.fromTo(
-                    cards,
-                    { autoAlpha: 0, y: 48, scale: 0.965 },
-                    {
-                        autoAlpha: 1,
-                        y: 0,
-                        scale: 1,
-                        duration: 0.86,
-                        stagger: { each: 0.085, from: 'start' },
-                        ease: 'power3.out',
-                        scrollTrigger: {
-                            trigger: projectSection.querySelector(
-                                '[data-project-grid]'
-                            ),
-                            start: 'top 84%',
-                            once: true
-                        },
-                        onComplete: () => {
-                            gsap.set(cards, {
-                                clearProps: 'transform'
-                            });
-                        }
-                    }
-                );
-            }
 
             scrollReveal(cta, {
                 y: 28,
@@ -1114,38 +1088,6 @@
 
             markVisible(cards);
 
-            if (canAnimate && ScrollTrigger && cards.length) {
-                gsap.fromTo(
-                    cards,
-                    {
-                        autoAlpha: 0,
-                        y: 42,
-                        scale: 0.97,
-                        rotateX: 2
-                    },
-                    {
-                        autoAlpha: 1,
-                        y: 0,
-                        scale: 1,
-                        rotateX: 0,
-                        duration: 0.82,
-                        stagger: { each: 0.075, from: 'start' },
-                        ease: 'power3.out',
-                        scrollTrigger: {
-                            trigger: teamSection.querySelector(
-                                '[data-team-grid]'
-                            ),
-                            start: 'top 84%',
-                            once: true
-                        },
-                        onComplete: () => {
-                            gsap.set(cards, {
-                                clearProps: 'transform'
-                            });
-                        }
-                    }
-                );
-            }
 
             scrollReveal(cta, {
                 y: 24,
