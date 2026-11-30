@@ -839,7 +839,7 @@
         border-radius: 17px;
     }
 
-    .cy-project-detail__feature {
+    .cy-project-detail .cy-project-detail__feature {
         min-height: 0;
     }
 
