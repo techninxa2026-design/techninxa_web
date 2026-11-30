@@ -394,4 +394,4 @@ html:not(.js) :is(.reveal, .cs-reveal, .nx-reveal, .zs-reveal, .pp-reveal, .sum-
 /* Decorative light extends beyond the artboard on the standalone case studies. */
 main#top > .hero,
 :where(section, footer):has(> .section-orb) { overflow-x:clip; }
-.section-orb.orb-red { right:0; }
+.section-orb.orb-red, .orb.right { right:0; }
