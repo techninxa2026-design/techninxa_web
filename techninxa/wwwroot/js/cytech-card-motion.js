@@ -68,6 +68,30 @@
     root.addEventListener("pointerleave", clear);
     reduce.addEventListener("change", clear);
 
+    const stack = document.querySelector(".tech-cloud");
+    if (stack && "IntersectionObserver" in window && !reduce.matches) {
+        const row = document.createElement("div");
+        row.className = "cy-tech-row";
+        row.append(...stack.children);
+        const copy = row.cloneNode(true);
+        copy.setAttribute("aria-hidden", "true");
+        stack.append(row, copy);
+        stack.classList.add("cy-tech-marquee");
+        const pause = document.createElement("button");
+        pause.type = "button";
+        pause.className = "cy-stack-pause";
+        pause.textContent = "Pause stack animation";
+        pause.setAttribute("aria-pressed", "false");
+        pause.addEventListener("click", () => {
+            const paused = stack.classList.toggle("cy-paused");
+            pause.setAttribute("aria-pressed", String(paused));
+        });
+        stack.after(pause);
+        new IntersectionObserver(([entry]) => {
+            stack.classList.toggle("cy-in-view", entry.isIntersecting);
+        }).observe(stack);
+    }
+
     const counters = document.querySelectorAll("[data-count]");
     if ("IntersectionObserver" in window && !reduce.matches) {
         const counterObserver = new IntersectionObserver(entries => {
