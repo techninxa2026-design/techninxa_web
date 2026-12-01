@@ -1,5 +1,48 @@
 (() => {
   'use strict';
+  // Server-backed group conversation: fetch newly persisted events without
+  // refreshing the current chat page or disturbing an unfinished form.
+  const stream=document.getElementById('mm-chat-list');
+  if(stream&&stream.dataset.groupId){
+    const ids=new Set([...stream.querySelectorAll('[data-event-id]')].map(n=>n.dataset.eventId));
+    let fetching=false;
+    async function updateConversation(){
+      if(fetching||document.hidden)return;
+      fetching=true;
+      try{
+        const response=await fetch('/manpower/groups/'+encodeURIComponent(stream.dataset.groupId)+'/events',
+          {credentials:'same-origin',headers:{Accept:'application/json'}});
+        if(!response.ok)return;
+        const entries=await response.json();
+        for(const e of entries){
+          if(ids.has(e.id))continue;
+          ids.add(e.id);
+          const article=document.createElement('article');
+          article.dataset.eventId=e.id;
+          article.className='mm-chat-item'+(e.kind==='attendance'?' mm-notice-item':
+            e.kind==='complaint'?' mm-complaint-item':'');
+          const heading=document.createElement('div');heading.className='mm-row';
+          const name=document.createElement('b');name.textContent=e.author||'Cytech';
+          const when=document.createElement('small');
+          when.textContent=new Date(e.createdAtUtc).toLocaleString()+' · '+e.kind;
+          heading.append(name,when);
+          const body=document.createElement('p');body.textContent=e.text;
+          article.append(heading,body);
+          if(e.kind==='attendance'){
+            const link=document.createElement('a');
+            link.href='#mm-attendance';link.textContent='View official attendance notice ↓';
+            article.append(link);
+          }
+          stream.append(article);
+        }
+        if(entries.length&&stream.scrollHeight-stream.scrollTop-stream.clientHeight<250){
+          stream.scrollTop=stream.scrollHeight;
+        }
+      }catch(err){console.debug('Group refresh unavailable',err);}
+      finally{fetching=false;}
+    }
+    setInterval(updateConversation,12000);
+  }
   const form=document.getElementById('mm-attendance-form');
   if (!form)return;
   const file=document.getElementById('mm-permit-file');
