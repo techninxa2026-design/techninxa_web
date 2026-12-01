@@ -38,6 +38,33 @@ def verify(page, role, tabs):
                 assert page.locator(".mm-users-directory").count() == 1
                 assert page.locator("[data-mm-users-search]").is_visible()
                 assert page.locator(".mm-user-card").count() >= 1
+                create = page.locator('[data-mm-panel-target="mm-create-user"]')
+                assert create.is_visible()
+                create.click()
+                assert page.locator("#mm-create-user").is_visible()
+                assert create.get_attribute("aria-expanded") == "true"
+                create.click()
+                assert not page.locator("#mm-create-user").is_visible()
+                edit = page.locator('[data-mm-panel-target^="mm-edit-"]').first
+                edit.click()
+                panel_id = edit.get_attribute("aria-controls")
+                assert page.locator("#" + panel_id).is_visible()
+                edit.click()
+                assert not page.locator("#" + panel_id).is_visible()
+                deletion = page.locator("[data-mm-delete]").first
+                assert deletion.is_visible()
+                deletion.click()
+                dialog = page.locator("#mm-user-delete-dialog")
+                assert dialog.is_visible()
+                delete_submit = page.locator("[data-mm-delete-submit]")
+                assert delete_submit.is_disabled()
+                page.locator("[data-mm-delete-confirm]").fill(deletion.get_attribute("data-mm-user-name"))
+                assert delete_submit.is_enabled()
+                page.locator("[data-mm-delete-cancel]").click()
+                assert not dialog.is_visible()
+                assert page.evaluate(
+                    "document.documentElement.scrollWidth <= window.innerWidth + 1"
+                ), ("admin", "users", width, "overflow after panels")
             if tab == "groups":
                 assert page.locator(".mm-groups-overview").is_visible()
                 if role == "admin":
@@ -50,7 +77,7 @@ def verify(page, role, tabs):
                             "el => el.getBoundingClientRect().width < "
                             "document.querySelector('.mm-content').getBoundingClientRect().width * 0.85"
                         )
-            if tab in ("home", "accounts", "groups") and width in (360, 768, 1440):
+            if tab in ("home", "accounts", "groups", "users") and width in (360, 768, 1440):
                 page.screenshot(path=str(OUT / f"manpower-{role}-{tab}-{width}.png"),
                                 full_page=True, animations="disabled")
         print("PASS", role, width, ",".join(tabs), flush=True)
