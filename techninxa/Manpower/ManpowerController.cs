@@ -16,11 +16,22 @@ public sealed class ManpowerController(ApplicationDbContext db):Controller
 
     [HttpGet("")]
     [HttpGet("login")]
-    public IActionResult Index()=>View("Index");
+    public async Task<IActionResult> Index()
+    {
+        // The corporate site's default scheme is CompanyChat, not Manpower.
+        // Authenticate Manpower explicitly before Razor generates an identity-
+        // bound antiforgery token, or post-login forms fail with HTTP 400.
+        var auth=await HttpContext.AuthenticateAsync("Manpower");
+        if(auth.Succeeded&&auth.Principal!=null)HttpContext.User=auth.Principal;
+        return View("Index");
+    }
 
     [HttpGet("api/session")]
     public async Task<IActionResult> Session(CancellationToken ct)
     {
+        // Optional authentication: anonymous users need a 200 signedIn:false.
+        var auth=await HttpContext.AuthenticateAsync("Manpower");
+        if(auth.Succeeded&&auth.Principal!=null)HttpContext.User=auth.Principal;
         var id=Id;
         var user=id==0?null:await db.MmUsers.AsNoTracking().FirstOrDefaultAsync(x=>x.Id==id&&x.IsActive,ct);
         return Ok(new { signedIn=user!=null, user=user==null?null:PublicUser(user,true) });
@@ -58,6 +69,7 @@ public sealed class ManpowerController(ApplicationDbContext db):Controller
         return Ok(new {user=PublicUser(user,true)});
     }
 
+    [Authorize(AuthenticationSchemes="Manpower")]
     [HttpPost("api/auth/logout")]
     public async Task<IActionResult> Logout()
     {
