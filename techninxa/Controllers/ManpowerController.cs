@@ -18,14 +18,16 @@ namespace techninxa.Controllers;
 public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPermitReader reader,ILogger<ManpowerController> logger):Controller
 {
     private static readonly PasswordHasher<MmPerson> Hasher=new();
-    private bool Admin => HttpContext.Session.GetString("AdminLoggedIn")=="true";
+    private bool SiteAdmin => HttpContext.Session.GetString("AdminLoggedIn")=="true";
+    private bool Admin => SiteAdmin || (UserId is Guid id && db.People.Any(p=>p.Id==id && p.IsManpowerAdmin && p.IsActive));
     private Guid? UserId => Guid.TryParse(User.Identities.FirstOrDefault(i=>i.AuthenticationType=="Manpower"&&i.IsAuthenticated)?
-        .FindFirst(ClaimTypes.NameIdentifier)?.Value,out var id)?id:null;
+        .FindFirst(ClaimTypes.NameIdentifier)?.Value,out var id) &&
+        db.People.Any(p=>p.Id==id&&p.IsActive) ? id : null;
     private bool SignedIn => Admin||UserId!=null;
-    private string ActorName => Admin?"Cytech Administrator":User.Identities.FirstOrDefault(i=>i.AuthenticationType=="Manpower"&&i.IsAuthenticated)?.Name??"Member";
+    private string ActorName => SiteAdmin?"Cytech Administrator":User.Identities.FirstOrDefault(i=>i.AuthenticationType=="Manpower"&&i.IsAuthenticated)?.Name??"Member";
     public override void OnActionExecuting(ActionExecutingContext context) {
         var action=context.RouteData.Values["action"]?.ToString();
-        if(!Admin&&!User.Identities.Any(i=>i.AuthenticationType=="Manpower"&&i.IsAuthenticated) &&
+        if(!Admin&&UserId==null &&
            action!="Login" && action!="Register")
             context.Result=RedirectToAction("Login");
         base.OnActionExecuting(context);
@@ -92,7 +94,7 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
         return View("Index",page);
     }
     private async Task<ManpowerPage> LoadPage(string tab,Guid? groupId,DateTime? date,string? query,string? month) {
-        var p=new ManpowerPage{Admin=Admin,UserId=UserId,Tab=tab.ToLowerInvariant(),SelectedGroupId=groupId,
+        var p=new ManpowerPage{Admin=Admin,SiteAdmin=SiteAdmin,UserId=UserId,Tab=(tab??"home").ToLowerInvariant(),SelectedGroupId=groupId,
             Date=(date??DateTime.Today).Date,Search=query??""};
         p.People=Admin?await db.People.OrderBy(x=>x.Name).ToListAsync():
             await db.People.Where(x=>x.IsActive).OrderBy(x=>x.Name).ToListAsync();
@@ -145,6 +147,24 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
         worker.Name=name;worker.Username=username;worker.HourlyRate=hourlyRate;
         await db.SaveChangesAsync();
         TempData["Success"]="Worker details saved.";
+        return Back("accounts");
+    }
+    // Only the original corporate administrator may grant or revoke the global
+    // Manpower Admin role. A self-registered user can never promote themselves.
+    [HttpPost("accounts/admin-role")]
+    public async Task<IActionResult> SetAdminRole(Guid id, bool enabled) {
+        if(!SiteAdmin)return Denied();
+        var worker=await db.People.FindAsync(id);
+        if(worker==null)return NotFound();
+        if(enabled&&(!worker.IsActive||string.IsNullOrWhiteSpace(worker.PasswordHash)))
+            return BadRequest("An active worker with a password is required.");
+        worker.IsManpowerAdmin=enabled;
+        if(!enabled){
+            var sessions=await db.ApiSessions.Where(x=>x.PersonId==id&&x.RevokedAtUtc==null).ToListAsync();
+            foreach(var session in sessions)session.RevokedAtUtc=DateTime.UtcNow;
+        }
+        await db.SaveChangesAsync();
+        TempData["Success"]=enabled?"Manpower admin access granted.":"Manpower admin access revoked.";
         return Back("accounts");
     }
     [HttpPost("teams/save")]
