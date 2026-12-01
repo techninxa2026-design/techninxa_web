@@ -12,11 +12,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="theme-color" content="#081B2F"/><title>Cytech Manpower · Workforce Operations</title>
-<link rel="stylesheet" href="/css/manpower.css"/></head>
+<link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/></head>
 <body>
 <div class="mm-shell">
 <aside class="mm-side">
- <a class="mm-brand" href="/manpower"><span class="mm-mark-icon">⬡</span><span>CYTECH<small>ENGINEERING</small></span></a>
+ <a class="mm-brand" href="/manpower"><img class="mm-brand-logo" src="/assets/cytechlogo.jpg" alt="Cytech logo"/><span>CYTECH<small>ENGINEERING</small></span></a>
  <p class="mm-side-caption">WORKFORCE MANAGEMENT</p>
  <nav class="mm-menu" aria-label="Manpower navigation">
   <a class="@(tab=="home"?"active":"")" href="/manpower?tab=home">⌂ <span>Overview</span></a>
@@ -31,7 +31,7 @@
   }
   <a class="@(tab=="profile"?"active":"")" href="/manpower?tab=profile">◉ <span>Profile</span></a>
  </nav>
- <div class="mm-side-foot"><small>Cytech Engineering / Localhost module</small><a href="/">Corporate website ↗</a></div>
+ <div class="mm-side-foot"><small>CYTECHBD / CONNECTED WORKSPACE</small><a href="/">Corporate website ↗</a></div>
 </aside>
 <main class="mm-content">
  <form id="mm-global-antiforgery" hidden aria-hidden="true">@Html.AntiForgeryToken()</form>
@@ -61,7 +61,8 @@
    @if(Model.Admin){<a class="mm-tile" href="/manpower?tab=records"><b>Attendance archive</b><small>Daily reports · Work Permit evidence</small></a>}
   </div>
   <h3 class="mm-heading">Latest attendance activity</h3>
-  <div class="mm-grid">@foreach(var a in Model.Attendance.Where(a=>!a.IsSuperseded).Take(6)){
+  @if(!Model.Attendance.Any(a=>!a.IsSuperseded)){<div class="mm-empty-state">No attendance records yet. New verified reports will appear here after publication.</div>}
+   <div class="mm-grid">@foreach(var a in Model.Attendance.Where(a=>!a.IsSuperseded).Take(6)){
    <article class="mm-card"><div class="mm-row"><b>@a.GroupName</b><span class="mm-pill">@a.WorkDate.ToString("dd MMM yyyy")</span></div>
     <p>PTW <b>@a.PermitCode</b> · @Model.Members(a).Count(l=>l.Present) present · @Model.Members(a).Sum(l=>l.Hours)h worked</p>
     @if(Model.Engineers(a).Any()){<span class="mm-pill green">ENGINEER APPROVED — @string.Join(", ",Model.Engineers(a).Select(x=>x.EngineerName))</span>}
@@ -89,7 +90,7 @@
     }
    </div>
    <section class="mm-group-detail">
-   @if(selected==null){<div class="mm-card"><p>No groups assigned yet.</p></div>}
+   @if(selected==null){<div class="mm-empty-state">No groups are assigned to this account yet. Ask your administrator to assign you to a team and group.</div>}
    else{
     <div class="mm-card mm-group-header"><div class="mm-row">
       @if(!string.IsNullOrWhiteSpace(selected.ImagePath)){<img class="mm-cover" src="/manpower/groups/@selected.Id/image" alt="@selected.Name cover"/>}
@@ -268,7 +269,7 @@
    <article class="mm-card mm-pending"><div class="mm-row"><h3>@a.GroupName · @a.WorkDate.ToString("dd MMM yyyy")</h3><span class="mm-pill red">ACTION REQUIRED</span></div>
     <p>PTW @a.PermitCode · @Model.Members(a).Count(l=>l.Present) present · @Model.Members(a).Sum(l=>l.Hours) hours · @Model.Members(a).Sum(l=>l.OvertimeHours)h OT</p>
     <a href="/manpower/attendance/@a.Id/permit" target="_blank" rel="noopener">View and zoom Work Permit photo ↗</a>
-    <details><summary>Review member-wise hours</summary><table><thead><tr><th>Member</th><th>Present</th><th>Hours</th><th>OT</th></tr></thead><tbody>@foreach(var line in Model.Members(a)){<tr><td>@line.PersonName</td><td>@(line.Present?"Yes":"No")</td><td>@line.Hours</td><td>@line.OvertimeHours</td></tr>}</tbody></table></details>
+    <details><summary>Review member-wise hours</summary><div class="mm-table-scroll"><table><thead><tr><th>Member</th><th>Present</th><th>Hours</th><th>OT</th></tr></thead><tbody>@foreach(var line in Model.Members(a)){<tr><td>@line.PersonName</td><td>@(line.Present?"Yes":"No")</td><td>@line.Hours</td><td>@line.OvertimeHours</td></tr>}</tbody></table></details>
     <form action="/manpower/attendance/approve" method="post" onsubmit="return confirm('Confirm you reviewed the Work Permit and all attendance entries?')">@Html.AntiForgeryToken()
      <input name="reportId" type="hidden" value="@a.Id"/><button class="mm-button">✓ Confirm engineer approval</button></form>
    </article>
@@ -297,7 +298,7 @@
     <div class="mm-pills"><span class="mm-pill">@Model.Members(a).Count(x=>x.Present) present</span><span class="mm-pill">@Model.Members(a).Count(x=>!x.Present) absent</span><span class="mm-pill">@Model.Members(a).Sum(x=>x.Hours)h worked</span><span class="mm-pill">@Model.Members(a).Sum(x=>x.OvertimeHours)h OT</span></div>
     @if(Model.Engineers(a).Any()){<div class="mm-approval green">✓ ENGINEER APPROVED — @string.Join(", ",Model.Engineers(a).Select(x=>x.EngineerName))</div>}
     else{<div class="mm-approval red">NOT YET APPROVED</div>}
-    <details><summary>View individual attendance</summary><table><thead><tr><th>Member</th><th>Status</th><th>Regular</th><th>OT</th></tr></thead><tbody>@foreach(var l in Model.Members(a)){<tr><td>@l.PersonName</td><td>@(l.Present?"Present":"Absent")</td><td>@l.RegularHours</td><td>@l.OvertimeHours</td></tr>}</tbody></table></details>
+    <details><summary>View individual attendance</summary><div class="mm-table-scroll"><table><thead><tr><th>Member</th><th>Status</th><th>Regular</th><th>OT</th></tr></thead><tbody>@foreach(var l in Model.Members(a)){<tr><td>@l.PersonName</td><td>@(l.Present?"Present":"Absent")</td><td>@l.RegularHours</td><td>@l.OvertimeHours</td></tr>}</tbody></table></details>
    </article>
   }
  }
@@ -346,7 +347,7 @@
       <form action="/manpower/accounts/admin-role" method="post" class="mm-form">
         @Html.AntiForgeryToken()
         <input type="hidden" name="id" value="@p.Id"/>
-        <label><input type="checkbox" name="enabled" value="true" checked="@p.IsManpowerAdmin"/>
+        <label class="mm-check"><input type="checkbox" name="enabled" value="true" checked="@p.IsManpowerAdmin"/>
           Allow Manpower administrator access (web and mobile)</label>
         <p class="mm-muted">Only the corporate administrator can grant this role. Revoking it disables active API sessions.</p>
         <button class="mm-button" type="submit">Update Manpower admin role</button>
