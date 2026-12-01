@@ -30,14 +30,15 @@ public sealed class ManpowerController(ApplicationDbContext db):Controller
     [EnableRateLimiting("login")]
     public async Task<IActionResult> Register([FromBody] Registration form,CancellationToken ct)
     {
-        var name=form.Name?.Trim()??"",username=form.Username?.Trim().ToLowerInvariant()??"";
+        var name=form.Name?.Trim()??"";
+        var username=form.Username?.Trim().ToLowerInvariant()??"";
         if(name.Length is < 2 or > 120||!System.Text.RegularExpressions.Regex.IsMatch(username,@"^[a-z][a-z0-9_.-]{2,59}$")||
            form.Password?.Length is < 8 or > 128)
             return BadRequest(new {error="Enter a full name, valid username (3-60) and password (8-128 characters)."});
         if(await db.MmUsers.AnyAsync(x=>x.Username==username,ct))
             return Conflict(new {error="Username already registered."});
         var user=new MmUser{Name=name,Username=username,IsActive=true,IsAdmin=false};
-        user.PasswordHash=ManpowerBootstrap.Hash(user,form.Password);
+        user.PasswordHash=ManpowerBootstrap.Hash(user,form.Password!);
         db.MmUsers.Add(user);
         try{await db.SaveChangesAsync(ct);}
         catch(DbUpdateException){return Conflict(new {error="Username already registered."});}
