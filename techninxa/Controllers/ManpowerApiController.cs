@@ -63,7 +63,7 @@ public sealed partial class ManpowerApiController(
     private object PublicPerson(MmPerson p, bool admin) => new {
         id=p.Id.ToString(), name=p.Name, username=p.Username, isAdmin=p.IsManpowerAdmin,
         hourlyRate=admin?p.HourlyRate:null, requestedRole=p.RequestedRole,
-        isActive=admin?p.IsActive:true
+        isActive=admin?p.IsActive:true, isDeleted=admin&&p.DeletedAtUtc!=null
     };
     private static string Day(DateTime d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private static string Iso(DateTime d) => DateTime.SpecifyKind(d,DateTimeKind.Utc).ToString("O",CultureInfo.InvariantCulture);
@@ -158,8 +158,8 @@ public sealed partial class ManpowerApiController(
         var visiblePeopleIds=admin ? null :
             tm.Select(t=>t.PersonId).Concat(groupAssignments.Select(a=>a.PersonId))
               .Append(actor.Id).ToHashSet();
-        var people=await db.People.AsNoTracking().Where(p=>p.DeletedAtUtc==null&&(admin ||
-            visiblePeopleIds!.Contains(p.Id))).ToListAsync(ct);
+        var people=await db.People.AsNoTracking().Where(p=>admin ||
+            (p.DeletedAtUtc==null&&visiblePeopleIds!.Contains(p.Id))).ToListAsync(ct);
         var events=await db.Events.AsNoTracking().Where(e=>permittedIds.Contains(e.GroupId))
             .OrderByDescending(e=>e.CreatedAtUtc).Take(2000).ToListAsync(ct);
         var complaints=await db.Complaints.AsNoTracking().Where(c=>permittedIds.Contains(c.GroupId))
