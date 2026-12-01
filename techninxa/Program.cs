@@ -9,6 +9,7 @@ using Microsoft.Extensions.FileProviders;
 using Techninxa;
 using Techninxa.Hubs;
 using Techninxa.Services;
+using Techninxa.Manpower;
 
 var migrateOnly = args.Contains("--migrate");
 var resetAdmin = args.Contains("--reset-admin");
@@ -28,8 +29,20 @@ builder.Services.AddAuthentication("CompanyChat").AddCookie("CompanyChat", optio
     options.Events.OnRedirectToLogin = context => { context.Response.StatusCode = 401; return Task.CompletedTask; };
     options.Events.OnRedirectToAccessDenied = context => { context.Response.StatusCode = 403; return Task.CompletedTask; };
 });
+builder.Services.AddAuthentication().AddCookie("Manpower", options =>
+{
+    options.Cookie.Name = ".Cytech.Manpower";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Configuration.GetValue<bool>("ReverseProxy:EdgeTerminatesHttps") ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+    options.SlidingExpiration = true;
+});
 builder.Services.AddAuthorization();
 builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(connection));
+builder.Services.AddDbContext<ManpowerDbContext>(options => options.UseSqlServer(connection,
+    sql => sql.MigrationsHistoryTable("__ManpowerMigrationsHistory")));
+builder.Services.AddScoped<ManpowerPermitReader>();
 builder.Services.AddScoped<ProductCatalogue>();
 builder.Services.AddScoped<ManagedUploads>();
 builder.Services.AddDistributedMemoryCache();
@@ -83,7 +96,10 @@ if (migrateOnly || resetAdmin)
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     if (migrateOnly)
+    {
         await db.Database.MigrateAsync();
+        await scope.ServiceProvider.GetRequiredService<ManpowerDbContext>().Database.MigrateAsync();
+    }
 
     if (await AdminCredentials.BootstrapAsync(db, app.Configuration, required: resetAdmin))
         Console.WriteLine("Admin credentials saved. Sign in at /AdminAccess.");
