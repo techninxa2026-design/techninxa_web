@@ -56,6 +56,12 @@ public sealed class ManpowerPermitReader(IConfiguration config, IWebHostEnvironm
                     }
                     var tsv=await RunTesseractAsync(probe,ct);
                     var candidate=ReadSerial(tsv);
+                    // Real photographed permits can have one printed digit dropped
+                    // in full-page OCR. Recheck only the printed PTW-number region;
+                    // never guess a serial from other five-digit page content.
+                    if(candidate==null && TryLocateSerialArea(tsv,out var crop)) {
+                        candidate=await ReadHeaderSerialAsync(probe,crop,ct);
+                    }
                     if(candidate==null)continue;
                     foundCode=candidate;
                     if(probe!=path)File.Copy(probe,path,overwrite:true);
@@ -115,6 +121,108 @@ public sealed class ManpowerPermitReader(IConfiguration config, IWebHostEnvironm
         if(!top.Contains("ptw")&&!top.Contains("permit"))return null;
         return codes[0];
     }
+    private sealed record SerialArea(int Left,int Top,int Width,int Height);
+
+    /// <summary>
+    /// The first OCR pass must recognize the document, PTW No. heading and body
+    /// landmarks. This prevents a random five-digit number in an unrelated
+    /// image from becoming an attendance permit code.
+    /// </summary>
+    internal static bool TryLocateSerialArea(string tsv,out (int Left,int Top,int Width,int Height) area)
+    {
+        area=default;
+        var tokens=new List<Token>();
+        foreach(var line in tsv.Split('\n',StringSplitOptions.RemoveEmptyEntries).Skip(1)) {
+            var cols=line.TrimEnd('\r').Split('\t');
+            if(cols.Length<12 ||
+               !int.TryParse(cols[0],out var level) ||
+               !int.TryParse(cols[6],out var left) ||
+               !int.TryParse(cols[7],out var top) ||
+               !int.TryParse(cols[8],out var width) ||
+               !int.TryParse(cols[9],out var height) ||
+               !float.TryParse(cols[10],NumberStyles.Float,CultureInfo.InvariantCulture,out var conf))
+                continue;
+            tokens.Add(new Token(cols[11].Trim(),level,left,top,width,height,conf));
+        }
+        var page=tokens.FirstOrDefault(t=>t.Level==1);
+        if(page==null||page.Width<750||page.Height<1000||page.Width>=page.Height)return false;
+        var words=tokens.Where(t=>t.Level==5&&t.Text.Length>0).ToList();
+        var text=string.Join(" ",words.Select(t=>t.Text)).ToLowerInvariant();
+        if(!text.Contains("permit")||!text.Contains("work")||
+           !(text.Contains("location")||text.Contains("description"))||
+           !(text.Contains("part")||text.Contains("precaution")||text.Contains("pre-permit")))
+            return false;
+        var label=words.FirstOrDefault(t=>t.Text.Equals("PTW",StringComparison.OrdinalIgnoreCase)&&
+            t.Left>page.Width*.55&&t.Top<page.Height*.3&&
+            words.Any(n=>n.Left>=t.Left&&n.Left<=t.Left+page.Width*.11&&
+                Math.Abs(n.Top-t.Top)<page.Height*.024 &&
+                n.Text.TrimEnd('.').Equals("No",StringComparison.OrdinalIgnoreCase)));
+        if(label==null)return false;
+        var left=Math.Clamp(label.Left+(int)(page.Width*.027),0,page.Width-1);
+        var top=Math.Clamp(label.Top+(int)(page.Height*.049),0,page.Height-1);
+        var width=Math.Min((int)(page.Width*.17),page.Width-left);
+        var height=Math.Min((int)(page.Height*.051),page.Height-top);
+        if(width<70||height<42)return false;
+        area=(left,top,width,height);
+        return true;
+    }
+
+    /// <summary>Run two independent OCR layouts on an enlarged printed-serial crop.
+    /// Both passes must agree on one and only one five-digit serial.</summary>
+    private async Task<string?> ReadHeaderSerialAsync(
+        string source,(int Left,int Top,int Width,int Height) area,CancellationToken ct)
+    {
+        var cropped=Path.Combine(EvidenceRoot,Guid.NewGuid().ToString("N")+".png");
+        try{
+            var exe=config["Manpower:ImageMagickExecutable"];
+            if(string.IsNullOrWhiteSpace(exe))exe=OperatingSystem.IsWindows()?"magick":"convert";
+            var args=new[]{
+                source,"-crop",$"{area.Width}x{area.Height}+{area.Left}+{area.Top}",
+                "+repage","-resize","300%","-sharpen","0x0.7",cropped
+            };
+            await RunImageCommandAsync(exe,args,ct);
+            var first=ExtractSerial(await RunTesseractAsync(cropped,ct,6,true));
+            var second=ExtractSerial(await RunTesseractAsync(cropped,ct,11,true));
+            return first!=null&&first==second?first:null;
+        }catch(InvalidOperationException ex){
+            logger.LogDebug(ex,"Focused permit OCR could not verify the serial");
+            return null;
+        }finally{
+            try{File.Delete(cropped);}catch(IOException){}
+        }
+    }
+
+    internal static string? ExtractSerial(string raw)
+    {
+        var tokens=Regex.Matches(raw,@"(?<!\d)\d{5}(?!\d)")
+            .Select(x=>x.Value).Distinct().ToArray();
+        return tokens.Length==1?tokens[0]:null;
+    }
+
+    private static async Task RunImageCommandAsync(string executable,
+        IEnumerable<string> args,CancellationToken ct)
+    {
+        var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,
+            RedirectStandardOutput=true,RedirectStandardError=true};
+        foreach(var item in args)info.ArgumentList.Add(item);
+        try{
+            using var process=Process.Start(info)??throw new InvalidOperationException("Photo enhancement unavailable.");
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(12));
+            var errors=process.StandardError.ReadToEndAsync(timeout.Token);
+            try{await process.WaitForExitAsync(timeout.Token);}
+            catch(OperationCanceledException){
+                try{process.Kill(entireProcessTree:true);}catch{}
+                throw new InvalidOperationException("Photo enhancement timed out.");
+            }
+            var err=await errors;
+            if(process.ExitCode!=0)throw new InvalidOperationException(
+                "Photo enhancement failed: "+err[..Math.Min(err.Length,150)]);
+        }catch(System.ComponentModel.Win32Exception){
+            throw new InvalidOperationException("ImageMagick is required for permit photo enhancement.");
+        }
+    }
+
     private async Task RotateAsync(string source,string destination,int angle,CancellationToken ct){
         var executable=config["Manpower:ImageMagickExecutable"];
         if(string.IsNullOrWhiteSpace(executable))executable=OperatingSystem.IsWindows()?"magick":"convert";
@@ -145,7 +253,7 @@ public sealed class ManpowerPermitReader(IConfiguration config, IWebHostEnvironm
                      System.Text.Encoding.ASCII.GetString(header,8,4)=="WEBP",
             _=>false
         };
-    private async Task<string> RunTesseractAsync(string input,CancellationToken ct)
+    private async Task<string> RunTesseractAsync(string input,CancellationToken ct,int psm=11,bool digitsOnly=false)
     {
         var exe=config["Manpower:TesseractExecutable"];
         if(string.IsNullOrWhiteSpace(exe))exe="tesseract";
@@ -155,8 +263,13 @@ public sealed class ManpowerPermitReader(IConfiguration config, IWebHostEnvironm
         };
         psi.ArgumentList.Add(input);
         psi.ArgumentList.Add("stdout");
-        psi.ArgumentList.Add("--psm");psi.ArgumentList.Add("11");
-        psi.ArgumentList.Add("tsv");
+        psi.ArgumentList.Add("--psm");psi.ArgumentList.Add(psm.ToString(CultureInfo.InvariantCulture));
+        if(digitsOnly){
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add("tessedit_char_whitelist=0123456789");
+        }else if(psm==11) {
+            psi.ArgumentList.Add("tsv");
+        }
         try {
             using var process=Process.Start(psi)??throw new InvalidOperationException("Unable to launch OCR.");
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
