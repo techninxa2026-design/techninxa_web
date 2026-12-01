@@ -117,6 +117,14 @@ html=get(admin,"/manpower")
 assert "Accounts &amp; payroll" in html
 assert "Users &amp; roles" in html
 assert "QA Supervisor" in get(admin,"/manpower?tab=users")
+users_page=get(admin,"/manpower?tab=users")
+bad_user,_=request(admin,"/manpower/workers/save",(302,),{
+    "returnTab":"users","name":"A","username":"invalid-user",
+    "password":"SmokePassword#2026","requestedRole":"engineer",
+    TOKEN:token(users_page)})
+assert "users" in bad_user.headers["Location"], (
+    "Invalid Users form must return to Users, not unexpectedly switch to payroll")
+
 first_group_page=get(admin,"/manpower?tab=groups")
 assert "mm-groups-overview" in first_group_page
 assert "mm-onboarding-card" in first_group_page
