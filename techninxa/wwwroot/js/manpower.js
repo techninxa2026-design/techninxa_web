@@ -420,4 +420,231 @@ ${S.boot.groups.map(g=>`<option value="${g.id}" ${String(groupId)===String(g.id)
 <button class="mp-button block" type="submit">▤ Download / print daily PDF</button>
 <p class="mp-formnote">The PDF contains only current reports for each group/date. All historical revisions remain in the database.</p></form>`);}
 
+
+async function loadGroup(id){S.tab='groups';S.groupId=Number(id);S.groupTab='chat';
+try{
+ S.room=await api('groups/'+id+'/room');
+ S.room.attendance=await api('attendance?groupId='+id);
+ if(S.signal?.state==='Connected')await S.signal.invoke('JoinGroup',Number(id));
+}catch(e){S.groupId=null;alertMsg(e.message,true);}render();
+document.querySelector('#mp-chat-scroll')?.scrollTo(0,999999);}
+async function reloadGroup(){if(!S.groupId)return;const id=S.groupId;
+try{S.room=await api('groups/'+id+'/room');S.room.attendance=await api('attendance?groupId='+id);}
+catch(e){alertMsg(e.message,true);}render();}
+function download(path){
+const a=document.createElement('a');a.href='/manpower/api/'+path;a.download='';
+document.body.appendChild(a);a.click();a.remove();
+}
+async function action(event){
+const el=event.target.closest('[data-action]');if(!el||el.disabled)return;
+const name=el.dataset.action,id=Number(el.dataset.id);
+try{
+switch(name){
+case'nav':await navigate(el.dataset.tab);break;
+case'auth-switch':S.register=!S.register;render();break;
+case'logout':await post('auth/logout',{});S.user=null;S.boot=null;S.groupId=null;S.room=null;render();break;
+case'group-open':await loadGroup(id);break;
+case'group-back':S.groupId=null;S.room=null;S.groupTab='chat';render();break;
+case'group-tab':S.groupTab=el.dataset.tab;render();break;
+case'team-edit':openTeamEditor(id||null);break;
+case'group-edit':openGroupEditor(id||null);break;
+case'group-assign':openAssignEditor(id);break;
+case'notice-new':openNoticeEditor();break;
+case'notice-detail':openNoticeDetails(id);break;
+case'attendance-new':openAttendanceEditor(id);break;
+case'complaint-new':openDialog('Report an engineering issue',`<form class="mp-form" data-form="complaint">
+<p>Issues are highlighted for administrators and supervisors in this group.</p>
+<label class="mp-field">Describe the complaint<textarea name="text" required minlength="5" maxlength="4000"></textarea></label>
+<button class="mp-button block" type="submit">SUBMIT COMPLAINT</button></form>`);break;
+case'complaint-status':
+ await put('groups/'+S.groupId+'/complaints/'+id+'/status',{status:el.dataset.status});
+ await reloadGroup();alertMsg('Complaint status updated.');break;
+case'team-delete':
+ if(!confirm('Archive this team? Historical notices remain.'))break;
+ await del('teams/'+id);await refresh();render();alertMsg('Team archived.');break;
+case'group-delete':
+ if(!confirm('Archive this group? Historical payroll, attendance and scanned permits will be retained.'))break;
+ await del('groups/'+id);S.groupId=null;S.room=null;await refresh();render();alertMsg('Group archived.');break;
+case'attendance-all':
+ document.querySelectorAll('#mp-attendance-members .mp-attendance-member').forEach(row=>{
+ const present=el.dataset.present==='yes',select=row.querySelector('.mp-present'),hours=row.querySelector('.mp-hours');
+ select.value=present?'yes':'no';hours.disabled=!present;hours.value=present?'8':'0';updateShift(row);
+ });break;
+case'record-open':await openRecord(id);break;
+case'record-approve':
+ if(!confirm('Confirm that you have reviewed this attendance, hours and Work Permit? Your approval name and time will be recorded.'))break;
+ await post('attendance/'+id+'/approve',{});await refresh();
+ if(S.groupId)await reloadGroup();
+ else if(S.tab==='approvals')await loadApprovals();
+ else if(S.tab==='records')await loadRecords();
+ await openRecord(id);render();alertMsg('Attendance approved and recorded.');break;
+case'approval-tab':S.approvalTab=el.dataset.tab;await loadApprovals();render();break;
+case'account-refresh':
+ S.month=document.getElementById('mp-account-month')?.value||S.month;
+ S.accountGroup=document.getElementById('mp-account-group')?.value||'';
+ await loadAccount();render();break;
+case'account-pdf':{
+ const [year,month]=S.month.split('-').map(Number);
+ download('admin/reports/monthly.pdf?year='+year+'&month='+month+
+ (S.accountGroup?'&groupId='+S.accountGroup:''));
+ break;}
+case'worker-edit':openWorkerEditor(id||null);break;
+case'worker-shifts':openWorkerShifts(id);break;
+case'overtime-settings':openOvertime();break;
+case'print-day':openDailyPrint(el.dataset.date||'');break;
+case'records-clear':
+ S.recordDate='';S.recordGroup='';S.recordSearch='';S.recordStatus='all';await loadRecords();render();break;
+case'dialog-close':document.querySelector('.mp-dialog')?.close();break;
+default:break;
+}
+}catch(e){alertMsg(e.message,true);}
+}
+function updateShift(row){
+const on=row.querySelector('.mp-present')?.value==='yes',hours=Number(row.querySelector('.mp-hours')?.value||0);
+const label=row.querySelector('.mp-shift-label');
+if(!label)return;
+label.textContent=!on?'ABSENT · 0 HOURS':hours>=8?'1 day'+(hours>8?' + '+hh(hours-8)+'h overtime':''):
+hh(hours)+'h · partial day';
+}
+function change(event){
+const el=event.target;
+if(el.matches('.mp-present')){
+const row=el.closest('.mp-attendance-member');if(!row)return;
+const hours=row.querySelector('.mp-hours');hours.disabled=el.value==='no';
+hours.value=el.value==='no'?'0':'8';updateShift(row);
+}
+if(el.matches('.mp-hours'))updateShift(el.closest('.mp-attendance-member'));
+if(el.id==='mp-permit-confirm'){
+ const b=document.querySelector('#mp-attendance-submit');
+ if(b){b.disabled=!(S.scan&&el.checked);b.textContent=b.disabled?'VERIFY WORK PERMIT FIRST':'PUBLISH OFFICIAL NOTICE';}
+}
+if(el.id==='mp-permit-camera'||el.id==='mp-permit-gallery')scanPermit(el.files?.[0]);
+if(el.id==='mp-account-month')S.month=el.value||S.month;
+if(el.id==='mp-account-group')S.accountGroup=el.value;
+if(el.id==='mp-record-date'){S.recordDate=el.value;loadRecords().then(render).catch(e=>alertMsg(e.message,true));}
+if(el.id==='mp-record-group'){S.recordGroup=el.value;render();}
+if(el.id==='mp-record-status'){S.recordStatus=el.value;render();}
+}
+async function scanPermit(file){
+if(!file)return;
+const box=document.getElementById('mp-permit-feedback'),confirm=document.getElementById('mp-permit-confirm');
+if(!box||!confirm)return;
+S.scan=null;confirm.checked=false;confirm.disabled=true;
+const b=document.getElementById('mp-attendance-submit');if(b){b.disabled=true;b.textContent='VERIFY WORK PERMIT FIRST';}
+const url=URL.createObjectURL(file);
+box.innerHTML=`<strong>Scanning the complete page and permit code…</strong>
+<p class="mp-formnote">Checking OCR, location and sharpness; this may require a retake.</p>
+<img src="${url}" alt="Work Permit preview" style="max-height:220px;object-fit:contain">`;
+try{
+ const body=new FormData();body.append('image',file);
+ const scan=await api('permit/scan',{method:'POST',body,raw:true});
+ S.scan=scan;confirm.disabled=false;
+ box.innerHTML=`<div class="mp-verified"><div class="mp-eyebrow" style="color:#168355">DETECTED WORK PERMIT CODE</div>
+ <strong>${h(scan.code)}</strong><p>Confirm the 5-digit number matches the photograph before publishing.</p></div>
+ <div class="mp-qrpreview" style="margin-top:9px"><img src="${url}" alt="Work Permit photo" style="max-height:270px"></div>`;
+}catch(e){box.innerHTML=`<div class="mp-approval" style="background:#ffe8e8;color:#b91c1c">
+ <strong>SCAN REJECTED</strong><p>${h(e.message)}</p><p>Retake the entire page in good light, showing the printed PTW number.</p></div>`;
+ alertMsg(e.message,true);}
+}
+async function submitted(event){
+const form=event.target.closest('form[data-form]');if(!form)return;
+event.preventDefault();
+const type=form.dataset.form,submit=form.querySelector('button[type="submit"]');
+if(submit)submit.disabled=true;
+try{
+switch(type){
+case'auth':{
+ const username=v(form.elements.username),password=form.elements.password.value,register=form.dataset.register==='yes';
+ if(register&&password!==form.elements.confirm.value)throw Error('Passwords do not match.');
+ await post(register?'auth/register':'auth/login',register?
+ {name:v(form.elements.name),username,password}:{username,password});
+ S.register=false;await refresh();S.tab='home';render();await connect();break;}
+case'team':{
+ const members=[...form.querySelectorAll('input[name="members"]:checked')].map(x=>Number(x.value));
+ await post('teams',{id:form.dataset.id?Number(form.dataset.id):null,
+ name:v(form.elements.name),description:v(form.elements.description),memberIds:members});
+ closeDialog();await refresh();render();alertMsg('Team saved.');break;}
+case'group':{
+ const result=await post('groups',{id:form.dataset.id?Number(form.dataset.id):null,
+ name:v(form.elements.name),description:v(form.elements.description)});
+ const file=form.elements.image.files?.[0];
+ if(file){const body=new FormData();body.append('image',file);await api('groups/'+result.id+'/cover',{method:'POST',body,raw:true});}
+ closeDialog();await refresh();render();alertMsg('Group saved.');break;}
+case'assign':{
+ const members=[...form.querySelectorAll('.mp-user-check:checked')].map(x=>{
+ const id=Number(x.value);
+ return{userId:id,role:form.querySelector('[data-role="'+id+'"]').value,
+ assignedOn:form.querySelector('[data-day="'+id+'"]').value};});
+ await post('groups/'+form.dataset.id+'/members',{members});
+ closeDialog();await refresh();if(S.groupId)await reloadGroup();else render();
+ alertMsg('Group members assigned.');break;}
+case'work-notice':{
+ const members=[...form.querySelectorAll('input[name="members"]:checked')].map(x=>Number(x.value));
+ await post('work-notices',{company:v(form.elements.company),location:v(form.elements.location),
+ date:v(form.elements.date),reportingTime:v(form.elements.time),
+ instructions:v(form.elements.instructions),memberIds:members});
+ closeDialog();await refresh();render();alertMsg('Official work notice published.');break;}
+case'chat':{
+ const text=v(form.elements.text);if(!text)break;
+ await post('groups/'+S.groupId+'/messages',{text});form.reset();await reloadGroup();break;}
+case'complaint':
+ await post('groups/'+S.groupId+'/complaints',{text:v(form.elements.text)});
+ closeDialog();await reloadGroup();alertMsg('Engineering issue submitted.');break;
+case'attendance':{
+ const confirmed=document.getElementById('mp-permit-confirm')?.checked;
+ if(!S.scan||!confirmed)throw Error('Scan the Work Permit and verify the code before publishing.');
+ const members=[...form.querySelectorAll('.mp-attendance-member')].map(row=>{
+ const present=row.querySelector('.mp-present').value==='yes';
+ return {userId:Number(row.dataset.member),present,hours:present?Number(row.querySelector('.mp-hours').value):0};});
+ const gid=Number(form.dataset.id);
+ await post('groups/'+gid+'/attendance',{date:v(form.elements.date),permitToken:S.scan.token,members});
+ closeDialog();await refresh();await reloadGroup();alertMsg('Official attendance published with Work Permit.');break;}
+case'worker':{
+ const payload={name:v(form.elements.name),username:v(form.elements.username),
+ hourlyRate:Number(form.elements.hourlyRate.value),password:form.elements.password.value||null};
+ if(form.dataset.id)await put('admin/workers/'+form.dataset.id,payload);
+ else await post('admin/workers',payload);
+ closeDialog();await refresh();await loadAccount();render();alertMsg('Worker profile saved.');break;}
+case'overtime':
+ await put('admin/overtime',{multiplier:Number(form.elements.multiplier.value)});
+ closeDialog();await refresh();render();alertMsg('Overtime policy saved for future attendance.');break;
+case'daily-pdf':{
+ const date=v(form.elements.date),gid=v(form.elements.groupId),photos=form.elements.photos.checked;
+ download('admin/reports/daily.pdf?date='+date+(gid?'&groupId='+gid:'')+'&includePhotos='+photos);
+ closeDialog();break;}
+}
+}catch(e){alertMsg(e.message,true);}
+finally{if(submit?.isConnected)submit.disabled=false;}
+}
+function closeDialog(){document.querySelector('.mp-dialog')?.close();}
+async function connect(){
+if(!window.signalR||S.signal)return;
+try{
+ const c=new window.signalR.HubConnectionBuilder().withUrl('/manpowerHub').withAutomaticReconnect().build();
+ c.on('GroupUpdate',async event=>{
+ if(event.groupId===S.groupId)await reloadGroup();
+ if(event.kind==='approval'||event.kind==='attendance'){
+ await refresh();if(S.tab==='approvals'){await loadApprovals();render();}
+ else if(S.tab==='home')render();
+ }});
+ await c.start();S.signal=c;
+ if(S.groupId)await c.invoke('JoinGroup',Number(S.groupId));
+}catch(e){console.warn('Live SignalR unavailable; periodic refresh remains active.',e);}
+}
+document.addEventListener('click',action);
+document.addEventListener('submit',submitted);
+document.addEventListener('change',change);
+document.addEventListener('input',event=>{
+ if(event.target.id==='mp-record-search'){S.recordSearch=event.target.value;const pos=event.target.selectionStart;
+ render();const input=document.getElementById('mp-record-search');input?.focus();if(input)input.setSelectionRange(pos,pos);}
+ if(event.target.id==='mp-notice-search'){S.noticeSearch=event.target.value;const pos=event.target.selectionStart;
+ render();const input=document.getElementById('mp-notice-search');input?.focus();if(input)input.setSelectionRange(pos,pos);}
+});
+setInterval(()=>{if(S.groupId&&S.user)reloadGroup().catch(()=>{});},30000);
+(async()=>{try{
+ const state=await api('session');if(state.signedIn){await refresh();render();await connect();}
+ else{S.user=null;render();}
+}catch(e){root.innerHTML='<div class="mp-empty"><strong>Unable to initialize</strong><p>'+h(e.message)+'</p></div>';}
+})();
+
 })();
