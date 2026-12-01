@@ -238,6 +238,11 @@ assert any(n["id"] == notice["id"] for n in worker_boot["notices"])
 eng_boot = eng.request("GET", "/manpower/api/bootstrap")
 assert all(n["id"] != notice["id"] for n in eng_boot["notices"])
 
+# Changing the current rate must not rewrite previously published gross pay.
+admin.request("PUT", f"/manpower/api/admin/workers/{engineer_id}", {
+    "name": engineer.title(), "username": engineer, "hourlyRate": 500,
+    "password": None
+})
 accounts = admin.request("GET", "/manpower/api/admin/accounts?year=2026&month=12")
 assert accounts["gross"] == 7020,accounts["gross"]
 assert any(w["id"] == engineer_id and w["overtimeHours"]==2 for w in accounts["workers"])
