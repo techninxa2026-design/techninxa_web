@@ -41,6 +41,7 @@
       }catch(err){console.debug('Group refresh unavailable',err);}
       finally{fetching=false;}
     }
+    window.cytechRefreshConversation=updateConversation;
     setInterval(updateConversation,12000);
   }
   const form=document.getElementById('mm-attendance-form');
@@ -120,8 +121,13 @@
     }finally{if(generation===scanGeneration)scanButton.disabled=false;}
   });
   confirm.addEventListener('change',()=>{
-    publish.disabled=!(confirm.checked&&/^[0-9]{5}$/.test(code.value)&&scannedFile===file.files?.[0]);
-    publish.textContent=publish.disabled?'Verify Work Permit to publish':'Publish official attendance notice';
+    // The guided editor also requires crew review and final confirmation.
+    // Do not enable Publish from the Work Permit step alone.
+    const review=form.querySelector('#mm-review-confirm');
+    const finalStep=form.dataset.mmCurrentStep==='2';
+    publish.disabled=!(finalStep&&review?.checked&&confirm.checked&&
+      /^[0-9]{5}$/.test(code.value)&&scannedFile===file.files?.[0]);
+    publish.textContent='Publish verified attendance';
   });
   form.addEventListener('submit',event=>{
     if(publish.disabled){event.preventDefault();return;}

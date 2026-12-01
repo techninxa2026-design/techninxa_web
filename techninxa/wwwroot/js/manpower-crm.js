@@ -1,0 +1,313 @@
+/* Cytech Manpower CRM interactions.
+   Progressive enhancement: native links/forms remain available without JS.
+   Server-side group permissions and Work Permit verification stay authoritative. */
+(() => {
+  'use strict';
+
+  // Record pages show their data first. Advanced creation forms open only
+  // after an explicit action and remain fully usable without JavaScript.
+  for (const trigger of document.querySelectorAll('[data-mm-reveal-details]')) {
+    const panel = document.getElementById(trigger.dataset.mmRevealDetails);
+    if (!panel || panel.tagName !== 'DETAILS') continue;
+    const sync = () => trigger.setAttribute('aria-expanded', String(panel.open));
+    trigger.addEventListener('click', () => {
+      panel.open = !panel.open;
+      sync();
+      if (panel.open) {
+        panel.scrollIntoView({block: 'nearest', behavior: 'auto'});
+        panel.querySelector('input:not([type="hidden"]),textarea,select')?.focus({preventScroll: true});
+      } else {
+        trigger.focus();
+      }
+    });
+    panel.addEventListener('toggle', sync);
+    sync();
+  }
+
+  const tablist = document.querySelector('.mm-section-tabs[role="tablist"]');
+  if (!tablist) return;
+  const tabs = [...tablist.querySelectorAll('[role="tab"][aria-controls]')];
+  const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
+  const ids = new Set(panels.filter(Boolean).map(panel => panel.id));
+  if (!panels.every(Boolean)) return;
+
+  const selectPanel = (targetId, {focus = false, updateHistory = false, reveal = false} = {}) => {
+    const id = ids.has(targetId) ? targetId : 'mm-chat';
+    for (let index = 0; index < tabs.length; index++) {
+      const active = panels[index].id === id;
+      panels[index].hidden = !active;
+      tabs[index].classList.toggle('mm-anchor-active', active);
+      tabs[index].setAttribute('aria-selected', String(active));
+      tabs[index].tabIndex = active ? 0 : -1;
+      tabs[index].removeAttribute('aria-current');
+    }
+    if (updateHistory && location.hash !== '#' + id) {
+      history.pushState(null, '', '#' + id);
+    }
+    const activeTab = tabs.find(tab => tab.getAttribute('aria-controls') === id);
+    if (focus) activeTab?.focus({preventScroll: true});
+    if (reveal) tablist.scrollIntoView({block: 'start', behavior: 'auto'});
+    return id;
+  };
+
+  selectPanel(location.hash.slice(1));
+  document.documentElement.classList.add('mm-workspace-enhanced');
+
+  // Direct links inside attendance notices, chat and the page action bar all
+  // activate the relevant panel instead of scrolling through other tasks.
+  document.addEventListener('click', event => {
+    const link = event.target.closest('a[href^="#mm-"]');
+    if (!link) return;
+    const target = link.hash.slice(1);
+    if (!ids.has(target)) return;
+    event.preventDefault();
+    selectPanel(target, {focus: true, updateHistory: true, reveal: true});
+  });
+
+  tablist.addEventListener('keydown', event => {
+    const focused = event.target.closest('[role="tab"]');
+    const index = tabs.indexOf(focused);
+    if (index === -1) return;
+    let next = index;
+    if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+    else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = tabs.length - 1;
+    else return;
+    event.preventDefault();
+    selectPanel(panels[next].id, {focus: true, updateHistory: true});
+  });
+  window.addEventListener('hashchange', () => selectPanel(location.hash.slice(1)));
+  window.addEventListener('popstate', () => selectPanel(location.hash.slice(1)));
+
+  const groupSearch = document.querySelector('[data-mm-group-search]');
+  if (groupSearch) {
+    const choices = [...document.querySelectorAll('[data-mm-group-choice]')];
+    const status = document.createElement('p');
+    status.className = 'mm-group-search-feedback';
+    status.setAttribute('role', 'status');
+    groupSearch.closest('.mm-group-find')?.after(status);
+    const filter = () => {
+      const q = groupSearch.value.trim().toLocaleLowerCase();
+      let visible = 0;
+      for (const choice of choices) {
+        choice.hidden = !choice.textContent.toLocaleLowerCase().includes(q);
+        if (!choice.hidden) visible++;
+      }
+      status.textContent = visible === 0 ? 'No matching groups. Try a different name.' :
+        q ? visible + (visible === 1 ? ' workspace found' : ' workspaces found') : '';
+    };
+    groupSearch.addEventListener('input', filter);
+  }
+
+  // Send chat messages in place. Clear the draft only after the backend
+  // confirms it has saved the event; failures preserve the user's text.
+  const compose = document.querySelector('.mm-chat-compose[data-mm-chat-ajax]');
+  if (compose) {
+    const input = compose.querySelector('input[name="text"]');
+    const submit = compose.querySelector('button[type="submit"]');
+    const feedback = compose.querySelector('.mm-chat-feedback');
+    let busy = false;
+    compose.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (busy || !input?.value.trim() || !compose.reportValidity()) return;
+      busy = true;
+      submit.disabled = true;
+      submit.textContent = 'Sending…';
+      feedback.textContent = '';
+      feedback.classList.remove('is-error');
+      try {
+        const response = await fetch(compose.action, {
+          method: 'POST', credentials: 'same-origin',
+          headers: {Accept: 'application/json'},
+          body: new FormData(compose)
+        });
+        if (!response.ok) {
+          if (response.status === 401 || response.status === 403) {
+            throw new Error('Your session or group access has changed. Sign in again to send messages.');
+          }
+          throw new Error('Message not saved. Check the connection and try again.');
+        }
+        const saved = await response.json();
+        if (!saved.id || saved.kind !== 'chat') throw new Error('The server did not confirm your message.');
+        input.value = '';
+        feedback.textContent = 'Message sent';
+        // The existing polling endpoint returns the canonical, authorized
+        // event list and handles duplicates by event ID.
+        await window.cytechRefreshConversation?.();
+        input.focus();
+      } catch (error) {
+        feedback.textContent = error.message || 'Unable to send message. Try again.';
+        feedback.classList.add('is-error');
+      } finally {
+        busy = false;
+        submit.disabled = false;
+        submit.textContent = 'Send message';
+      }
+    });
+  }
+
+  const dialog = document.getElementById('mm-attendance-dialog');
+  const form = document.getElementById('mm-attendance-form');
+  if (!dialog || !form) return;
+
+  const steps = [...form.querySelectorAll('[data-mm-wizard-step]')];
+  const progress = [...dialog.querySelectorAll('[data-mm-progress-step]')];
+  const code = form.querySelector('#mm-confirmed-code');
+  const file = form.querySelector('#mm-permit-file');
+  const verified = form.querySelector('#mm-confirm-checkbox');
+  const date = form.querySelector('[name="workDate"]');
+  const reviewer = form.querySelector('#mm-review-confirm');
+  const finalButton = form.querySelector('#mm-publish-button');
+  const firstNext = form.querySelector('#mm-attendance-next-0');
+  const crewSummary = form.querySelector('#mm-crew-live-summary');
+  const reviewSummary = form.querySelector('#mm-review-summary');
+  const rows = [...form.querySelectorAll('[data-mm-attendance-row]')];
+  let currentStep = 0;
+
+  const scanned = () => Boolean(file?.files?.length && verified?.checked &&
+    !verified.disabled && /^[0-9]{5}$/.test(code?.value || '') && date?.checkValidity());
+  const crew = () => {
+    let present = 0, absent = 0, regular = 0, overtime = 0;
+    let valid = rows.length > 0;
+    for (const row of rows) {
+      const check = row.querySelector('input[type="checkbox"]');
+      const hours = row.querySelector('input[type="number"]');
+      const value = Number(hours?.value);
+      if (!hours || hours.value === '' || !hours.checkValidity() ||
+          !Number.isFinite(value) || value < 0 || value > 24) valid = false;
+      if (check?.checked) {
+        present++;
+        regular += Math.min(Math.max(value, 0), 8);
+        overtime += Math.max(0, value - 8);
+      } else {
+        absent++;
+        if (value !== 0) valid = false;
+      }
+    }
+    return {present, absent, regular, overtime, valid};
+  };
+  const updateSummary = () => {
+    const totals = crew();
+    if (crewSummary) crewSummary.textContent =
+      totals.present + ' present · ' + totals.absent + ' absent · ' +
+      totals.regular.toFixed(1) + 'h regular · ' + totals.overtime.toFixed(1) + 'h overtime';
+    if (reviewSummary) {
+      reviewSummary.replaceChildren();
+      const items = [
+        ['Group', document.querySelector('.mm-group-header h2')?.textContent?.trim() || 'Current group'],
+        ['Work date', date?.value || 'Not selected'],
+        ['Verified PTW', code?.value || 'Not verified'],
+        ['Present', String(totals.present)],
+        ['Absent', String(totals.absent)],
+        ['Regular hours', totals.regular.toFixed(1) + 'h'],
+        ['Overtime', totals.overtime.toFixed(1) + 'h']
+      ];
+      for (const [label, value] of items) {
+        const tile = document.createElement('div');
+        const title = document.createElement('small');
+        title.textContent = label;
+        const detail = document.createElement('b');
+        detail.textContent = value;
+        tile.append(title, detail);
+        reviewSummary.append(tile);
+      }
+    }
+    return totals;
+  };
+  const updateGates = () => {
+    if (firstNext) firstNext.disabled = !scanned();
+    const totals = updateSummary();
+    finalButton.disabled = !(currentStep === 2 && scanned() && totals.valid && reviewer?.checked);
+  };
+  const go = step => {
+    currentStep = Math.min(2, Math.max(0, step));
+    form.dataset.mmCurrentStep = String(currentStep);
+    steps.forEach((section, index) => { section.hidden = index !== currentStep; });
+    progress.forEach((item, index) => {
+      item.classList.toggle('is-current', index === currentStep);
+      item.classList.toggle('is-complete', index < currentStep);
+      if (index === currentStep) item.setAttribute('aria-current', 'step');
+      else item.removeAttribute('aria-current');
+    });
+    updateGates();
+    dialog.scrollTop = 0;
+    steps[currentStep]?.querySelector('legend')?.setAttribute('tabindex', '-1');
+    steps[currentStep]?.querySelector('legend')?.focus({preventScroll: true});
+  };
+
+  // Keep an absent worker's numeric field in the POST: the backend requires
+  // hours for every assigned worker, even when the hours are zero.
+  for (const row of rows) {
+    const checkbox = row.querySelector('input[type="checkbox"]');
+    const hours = row.querySelector('input[type="number"]');
+    checkbox?.addEventListener('change', () => {
+      if (!checkbox.checked) {
+        hours.dataset.lastWorked = hours.value || '8';
+        hours.value = '0';
+        hours.readOnly = true;
+      } else {
+        hours.readOnly = false;
+        hours.value = hours.dataset.lastWorked || '8';
+      }
+      row.classList.toggle('is-absent', !checkbox.checked);
+      updateGates();
+    });
+    hours?.addEventListener('input', updateGates);
+  }
+  date?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
+  file?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
+  verified?.addEventListener('change', updateGates);
+  reviewer?.addEventListener('change', updateGates);
+
+  form.addEventListener('click', event => {
+    const next = event.target.closest('[data-mm-wizard-next]');
+    const back = event.target.closest('[data-mm-wizard-back]');
+    if (back) { go(currentStep - 1); return; }
+    if (!next) return;
+    if (currentStep === 0) {
+      if (!scanned()) { updateGates(); return; }
+      go(1);
+      return;
+    }
+    if (currentStep === 1) {
+      const totals = crew();
+      if (!totals.valid) {
+        const invalid = rows.flatMap(row=>[row.querySelector('input[type="number"]')])
+          .find(input => !input?.checkValidity() || input?.value === '');
+        invalid?.reportValidity();
+        invalid?.focus();
+        return;
+      }
+      go(2);
+    }
+  });
+
+  const open = () => {
+    // Opening starts from the first step, but preserves a valid draft.
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+    go(0);
+  };
+  const close = () => {
+    if (typeof dialog.close === 'function') dialog.close();
+    else dialog.removeAttribute('open');
+  };
+  document.querySelectorAll('[data-mm-open-attendance]').forEach(button =>
+    button.addEventListener('click', open));
+  dialog.querySelectorAll('[data-mm-close-attendance]').forEach(button =>
+    button.addEventListener('click', close));
+  dialog.addEventListener('click', event => { if (event.target === dialog) close(); });
+  dialog.addEventListener('close', () => document.querySelector('[data-mm-open-attendance]')?.focus());
+
+  form.addEventListener('submit', event => {
+    if (currentStep !== 2 || !scanned() || !crew().valid || !reviewer.checked) {
+      event.preventDefault();
+      updateGates();
+      return;
+    }
+    finalButton.disabled = true;
+    finalButton.textContent = 'Publishing verified record…';
+  });
+  updateGates();
+})();

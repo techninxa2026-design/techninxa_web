@@ -54,26 +54,7 @@
     update();
   }
 
-  // The original Flutter demo makes the current workspace tab clear. Reflect
-  // the same active state on the website's anchored Chat/Notices/Issues/People tabs.
-  const sectionLinks = [...document.querySelectorAll('.mm-section-tabs a[href^="#"]')];
-  if (sectionLinks.length) {
-    const mark = () => {
-      const hash = window.location.hash || '#mm-chat';
-      for (const link of sectionLinks) {
-        const active = link.getAttribute('href') === hash;
-        link.classList.toggle('mm-anchor-active', active);
-        if (active) link.setAttribute('aria-current', 'location');
-        else link.removeAttribute('aria-current');
-      }
-    };
-    window.addEventListener('hashchange', mark);
-    for (const link of sectionLinks) link.addEventListener('click', () => {
-      for (const other of sectionLinks) other.classList.remove('mm-anchor-active');
-      link.classList.add('mm-anchor-active');
-    });
-    mark();
-  }
+  // CRM tab activation and hash navigation now live in manpower-crm.js.
 
   // Center the active destination in the horizontal mobile dock, especially
   // the Admin's Users/Records and Engineer's Approvals tabs.
@@ -94,7 +75,7 @@
 
   // Prevent duplicate messages/notices after double clicking Save. All
   // controls are restored naturally on a fresh navigation or validation error.
-  for (const form of document.querySelectorAll('.mm-chat-compose, .mm-form')) {
+  for (const form of document.querySelectorAll('.mm-chat-compose:not([data-mm-chat-ajax]), .mm-form')) {
     if (form.id === 'mm-attendance-form' || form.classList.contains('mm-create-form')) continue;
     form.addEventListener('submit', event => {
       if (event.defaultPrevented || !form.checkValidity() || form.dataset.mmSubmitting === 'true') return;
