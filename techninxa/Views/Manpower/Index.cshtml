@@ -12,7 +12,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="theme-color" content="#081B2F"/><title>Cytech Manpower · Workforce Operations</title>
-<link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/></head>
+<link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/></head>
 <body>
 <div class="mm-shell">
 <aside class="mm-side">
@@ -24,6 +24,7 @@
   <a class="@(tab=="notices"?"active":"")" href="/manpower?tab=notices">◈ <span>Public notices</span></a>
   <a class="@(tab=="teams"?"active":"")" href="/manpower?tab=teams">♧ <span>Teams</span></a>
   @if(Model.Admin){
+    <a class="@(tab=="users"?"active":"")" href="/manpower?tab=users">♙ <span>Users &amp; roles</span></a>
     <a class="@(tab=="accounts"?"active":"")" href="/manpower?tab=accounts">৳ <span>Accounts &amp; payroll</span></a>
     <a class="@(tab=="records"?"active":"")" href="/manpower?tab=records">▣ <span>Attendance records</span></a>
   } else if(Model.HasEngineerRole){
@@ -36,7 +37,7 @@
 <main class="mm-content">
  <form id="mm-global-antiforgery" hidden aria-hidden="true">@Html.AntiForgeryToken()</form>
  <header class="mm-top">
-  <div><p class="mm-eyebrow">CYTECH / OPERATIONS</p><h1>@(tab switch {"groups"=>"Group workspaces","notices"=>"Public notices","teams"=>"Team management","accounts"=>"Accounts & payroll","records"=>"Attendance records","approvals"=>"Engineering approvals","profile"=>"My profile",_=>"Workspace overview"})</h1></div>
+  <div><p class="mm-eyebrow">CYTECH / OPERATIONS</p><h1>@(tab switch {"groups"=>"Group workspaces","notices"=>"Public notices","teams"=>"Team management","users"=>"Users & roles","accounts"=>"Accounts & payroll","records"=>"Attendance records","approvals"=>"Engineering approvals","profile"=>"My profile",_=>"Workspace overview"})</h1></div>
   <div class="mm-user" title="@username"><span class="mm-avatar">@((username.Length>0?username[..1]:"C").ToUpperInvariant())</span><span><b>@username</b><small>@(Model.Admin?"Administrator":Model.HasEngineerRole?"Engineering / Member":"Team member")</small></span></div>
  </header>
  @if(TempData["Error"] is string err){<div role="alert" class="mm-alert error">@err</div>}
@@ -358,6 +359,9 @@
    </article>
   }
  }
+ @if(tab=="users"&&Model.Admin){
+  @await Html.PartialAsync("_Users",Model)
+ }
  @if(tab=="accounts"&&Model.Admin){
   <section class="mm-hero"><p class="mm-eyebrow">ADMIN / FINANCE</p><h2>Every hour.<br/>Every taka.</h2><p>Transparent monthly gross earnings from actual attendance and saved hourly-rate snapshots.</p></section>
   <div class="mm-grid">
@@ -420,5 +424,5 @@
   </section>
  }
 </main></div>
-<script src="/js/manpower.js" defer></script><script src="/js/manpower-workspace.js" defer></script>
+<script src="/js/manpower.js" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script>
 </body></html>

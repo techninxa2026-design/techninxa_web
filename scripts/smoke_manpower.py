@@ -101,7 +101,8 @@ for name,role in [("QA Supervisor","supervisor"),("QA Engineer","engineer"),("QA
     username=f"qa_{role}_{random}"
     register=get(opener,"/manpower/register")
     response,_=request(opener,"/manpower/register",(302,),
-        {"name":name,"username":username,"password":"SmokePassword#2026",TOKEN:token(register)})
+        {"name":name,"username":username,"password":"SmokePassword#2026",
+          "role":role if role in ("member","supervisor","engineer") else "member",TOKEN:token(register)})
     assert response.headers["Location"].endswith("/manpower")
     assert name in get(opener,"/manpower")
     accounts.append((name,role,username,opener))
@@ -113,6 +114,8 @@ response,_=request(admin,"/Home/Login",(302,),{
 assert response.headers["Location"].endswith("/Dashboard")
 html=get(admin,"/manpower")
 assert "Accounts &amp; payroll" in html
+assert "Users &amp; roles" in html
+assert "QA Supervisor" in get(admin,"/manpower?tab=users")
 first_group_page=get(admin,"/manpower?tab=groups")
 assert "mm-groups-overview" in first_group_page
 assert "mm-onboarding-card" in first_group_page
@@ -225,6 +228,9 @@ def api(method, path, payload=None, bearer=None, expected=200):
     return json.loads(data) if data else {}
 
 api("GET","/bootstrap",expected=401)
+api("POST","/auth/register",{
+    "name":"Unauthorized Admin","username":"qa_forged_admin_"+random,
+    "password":"SmokePassword#2026","role":"admin"},expected=400)
 worker_login=api("POST","/auth/login",
     {"username":sup[2],"password":"SmokePassword#2026"})
 sup_token=worker_login["token"]
@@ -234,6 +240,9 @@ assert any(g["id"]==group_id for g in worker_boot["groups"])
 assert worker_boot["user"]["isAdmin"] is False
 api("POST","/teams",{"name":"Unauthorized team","description":"", "memberIds":[]},
     bearer=sup_token,expected=403)
+api("GET","/users",bearer=sup_token,expected=403)
+assert worker_boot["user"]["requestedRole"] == "supervisor"
+assert worker_boot["user"]["isAdmin"] is False
 outsider_token=api("POST","/auth/login",
     {"username":outsider[2],"password":"SmokePassword#2026"})["token"]
 assert all(g["id"]!=group_id for g in api("GET","/bootstrap",bearer=outsider_token)["groups"])
@@ -247,6 +256,10 @@ admin_login=api("POST","/auth/login",
     {"username":member[2],"password":"SmokePassword#2026"})
 admin_token=admin_login["token"]
 assert admin_login["user"]["isAdmin"] is True
+users=api("GET","/users",bearer=admin_token)["users"]
+assert any(u["username"]==sup[2] and u["requestedRole"]=="supervisor" for u in users)
+assert any(u["username"]==eng[2] and u["requestedRole"]=="engineer" for u in users)
+assert any(u["username"]==outsider[2] and u["requestedRole"]=="member" for u in users)
 assert any(g["id"]==group_id for g in api("GET","/bootstrap",bearer=admin_token)["groups"])
 # API write coverage: every operation persists in the same SQL database as MVC.
 api_team=api("POST","/teams",{"name":"API integration crew","description":"API test",
@@ -286,8 +299,21 @@ api_new=api("POST","/workers",{"name":"API Created Worker",
     "username":"api_created_"+random,"password":"StrongPassword123!",
     "hourlyRate":250},bearer=admin_token)["id"]
 assert api_new
-api("POST","/auth/login",{"username":"api_created_"+random,
-    "password":"StrongPassword123!"})
+# Requesting Engineer is NOT sufficient to grant group permissions.
+api("POST",f"/users/{api_new}/manage",{
+    "name":"API Created Worker","username":"api_created_"+random,
+    "requestedRole":"engineer","active":False,"hourlyRate":250
+},bearer=admin_token)
+users=api("GET","/users",bearer=admin_token)["users"]
+assert next(u for u in users if u["id"]==api_new)["isActive"] is False
+api("POST",f"/users/{api_new}/manage",{
+    "name":"API Created Worker","username":"api_created_"+random,
+    "requestedRole":"engineer","active":True,"hourlyRate":250
+},bearer=admin_token)
+new_token=api("POST","/auth/login",{"username":"api_created_"+random,
+    "password":"StrongPassword123!"})["token"]
+new_boot=api("GET","/bootstrap",bearer=new_token)
+assert new_boot["groups"]==[]
 def api_multipart(path,fields,token_,expected=200):
     boundary="cytech-api-"+uuid4().hex
     buf=b""
@@ -327,6 +353,20 @@ req=urllib.request.Request(BASE+f"/api/v1/manpower/attendance/{published['id']}/
 with urllib.request.urlopen(req,timeout=30) as result:
     assert result.status==200 and result.headers["Content-Type"].startswith("image/")
     assert len(result.read())>30000
+
+# Approve the new worker only after attendance was published and payroll verified.
+api("POST",f"/users/{api_new}/assign",{
+    "teamId":api_team,"groupId":api_group,"role":"engineer"
+},bearer=admin_token)
+assigned_boot=api("GET","/bootstrap",bearer=new_token)
+assert any(g["id"]==api_group and any(m["personId"]==api_new and
+    m["role"]=="engineer" for m in g["members"]) for g in assigned_boot["groups"])
+assert any(t["id"]==api_team for t in assigned_boot["teams"])
+# Non-admin cannot manage any account, even after choosing a privileged role.
+api("POST",f"/users/{api_new}/manage",{
+    "name":"Self Service","username":"api_created_"+random,
+    "requestedRole":"supervisor","active":True,"hourlyRate":250
+},bearer=new_token,expected=403)
 
 html=get(admin,"/manpower?tab=accounts")
 request(admin,"/manpower/accounts/admin-role",(302,),{

@@ -62,12 +62,13 @@ public sealed partial class ManpowerApiController(
             db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived));
     private object PublicPerson(MmPerson p, bool admin) => new {
         id=p.Id.ToString(), name=p.Name, username=p.Username, isAdmin=p.IsManpowerAdmin,
-        hourlyRate=admin?p.HourlyRate:null
+        hourlyRate=admin?p.HourlyRate:null, requestedRole=p.RequestedRole,
+        isActive=admin?p.IsActive:true
     };
     private static string Day(DateTime d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private static string Iso(DateTime d) => DateTime.SpecifyKind(d,DateTimeKind.Utc).ToString("O",CultureInfo.InvariantCulture);
     public sealed record LoginRequest(string Username, string Password);
-    public sealed record RegisterRequest(string Name, string Username, string Password);
+    public sealed record RegisterRequest(string Name, string Username, string Password,string? Role=null);
 
     [HttpPost("auth/login")]
     [EnableRateLimiting("login")]
@@ -99,7 +100,11 @@ public sealed partial class ManpowerApiController(
             return BadRequest(new {error="Provide a name, valid username and password (8–128 characters)."});
         if(await db.People.AnyAsync(p=>p.Username==username,ct))
             return Conflict(new {error="Username already exists."});
-        var person=new MmPerson{Name=name,Username=username};
+        var role=string.IsNullOrWhiteSpace(request.Role)?ManpowerRoles.Member:
+            request.Role.Trim().ToLowerInvariant();
+        if(!ManpowerRoles.IsWorkerRole(role))
+            return BadRequest(new{error="Choose Member, Supervisor or Engineer. Admin is assigned separately."});
+        var person=new MmPerson{Name=name,Username=username,RequestedRole=role};
         person.PasswordHash=Hasher.HashPassword(person,request.Password);
         db.People.Add(person);
         try {await db.SaveChangesAsync(ct);}
@@ -220,7 +225,7 @@ public sealed partial class ManpowerApiController(
     public sealed record ComplaintStatusInput(string Status);
     public sealed record NoticeInput(string Company,string Location,DateTime Date,
         string ReportingTime,string? Instructions,List<Guid> MemberIds);
-    public sealed record WorkerInput(Guid? Id,string Name,string Username,string? Password,decimal? HourlyRate);
+    public sealed record WorkerInput(Guid? Id,string Name,string Username,string? Password,decimal? HourlyRate,string? RequestedRole=null);
     public sealed record RateInput(decimal Multiplier);
 
     [HttpPost("teams")]
@@ -440,8 +445,94 @@ public sealed partial class ManpowerApiController(
             foreach(var session in activeSessions)session.RevokedAtUtc=DateTime.UtcNow;
         }
         person.Name=input.Name.Trim();person.Username=username;person.HourlyRate=input.HourlyRate;
+        if(input.RequestedRole!=null)person.RequestedRole=input.RequestedRole;
         try{await db.SaveChangesAsync(ct);}catch(DbUpdateException){return Conflict(new{error="Worker could not be saved."});}
         return Ok(new{id=person.Id.ToString()});
+    }
+    public sealed record UserManageInput(string Name,string Username,string RequestedRole,
+        bool Active,decimal? HourlyRate,string? Password);
+    public sealed record UserAssignInput(Guid TeamId,Guid GroupId,string Role);
+
+    [HttpGet("users")]
+    public async Task<IActionResult> Users(CancellationToken ct)
+    {
+        var actor=await Current(ct);
+        if(actor==null)return Unauthorized();
+        if(!actor.IsManpowerAdmin)return Forbid();
+        var people=await db.People.AsNoTracking().OrderBy(p=>p.Name).ToListAsync(ct);
+        var groups=await db.Groups.AsNoTracking().Where(g=>!g.IsArchived).ToListAsync(ct);
+        var assignments=await db.Assignments.AsNoTracking().ToListAsync(ct);
+        return Ok(new {
+            users=people.Select(p=>new {
+                id=p.Id.ToString(),p.Name,p.Username,p.RequestedRole,p.IsActive,
+                p.IsManpowerAdmin,p.HourlyRate,
+                assignments=assignments.Where(a=>a.PersonId==p.Id&&
+                    groups.Any(g=>g.Id==a.GroupId)).Select(a=>
+                    new{groupId=a.GroupId.ToString(),group=groups.First(g=>g.Id==a.GroupId).Name,a.Role})
+            }),
+            note="Requested roles do not grant permissions until an administrator assigns a group role."
+        });
+    }
+
+    [HttpPost("users/{id:guid}/manage")]
+    public async Task<IActionResult> ManageUser(Guid id,[FromBody] UserManageInput input,CancellationToken ct)
+    {
+        var actor=await Current(ct);
+        if(actor==null)return Unauthorized();
+        if(!actor.IsManpowerAdmin)return Forbid();
+        var person=await db.People.FindAsync([id],ct);
+        if(person==null)return NotFound();
+        // Another global administrator cannot be disabled or have credentials reset via mobile API.
+        if(person.IsManpowerAdmin&&person.Id!=actor.Id)
+            return StatusCode(403,new{error="Another administrator's account is protected."});
+        var username=ManpowerUsername.Normalize(input.Username);
+        var name=(input.Name??"").Trim();
+        if(name.Length is <2 or >120||!ManpowerUsername.IsValid(username)||
+            !ManpowerRoles.IsWorkerRole(input.RequestedRole)||
+            input.HourlyRate is <0 or >1000000||
+            (input.Password is {Length:>0}&&input.Password.Length is <8 or >128))
+            return BadRequest(new{error="Invalid user details, worker role, wage or password."});
+        if(!input.Active&&person.Id==actor.Id)
+            return BadRequest(new{error="You cannot deactivate your own admin account."});
+        if(await db.People.AnyAsync(p=>p.Username==username&&p.Id!=id,ct))
+            return Conflict(new{error="Username already exists."});
+        if(!input.Active || !string.IsNullOrEmpty(input.Password)){
+            var sessions=await db.ApiSessions.Where(s=>s.PersonId==id&&s.RevokedAtUtc==null).ToListAsync(ct);
+            foreach(var session in sessions)session.RevokedAtUtc=DateTime.UtcNow;
+        }
+        person.Name=name;
+        person.Username=username;
+        person.RequestedRole=input.RequestedRole;
+        person.HourlyRate=input.HourlyRate;
+        person.IsActive=input.Active;
+        if(!string.IsNullOrEmpty(input.Password))
+            person.PasswordHash=Hasher.HashPassword(person,input.Password);
+        await db.SaveChangesAsync(ct);
+        return Ok(new{user=PublicPerson(person,true)});
+    }
+
+    [HttpPost("users/{id:guid}/assign")]
+    public async Task<IActionResult> AssignUser(Guid id,[FromBody] UserAssignInput input,CancellationToken ct)
+    {
+        var actor=await Current(ct);
+        if(actor==null)return Unauthorized();
+        if(!actor.IsManpowerAdmin)return Forbid();
+        if(!ManpowerRoles.IsWorkerRole(input.Role))
+            return BadRequest(new{error="Invalid group role."});
+        if(!await db.People.AnyAsync(p=>p.Id==id&&p.IsActive,ct)||
+           !await db.Teams.AnyAsync(t=>t.Id==input.TeamId,ct)||
+           !await db.Groups.AnyAsync(g=>g.Id==input.GroupId&&!g.IsArchived,ct))
+            return BadRequest(new{error="Choose an active user, valid team and group."});
+        await using var tx=await db.Database.BeginTransactionAsync(ct);
+        if(!await db.TeamMembers.AnyAsync(t=>t.TeamId==input.TeamId&&t.PersonId==id,ct))
+            db.TeamMembers.Add(new MmTeamMember{PersonId=id,TeamId=input.TeamId});
+        var existing=await db.Assignments.SingleOrDefaultAsync(a=>a.PersonId==id&&a.GroupId==input.GroupId,ct);
+        if(existing==null)db.Assignments.Add(new MmAssignment{
+            PersonId=id,GroupId=input.GroupId,Role=input.Role,AssignedOn=DateTime.UtcNow.Date});
+        else {existing.Role=input.Role;existing.AssignedOn=DateTime.UtcNow.Date;}
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return Ok(new{userId=id.ToString(),groupId=input.GroupId.ToString(),role=input.Role});
     }
     [HttpPost("settings/overtime")]
     public async Task<IActionResult> UpdateOvertime([FromBody] RateInput input,CancellationToken ct)

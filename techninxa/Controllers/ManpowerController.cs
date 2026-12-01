@@ -51,15 +51,16 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
     [HttpPost("register")]
     [EnableRateLimiting("public-write")]
     [RequestSizeLimit(16384)]
-    public async Task<IActionResult> Register(string name,string username,string password) {
+    public async Task<IActionResult> Register(string name,string username,string password,string? role) {
         name=(name??"").Trim();username=(username??"").Trim().ToLowerInvariant();
         if(name.Length is <2 or >120 || !ManpowerUsername.IsValid(username) ||
-           password is null || password.Length is <8 or >128)
-        { ModelState.AddModelError("","Enter a name, a valid username and a password of 8–128 characters.");return View("Register"); }
+           password is null || password.Length is <8 or >128 ||
+           !ManpowerRoles.IsWorkerRole(role))
+        { ModelState.AddModelError("","Enter valid details and choose Member, Supervisor or Engineer.");return View("Register"); }
         if(await db.People.AnyAsync(p=>p.Username==username)){
             ModelState.AddModelError("","That username is already registered.");return View("Register");
         }
-        var worker=new MmPerson{Name=name,Username=username};
+        var worker=new MmPerson{Name=name,Username=username,RequestedRole=role!};
         worker.PasswordHash=Hasher.HashPassword(worker,password);
         db.People.Add(worker);
         try{await db.SaveChangesAsync();}
@@ -130,7 +131,7 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
         return p;
     }
     [HttpPost("workers/save")]
-    public async Task<IActionResult> SaveWorker(Guid? id,string name,string username,decimal? hourlyRate,string? password) {
+    public async Task<IActionResult> SaveWorker(Guid? id,string name,string username,decimal? hourlyRate,string? password,string? requestedRole,string? returnTab) {
         if(!Admin)return Denied();
         name=(name??"").Trim();username=(username??"").Trim().ToLowerInvariant();
         if(name.Length is <2 or >120 || !ManpowerUsername.IsValid(username) ||
@@ -146,10 +147,77 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
             var sessions=await db.ApiSessions.Where(x=>x.PersonId==worker.Id&&x.RevokedAtUtc==null).ToListAsync();
             foreach(var session in sessions)session.RevokedAtUtc=DateTime.UtcNow;
         }
+        if(requestedRole!=null && !ManpowerRoles.IsWorkerRole(requestedRole)){
+            TempData["Error"]="Choose a valid worker role.";return Back("users");
+        }
         worker.Name=name;worker.Username=username;worker.HourlyRate=hourlyRate;
+        if(requestedRole!=null)worker.RequestedRole=requestedRole;
         await db.SaveChangesAsync();
         TempData["Success"]="Worker details saved.";
-        return Back("accounts");
+        return Back(returnTab=="users"?"users":"accounts");
+    }
+    // Admin user changes are shared by the web and Flutter clients.
+    // RequestedRole is NOT an effective group permission. An admin must separately
+    // assign the worker to an active group with the approved role.
+    [HttpPost("users/manage")]
+    public async Task<IActionResult> ManageUser(Guid id,string name,string username,
+        string requestedRole,bool active,decimal? hourlyRate,string? password) {
+        if(!Admin)return Denied();
+        var worker=await db.People.FindAsync(id);
+        if(worker==null)return NotFound();
+        if(worker.IsManpowerAdmin && !SiteAdmin && UserId!=id)return Denied();
+        name=(name??"").Trim();
+        username=ManpowerUsername.Normalize(username);
+        if(name.Length is <2 or >120||!ManpowerUsername.IsValid(username)||
+            !ManpowerRoles.IsWorkerRole(requestedRole)||
+            hourlyRate is <0 or >1000000||
+            (password is {Length:>0} && password.Length is <8 or >128)) {
+            TempData["Error"]="Invalid user details. Select a valid worker role.";
+            return Back("users");
+        }
+        if(!active&&(UserId==id||worker.IsManpowerAdmin&&!SiteAdmin)) {
+            TempData["Error"]="You cannot deactivate your current admin account.";
+            return Back("users");
+        }
+        if(await db.People.AnyAsync(x=>x.Username==username&&x.Id!=id)){
+            TempData["Error"]="Username already exists.";return Back("users");
+        }
+        worker.Name=name;
+        worker.Username=username;
+        worker.HourlyRate=hourlyRate;
+        worker.RequestedRole=requestedRole;
+        if(worker.IsActive!=active || !string.IsNullOrEmpty(password)){
+            var sessions=await db.ApiSessions.Where(x=>x.PersonId==id&&x.RevokedAtUtc==null).ToListAsync();
+            foreach(var session in sessions)session.RevokedAtUtc=DateTime.UtcNow;
+        }
+        worker.IsActive=active;
+        if(!string.IsNullOrEmpty(password))
+            worker.PasswordHash=Hasher.HashPassword(worker,password);
+        await db.SaveChangesAsync();
+        TempData["Success"]="User details and access updated.";
+        return Back("users");
+    }
+    [HttpPost("users/assign")]
+    public async Task<IActionResult> AssignUser(Guid id,Guid teamId,Guid groupId,string role) {
+        if(!Admin)return Denied();
+        if(!ManpowerRoles.IsWorkerRole(role))return BadRequest("Invalid group role.");
+        if(!await db.People.AnyAsync(p=>p.Id==id&&p.IsActive) ||
+           !await db.Teams.AnyAsync(t=>t.Id==teamId) ||
+           !await db.Groups.AnyAsync(g=>g.Id==groupId&&!g.IsArchived)){
+            TempData["Error"]="Select an active worker, a team and a group.";
+            return Back("users");
+        }
+        await using var tx=await db.Database.BeginTransactionAsync();
+        if(!await db.TeamMembers.AnyAsync(t=>t.PersonId==id&&t.TeamId==teamId))
+            db.TeamMembers.Add(new MmTeamMember{PersonId=id,TeamId=teamId});
+        var assignment=await db.Assignments.SingleOrDefaultAsync(a=>a.PersonId==id&&a.GroupId==groupId);
+        if(assignment==null)db.Assignments.Add(new MmAssignment{
+            PersonId=id,GroupId=groupId,Role=role,AssignedOn=DateTime.UtcNow.Date});
+        else {assignment.Role=role;assignment.AssignedOn=DateTime.UtcNow.Date;}
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        TempData["Success"]="Worker added to team and group with approved "+ManpowerRoles.Label(role)+" permissions.";
+        return Back("users");
     }
     // Only the original corporate administrator may grant or revoke the global
     // Manpower Admin role. A self-registered user can never promote themselves.
