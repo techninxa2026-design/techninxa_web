@@ -124,7 +124,7 @@
     // The guided editor also requires crew review and final confirmation.
     // Do not enable Publish from the Work Permit step alone.
     const review=form.querySelector('#mm-review-confirm');
-    const finalStep=form.dataset.mmWizardStep==='2';
+    const finalStep=form.dataset.mmCurrentStep==='2';
     publish.disabled=!(finalStep&&review?.checked&&confirm.checked&&
       /^[0-9]{5}$/.test(code.value)&&scannedFile===file.files?.[0]);
     publish.textContent='Publish verified attendance';
