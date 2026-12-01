@@ -164,11 +164,11 @@ worker.login(member, password)
 worker_boot = worker.request("GET", "/manpower/api/bootstrap")
 assert worker_boot["isAdmin"] is False
 assert any(x["id"] == group_id for x in worker_boot["groups"])
-assert worker.request("POST", "/manpower/api/teams",
+worker.request("POST", "/manpower/api/teams",
                       {"name": "unauthorized", "description": "Not allowed", "memberIds": []}, expected=403)
-assert worker.request("GET", "/manpower/api/admin/accounts?year=2026&month=12",
+worker.request("GET", "/manpower/api/admin/accounts?year=2026&month=12",
                       expected=403)
-assert worker.request("GET", "/manpower/api/groups/987654/room", expected=403)
+worker.request("GET", "/manpower/api/groups/987654/room", expected=403)
 worker.post(f"/manpower/api/groups/{group_id}/messages", {"text": "Hello site team"})
 room = worker.request("GET", f"/manpower/api/groups/{group_id}/room")
 assert any(m["body"] == "Hello site team" for m in room["messages"])
@@ -180,7 +180,7 @@ assert eng_boot["hasEngineerRole"] is True
 issue = eng.post(f"/manpower/api/groups/{group_id}/complaints",
                  {"text": "Safety gloves must be replaced"})
 assert issue["id"] > 0
-assert eng.request("POST", f"/manpower/api/groups/{group_id}/attendance",
+eng.request("POST", f"/manpower/api/groups/{group_id}/attendance",
                    {"date": "2026-12-01", "permitToken": "bad", "members": []},
                    expected=403)
 assert eng.request("GET", "/manpower/api/approvals") == []
