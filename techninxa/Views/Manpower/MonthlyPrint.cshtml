@@ -1,0 +1,31 @@
+@using Techninxa.Manpower
+@model ManpowerPage
+@{
+ Layout=null;
+ var payroll=Model.Payroll;
+}
+<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Cytech Payroll @Model.MonthKey</title><link rel="stylesheet" href="/css/manpower.css"/></head>
+<body class="mm-print-body"><header class="mm-print-toolbar"><a href="/manpower?tab=accounts&amp;month=@Model.MonthKey">← Monthly accounts</a><button class="mm-button" onclick="window.print()">Print / Save PDF</button></header>
+<main class="mm-paper">
+ <div class="mm-print-brand"><div><b>⬡ CYTECH ENGINEERING</b><small>MONTHLY GROSS WAGE REGISTER</small></div><strong>@Model.Month.ToString("MMMM yyyy")</strong></div>
+ <h1>Monthly payroll report</h1>
+ <p>Scope: @(Model.SelectedGroupId==null?"All groups":Model.Groups.FirstOrDefault(g=>g.Id==Model.SelectedGroupId)?.Name)</p>
+ <p class="mm-muted">Generated @DateTime.Now.ToString("dd MMM yyyy HH:mm") · Wages in BDT</p>
+ <div class="mm-print-stats"><span><b>@payroll.Count(w=>w.Rows.Any(r=>r.Line.Hours>0))</b> Active workers</span>
+  <span><b>@payroll.Sum(w=>w.RegularHours)</b> Regular hours</span><span><b>@payroll.Sum(w=>w.OvertimeHours)</b> OT hours</span><span><b>@payroll.Sum(w=>w.Gross).ToString("N2") BDT</b> Gross wages</span></div>
+ <table><thead><tr><th>Worker</th><th>Shifts</th><th>Regular hours</th><th>OT hours</th><th>Regular pay</th><th>OT pay</th><th>Gross pay</th></tr></thead>
+ <tbody>@foreach(var w in payroll){<tr><td>@w.Person.Name @if(w.MissingRate){<strong class="mm-not-approved">RATE MISSING</strong>}</td>
+  <td>@w.Rows.Count</td><td>@w.RegularHours</td><td>@w.OvertimeHours</td><td>@w.RegularPay.ToString("N2")</td><td>@w.OvertimePay.ToString("N2")</td><td><b>@w.Gross.ToString("N2")</b></td></tr>}</tbody></table>
+ @foreach(var worker in payroll.Where(w=>w.Rows.Any())){
+  <section class="mm-print-section">
+   <h2>@worker.Person.Name — Worker breakdown</h2><p>Current hourly wage: @(worker.Person.HourlyRate?.ToString("N2")??"Not set") BDT; historical rows use rate snapshots</p>
+   <table><thead><tr><th>Date</th><th>Group</th><th>Hours</th><th>Regular</th><th>OT</th><th>Rate snapshot</th><th>Gross</th></tr></thead>
+    <tbody>@foreach(var row in worker.Rows.OrderBy(r=>r.Attendance.WorkDate)){
+     <tr><td>@row.Attendance.WorkDate.ToString("dd MMM")</td><td>@row.Attendance.GroupName</td><td>@row.Line.Hours</td><td>@row.RegularHours</td><td>@row.OvertimeHours</td><td>@(row.Rate?.ToString("N2")??"MISSING")</td><td>@row.Gross.ToString("N2")</td></tr>
+    }</tbody></table>
+  </section>
+ }
+ <p class="mm-signatures">Prepared by: _______________________ &nbsp;&nbsp; Approved by: _______________________</p>
+ <p class="mm-muted mm-small">Estimated gross wages only. Not proof of payment or a statutory payslip. Unknown rates are displayed as missing and never silently estimated.</p>
+</main></body></html>
