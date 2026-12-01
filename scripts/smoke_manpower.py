@@ -368,6 +368,17 @@ api("POST",f"/users/{api_new}/manage",{
     "requestedRole":"supervisor","active":True,"hourlyRate":250
 },bearer=new_token,expected=403)
 
+# Deleted users cannot revoke themselves, another user, or an administrator.
+api("DELETE",f"/users/{api_new}",bearer=sup_token,expected=403)
+api("DELETE",f"/users/{member_id}",bearer=admin_token,expected=403)
+archived=api("DELETE",f"/users/{api_new}",bearer=admin_token)
+assert archived["archived"] is True
+api("GET","/auth/me",bearer=new_token,expected=401)
+assert all(p["id"]!=api_new for p in api("GET","/users",bearer=admin_token)["users"])
+assert next(p for p in api("GET","/bootstrap",bearer=admin_token)["people"] if p["id"]==api_new)["isDeleted"] is True
+api("DELETE",f"/users/{api_new}",bearer=admin_token,expected=404)
+
+
 html=get(admin,"/manpower?tab=accounts")
 request(admin,"/manpower/accounts/admin-role",(302,),{
     "id":member_id,"enabled":"false",TOKEN:token(html)})
@@ -380,4 +391,15 @@ request(admin,"/manpower/groups/archive",(302,),{
     "id":group_id,TOKEN:token(get(admin,"/manpower?tab=groups&groupId="+group_id))})
 assert "QA Plant Alpha" in get(admin,"/manpower?tab=records")
 assert "QA Plant Alpha" in get(admin,"/manpower/print/monthly?month="+DATE[:7])
+
+# A web-admin deletion uses the same archive workflow. Preserve historical wages.
+html=get(admin,"/manpower?tab=users")
+request(admin,"/manpower/users/delete",(302,),{
+    "id":eng_id,"confirmation":eng[2],TOKEN:token(html)})
+html=get(admin,"/manpower?tab=users")
+assert eng[2] not in html
+api("GET","/auth/me",bearer=eng_token,expected=401)
+archived_payroll=get(admin,"/manpower/print/monthly?month="+DATE[:7])
+assert "QA Engineer" in archived_payroll, "Archived users must retain payroll history."
+assert "QA Engineer" in get(admin,"/manpower?tab=records"), "Historical attendance must survive deletion."
 print("Manpower end-to-end smoke passed",flush=True)

@@ -36,7 +36,7 @@ public sealed partial class ManpowerApiController(
         var session = await db.ApiSessions.AsNoTracking().SingleOrDefaultAsync(
             s => s.TokenHash == hash && s.RevokedAtUtc == null && s.ExpiresAtUtc > now, ct);
         return session == null ? null : await db.People.AsNoTracking()
-            .SingleOrDefaultAsync(p => p.Id == session.PersonId && p.IsActive, ct);
+            .SingleOrDefaultAsync(p => p.Id == session.PersonId && p.IsActive && p.DeletedAtUtc==null, ct);
     }
     private async Task<MmApiSession?> ActiveSession(CancellationToken ct = default)
     {
@@ -63,7 +63,7 @@ public sealed partial class ManpowerApiController(
     private object PublicPerson(MmPerson p, bool admin) => new {
         id=p.Id.ToString(), name=p.Name, username=p.Username, isAdmin=p.IsManpowerAdmin,
         hourlyRate=admin?p.HourlyRate:null, requestedRole=p.RequestedRole,
-        isActive=admin?p.IsActive:true
+        isActive=admin?p.IsActive:true, isDeleted=admin&&p.DeletedAtUtc!=null
     };
     private static string Day(DateTime d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private static string Iso(DateTime d) => DateTime.SpecifyKind(d,DateTimeKind.Utc).ToString("O",CultureInfo.InvariantCulture);
@@ -75,7 +75,7 @@ public sealed partial class ManpowerApiController(
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
         var username=(request.Username??"").Trim().ToLowerInvariant();
-        var person=await db.People.SingleOrDefaultAsync(p=>p.Username==username&&p.IsActive,ct);
+        var person=await db.People.SingleOrDefaultAsync(p=>p.Username==username&&p.IsActive&&p.DeletedAtUtc==null,ct);
         if(person==null||string.IsNullOrEmpty(request.Password) ||
             Hasher.VerifyHashedPassword(person,person.PasswordHash,request.Password)==PasswordVerificationResult.Failed)
             return Unauthorized(new {error="Invalid username or password."});
@@ -117,7 +117,7 @@ public sealed partial class ManpowerApiController(
     {
         var session=await ActiveSession(ct);
         if(session==null)return Unauthorized();
-        if(await db.People.AnyAsync(p=>p.Id==session.PersonId&&p.IsActive,ct)==false)
+        if(await db.People.AnyAsync(p=>p.Id==session.PersonId&&p.IsActive&&p.DeletedAtUtc==null,ct)==false)
             return Unauthorized();
         session.RevokedAtUtc=DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
@@ -159,7 +159,7 @@ public sealed partial class ManpowerApiController(
             tm.Select(t=>t.PersonId).Concat(groupAssignments.Select(a=>a.PersonId))
               .Append(actor.Id).ToHashSet();
         var people=await db.People.AsNoTracking().Where(p=>admin ||
-            visiblePeopleIds!.Contains(p.Id)).ToListAsync(ct);
+            (p.DeletedAtUtc==null&&visiblePeopleIds!.Contains(p.Id))).ToListAsync(ct);
         var events=await db.Events.AsNoTracking().Where(e=>permittedIds.Contains(e.GroupId))
             .OrderByDescending(e=>e.CreatedAtUtc).Take(2000).ToListAsync(ct);
         var complaints=await db.Complaints.AsNoTracking().Where(c=>permittedIds.Contains(c.GroupId))
@@ -236,7 +236,7 @@ public sealed partial class ManpowerApiController(
         if(string.IsNullOrWhiteSpace(input.Name)||input.Name.Length>140||
            (input.Description??"").Length>1000)return BadRequest(new{error="Invalid team details."});
         var members=(input.MemberIds??[]).Distinct().ToList();
-        if(await db.People.CountAsync(p=>members.Contains(p.Id)&&p.IsActive,ct)!=members.Count)
+        if(await db.People.CountAsync(p=>members.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null,ct)!=members.Count)
             return BadRequest(new{error="All team members must be active workers."});
         var team=input.Id.HasValue?await db.Teams.FindAsync([input.Id.Value],ct):null;
         if(input.Id.HasValue&&team==null)return NotFound();
@@ -291,7 +291,7 @@ public sealed partial class ManpowerApiController(
         if(!await db.Groups.AnyAsync(g=>g.Id==input.GroupId&&!g.IsArchived,ct))return NotFound();
         var ids=(input.PersonIds??[]).Distinct().ToList();
         if(ids.Count==0)return BadRequest(new{error="Select assigned team members."});
-        if(await db.People.CountAsync(p=>ids.Contains(p.Id)&&p.IsActive,ct)!=ids.Count ||
+        if(await db.People.CountAsync(p=>ids.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null,ct)!=ids.Count ||
            await db.TeamMembers.Where(m=>ids.Contains(m.PersonId)).Select(m=>m.PersonId)
                .Distinct().CountAsync(ct)!=ids.Count)
             return BadRequest(new{error="Every assigned worker must belong to a team."});
@@ -322,7 +322,7 @@ public sealed partial class ManpowerApiController(
                m.PersonId==Guid.Empty||m.AssignedOn==default))
             return BadRequest(new{error="Invalid or duplicate role assignment."});
         var ids=rows.Select(m=>m.PersonId).ToHashSet();
-        if(await db.People.CountAsync(p=>ids.Contains(p.Id)&&p.IsActive,ct)!=ids.Count||
+        if(await db.People.CountAsync(p=>ids.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null,ct)!=ids.Count||
            await db.TeamMembers.Where(t=>ids.Contains(t.PersonId)).Select(t=>t.PersonId)
                .Distinct().CountAsync(ct)!=ids.Count)
             return BadRequest(new{error="Every assigned member must belong to a team and remain active."});
@@ -434,7 +434,7 @@ public sealed partial class ManpowerApiController(
         if(await db.People.AnyAsync(p=>p.Username==username&&p.Id!=input.Id,ct))
             return Conflict(new{error="Username already exists."});
         var person=input.Id.HasValue?await db.People.FindAsync([input.Id.Value],ct):null;
-        if(input.Id.HasValue&&person==null)return NotFound();
+        if(input.Id.HasValue&&(person==null||person.DeletedAtUtc!=null))return NotFound();
         if(person==null){person=new MmPerson();db.People.Add(person);}
         if(string.IsNullOrEmpty(person.PasswordHash)&&string.IsNullOrEmpty(input.Password))
             return BadRequest(new{error="An initial password is required."});
@@ -459,7 +459,7 @@ public sealed partial class ManpowerApiController(
         var actor=await Current(ct);
         if(actor==null)return Unauthorized();
         if(!actor.IsManpowerAdmin)return Forbid();
-        var people=await db.People.AsNoTracking().OrderBy(p=>p.Name).ToListAsync(ct);
+        var people=await db.People.AsNoTracking().Where(p=>p.DeletedAtUtc==null).OrderBy(p=>p.Name).ToListAsync(ct);
         var groups=await db.Groups.AsNoTracking().Where(g=>!g.IsArchived).ToListAsync(ct);
         var assignments=await db.Assignments.AsNoTracking().ToListAsync(ct);
         return Ok(new {
@@ -481,7 +481,7 @@ public sealed partial class ManpowerApiController(
         if(actor==null)return Unauthorized();
         if(!actor.IsManpowerAdmin)return Forbid();
         var person=await db.People.FindAsync([id],ct);
-        if(person==null)return NotFound();
+        if(person==null||person.DeletedAtUtc!=null)return NotFound();
         // Another global administrator cannot be disabled or have credentials reset via mobile API.
         if(person.IsManpowerAdmin&&person.Id!=actor.Id)
             return StatusCode(403,new{error="Another administrator's account is protected."});
@@ -511,6 +511,21 @@ public sealed partial class ManpowerApiController(
         return Ok(new{user=PublicPerson(person,true)});
     }
 
+    // Soft-delete from every active client and revoke all bearer sessions.
+    [HttpDelete("users/{id:guid}")]
+    public async Task<IActionResult> DeleteUser(Guid id,CancellationToken ct) {
+        var actor=await Current(ct);
+        if(actor==null)return Unauthorized();
+        if(!actor.IsManpowerAdmin)return Forbid();
+        var worker=await db.People.FindAsync([id],ct);
+        if(worker==null||worker.DeletedAtUtc!=null)return NotFound();
+        if(worker.IsManpowerAdmin||worker.Id==actor.Id)
+            return StatusCode(403,new{error="Administrator accounts cannot be deleted."});
+        await ManpowerUserArchive.ArchiveAsync(db,worker,ct);
+        return Ok(new{id=id.ToString(),archived=true,
+            message="User access deleted. Historical payroll and attendance are retained."});
+    }
+
     [HttpPost("users/{id:guid}/assign")]
     public async Task<IActionResult> AssignUser(Guid id,[FromBody] UserAssignInput input,CancellationToken ct)
     {
@@ -519,7 +534,7 @@ public sealed partial class ManpowerApiController(
         if(!actor.IsManpowerAdmin)return Forbid();
         if(!ManpowerRoles.IsWorkerRole(input.Role))
             return BadRequest(new{error="Invalid group role."});
-        if(!await db.People.AnyAsync(p=>p.Id==id&&p.IsActive,ct)||
+        if(!await db.People.AnyAsync(p=>p.Id==id&&p.IsActive&&p.DeletedAtUtc==null,ct)||
            !await db.Teams.AnyAsync(t=>t.Id==input.TeamId,ct)||
            !await db.Groups.AnyAsync(g=>g.Id==input.GroupId&&!g.IsArchived,ct))
             return BadRequest(new{error="Choose an active user, valid team and group."});

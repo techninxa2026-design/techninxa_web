@@ -19,10 +19,10 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
 {
     private static readonly PasswordHasher<MmPerson> Hasher=new();
     private bool SiteAdmin => HttpContext.Session.GetString("AdminLoggedIn")=="true";
-    private bool Admin => SiteAdmin || (UserId is Guid id && db.People.Any(p=>p.Id==id && p.IsManpowerAdmin && p.IsActive));
+    private bool Admin => SiteAdmin || (UserId is Guid id && db.People.Any(p=>p.Id==id && p.IsManpowerAdmin && p.IsActive && p.DeletedAtUtc==null));
     private Guid? UserId => Guid.TryParse(User.Identities.FirstOrDefault(i=>i.AuthenticationType=="Manpower"&&i.IsAuthenticated)?
         .FindFirst(ClaimTypes.NameIdentifier)?.Value,out var id) &&
-        db.People.Any(p=>p.Id==id&&p.IsActive) ? id : null;
+        db.People.Any(p=>p.Id==id&&p.IsActive&&p.DeletedAtUtc==null) ? id : null;
     private bool SignedIn => Admin||UserId!=null;
     private string ActorName => SiteAdmin?"Cytech Administrator":User.Identities.FirstOrDefault(i=>i.AuthenticationType=="Manpower"&&i.IsAuthenticated)?.Name??"Member";
     public override void OnActionExecuting(ActionExecutingContext context) {
@@ -72,7 +72,7 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
     [EnableRateLimiting("login")]
     public async Task<IActionResult> Login(string username,string password) {
         var candidate=(username??"").Trim().ToLowerInvariant();
-        var worker=await db.People.SingleOrDefaultAsync(p=>p.Username==candidate&&p.IsActive);
+        var worker=await db.People.SingleOrDefaultAsync(p=>p.Username==candidate&&p.IsActive&&p.DeletedAtUtc==null);
         if(worker==null||string.IsNullOrEmpty(password)||
            Hasher.VerifyHashedPassword(worker,worker.PasswordHash,password)==PasswordVerificationResult.Failed) {
             ModelState.AddModelError("","Invalid username or password.");return View("Login");
@@ -98,7 +98,7 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
         var p=new ManpowerPage{Admin=Admin,SiteAdmin=SiteAdmin,UserId=UserId,Tab=(tab??"home").ToLowerInvariant(),SelectedGroupId=groupId,
             Date=(date??DateTime.Today).Date,Search=query??""};
         p.People=Admin?await db.People.OrderBy(x=>x.Name).ToListAsync():
-            await db.People.Where(x=>x.IsActive).OrderBy(x=>x.Name).ToListAsync();
+            await db.People.Where(x=>x.IsActive&&x.DeletedAtUtc==null).OrderBy(x=>x.Name).ToListAsync();
         p.TeamMembers=await db.TeamMembers.ToListAsync();
         p.Teams=Admin?await db.Teams.OrderBy(x=>x.Name).ToListAsync():
             await db.Teams.Where(t=>db.TeamMembers.Any(m=>m.TeamId==t.Id&&m.PersonId==UserId)).ToListAsync();
@@ -138,7 +138,7 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
            hourlyRate is <0 or >1000000) {TempData["Error"]="Invalid worker details or rate.";return Back("accounts");}
         if(await db.People.AnyAsync(p=>p.Username==username&&p.Id!=id)){TempData["Error"]="Username already exists.";return Back("accounts");}
         var worker=id!=null?await db.People.FindAsync(id.Value):null;
-        if(id!=null&&worker==null)return NotFound();
+        if(id!=null&&(worker==null||worker.DeletedAtUtc!=null))return NotFound();
         if(worker==null){worker=new MmPerson();db.People.Add(worker);}
         if(worker.PasswordHash.Length==0 && (password is null||password.Length<8)){TempData["Error"]="Set an initial password of at least 8 characters.";return Back("accounts");}
         if(password is {Length:>0}) {
@@ -164,7 +164,7 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
         string requestedRole,bool active,decimal? hourlyRate,string? password) {
         if(!Admin)return Denied();
         var worker=await db.People.FindAsync(id);
-        if(worker==null)return NotFound();
+        if(worker==null||worker.DeletedAtUtc!=null)return NotFound();
         if(worker.IsManpowerAdmin && !SiteAdmin && UserId!=id)return Denied();
         name=(name??"").Trim();
         username=ManpowerUsername.Normalize(username);
@@ -197,11 +197,30 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
         TempData["Success"]="User details and access updated.";
         return Back("users");
     }
+    // A deleted user disappears from both clients immediately, but their past
+    // attendance, Work Permits, payroll and audit records remain stored.
+    [HttpPost("users/delete")]
+    public async Task<IActionResult> DeleteUser(Guid id,string confirmation) {
+        if(!Admin)return Denied();
+        var worker=await db.People.FindAsync(id);
+        if(worker==null||worker.DeletedAtUtc!=null)return NotFound();
+        if(worker.IsManpowerAdmin || UserId==id) {
+            TempData["Error"]="Administrator accounts cannot be deleted.";
+            return Back("users");
+        }
+        if(!string.Equals((confirmation??"").Trim(),worker.Username,StringComparison.OrdinalIgnoreCase)){
+            TempData["Error"]="Confirm deletion by entering the exact username.";
+            return Back("users");
+        }
+        await ManpowerUserArchive.ArchiveAsync(db,worker,HttpContext.RequestAborted);
+        TempData["Success"]="User deleted from active access. Historical attendance and payroll were preserved.";
+        return Back("users");
+    }
     [HttpPost("users/assign")]
     public async Task<IActionResult> AssignUser(Guid id,Guid teamId,Guid groupId,string role) {
         if(!Admin)return Denied();
         if(!ManpowerRoles.IsWorkerRole(role))return BadRequest("Invalid group role.");
-        if(!await db.People.AnyAsync(p=>p.Id==id&&p.IsActive) ||
+        if(!await db.People.AnyAsync(p=>p.Id==id&&p.IsActive&&p.DeletedAtUtc==null) ||
            !await db.Teams.AnyAsync(t=>t.Id==teamId) ||
            !await db.Groups.AnyAsync(g=>g.Id==groupId&&!g.IsArchived)){
             TempData["Error"]="Select an active worker, a team and a group.";
@@ -225,7 +244,7 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
     public async Task<IActionResult> SetAdminRole(Guid id, bool enabled) {
         if(!SiteAdmin)return Denied();
         var worker=await db.People.FindAsync(id);
-        if(worker==null)return NotFound();
+        if(worker==null||worker.DeletedAtUtc!=null)return NotFound();
         if(enabled&&(!worker.IsActive||string.IsNullOrWhiteSpace(worker.PasswordHash)))
             return BadRequest("An active worker with a password is required.");
         worker.IsManpowerAdmin=enabled;
@@ -246,7 +265,7 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
         if(team==null){team=new MmTeam();db.Teams.Add(team);}
         team.Name=name.Trim();team.Description=(description??"").Trim()[..Math.Min((description??"").Trim().Length,1000)];
         var users=(members??[]).Distinct().ToArray();
-        if(users.Length>0&&await db.People.CountAsync(p=>users.Contains(p.Id)&&p.IsActive)!=users.Length)
+        if(users.Length>0&&await db.People.CountAsync(p=>users.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null)!=users.Length)
             return BadRequest("Team contains unknown or inactive members.");
         var current=await db.TeamMembers.Where(x=>x.TeamId==team.Id).ToListAsync();
         db.TeamMembers.RemoveRange(current.Where(x=>!users.Contains(x.PersonId)));

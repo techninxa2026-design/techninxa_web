@@ -7,13 +7,18 @@
    <p>Manage workers who registered on Android or the website. Approve requested roles by adding them to an actual team and group. Admin access cannot be requested during registration.</p>
   </section>
   <div class="mm-metrics mm-user-stats">
-   <div class="mm-stat"><span>♙</span><b>@Model.People.Count</b><small>Total users</small></div>
-   <div class="mm-stat"><span>✓</span><b>@Model.People.Count(p=>p.IsActive)</b><small>Active accounts</small></div>
-   <div class="mm-stat"><span>⌕</span><b>@Model.People.Count(p=>p.IsActive && !Model.Assignments.Any(a=>a.PersonId==p.Id) && !p.IsManpowerAdmin)</b><small>Waiting for group assignment</small></div>
-   <div class="mm-stat"><span>♜</span><b>@Model.People.Count(p=>p.IsManpowerAdmin&&p.IsActive)</b><small>Manpower admins</small></div>
+   <div class="mm-stat"><span>♙</span><b>@Model.People.Count(p=>p.DeletedAtUtc==null)</b><small>Total users</small></div>
+   <div class="mm-stat"><span>✓</span><b>@Model.People.Count(p=>p.IsActive&&p.DeletedAtUtc==null)</b><small>Active accounts</small></div>
+   <div class="mm-stat"><span>⌕</span><b>@Model.People.Count(p=>p.IsActive && p.DeletedAtUtc==null && !Model.Assignments.Any(a=>a.PersonId==p.Id) && !p.IsManpowerAdmin)</b><small>Waiting for group assignment</small></div>
+   <div class="mm-stat"><span>♜</span><b>@Model.People.Count(p=>p.IsManpowerAdmin&&p.IsActive&&p.DeletedAtUtc==null)</b><small>Manpower admins</small></div>
   </div>
-  <details class="mm-card mm-user-creator"><summary>+ Create a worker account</summary>
-   <form action="/manpower/workers/save" method="post" class="mm-form mm-user-create-form">@Html.AntiForgeryToken()
+  <section class="mm-card mm-user-creator">
+   <div class="mm-user-create-heading">
+    <div><span class="mm-user-overline">WORKFORCE DIRECTORY</span><h3>Add a team member</h3><p>Invite or create a worker, then approve their group access.</p></div>
+    <button type="button" class="mm-user-action mm-user-primary" data-mm-panel-target="mm-create-user" aria-controls="mm-create-user" aria-expanded="false"><span aria-hidden="true">+</span> Create user</button>
+   </div>
+   <div class="mm-user-create-panel" id="mm-create-user" data-mm-panel hidden>
+    <form action="/manpower/workers/save" method="post" class="mm-form mm-user-create-form">@Html.AntiForgeryToken()
     <input type="hidden" name="returnTab" value="users"/>
     <label>Full name<input name="name" required minlength="2" maxlength="120"/></label>
     <label>Username<input name="username" required minlength="3" maxlength="80" autocomplete="off"/></label>
@@ -23,14 +28,15 @@
     </select></label>
     <label>Hourly rate (BDT)<input name="hourlyRate" type="number" min="0" max="1000000" step="0.01"/></label>
     <button class="mm-button">Create worker</button>
-   </form>
-  </details>
+    </form>
+   </div>
+  </section>
   @if(!Model.Teams.Any() || !Model.Groups.Any()){
    <div class="mm-card mm-user-guide">Create at least one <a href="/manpower?tab=teams">team</a> and <a href="/manpower?tab=groups">group</a> before granting group-specific roles to workers.</div>
   }
   <label class="mm-users-search">Find users<input type="search" data-mm-users-search placeholder="Search by name, username or requested role" autocomplete="off"/></label>
   <div class="mm-users-directory" data-mm-users-directory>
-  @foreach(var p in Model.People){
+  @foreach(var p in Model.People.Where(p=>p.DeletedAtUtc==null)){
    var assigned=Model.Assignments.Where(a=>a.PersonId==p.Id&&Model.Groups.Any(g=>g.Id==a.GroupId)).ToList();
    var protectedAdmin=p.IsManpowerAdmin&&!Model.SiteAdmin&&p.Id!=Model.UserId;
    <article class="mm-card mm-user-card" data-mm-user-card data-mm-user-search="@p.Name @p.Username @p.RequestedRole">
@@ -53,9 +59,24 @@
       }
      </div>
     }
-    @if(protectedAdmin){<p class="mm-muted">Another administrator's credentials cannot be edited from this account.</p>}
+    <div class="mm-user-actions" role="group" aria-label="Actions for @p.Name">
+     @if(!protectedAdmin){
+      <button type="button" class="mm-user-action" data-mm-panel-target="mm-edit-@p.Id" aria-expanded="false" aria-controls="mm-edit-@p.Id"><span class="mm-user-action-mark" aria-hidden="true">✎</span> Edit details</button>
+      @if(p.IsActive){
+       <button type="button" class="mm-user-action" data-mm-panel-target="mm-role-@p.Id" aria-expanded="false" aria-controls="mm-role-@p.Id"><span class="mm-user-action-mark" aria-hidden="true">◎</span> Assign role</button>
+      }
+     }
+     @if(!p.IsManpowerAdmin && p.Id!=Model.UserId){
+      <button type="button" class="mm-user-action mm-user-danger" data-mm-delete data-mm-user-id="@p.Id" data-mm-user-name="@p.Username" data-mm-display-name="@p.Name"><span class="mm-user-action-mark" aria-hidden="true">×</span> Delete user</button>
+     }
+     @if(Model.SiteAdmin && p.Id!=Model.UserId){
+      <button type="button" class="mm-user-action" data-mm-panel-target="mm-admin-@p.Id" aria-expanded="false" aria-controls="mm-admin-@p.Id"><span class="mm-user-action-mark" aria-hidden="true">♢</span> Admin access</button>
+     }
+    </div>
+    @if(protectedAdmin){<p class="mm-muted mm-user-protection">Another administrator's credentials are protected.</p>}
     else{
-     <details class="mm-user-panel"><summary>Edit profile, wages and account status</summary>
+     <div class="mm-user-panel" id="mm-edit-@p.Id" data-mm-panel hidden>
+      <div class="mm-user-panel-header"><h4>Edit user information</h4><p>Save changes to Android and web accounts instantly.</p></div>
       <form action="/manpower/users/manage" method="post" class="mm-form">@Html.AntiForgeryToken()
        <input type="hidden" name="id" value="@p.Id"/>
        <div class="mm-two">
@@ -74,10 +95,11 @@
        <label class="mm-check"><input type="checkbox" name="active" value="true" checked="@p.IsActive"/> Account enabled (disabling prevents login)</label>
        <button class="mm-button" type="submit">Save user settings</button>
       </form>
-     </details>
+     </div>
     }
     @if(p.IsActive && !protectedAdmin){
-     <details class="mm-user-panel"><summary>Approve / change group role</summary>
+     <div class="mm-user-panel" id="mm-role-@p.Id" data-mm-panel hidden>
+      <div class="mm-user-panel-header"><h4>Approve group permissions</h4><p>Supervisor and Engineer rights apply only within the selected group.</p></div>
       <p class="mm-muted mm-small">Assigning grants the selected group-specific permissions. This is separate from the requested role.</p>
       <form action="/manpower/users/assign" method="post" class="mm-form">@Html.AntiForgeryToken()
        <input type="hidden" name="id" value="@p.Id"/>
@@ -92,17 +114,35 @@
        </select></label>
        <button class="mm-button" type="submit" disabled="@(!Model.Teams.Any()||!Model.Groups.Any())">Approve role and assign group</button>
       </form>
-     </details>
+     </div>
     }
     @if(Model.SiteAdmin && p.Id!=Model.UserId){
-     <details class="mm-user-panel"><summary>Corporate admin control</summary>
+     <div class="mm-user-panel" id="mm-admin-@p.Id" data-mm-panel hidden>
+      <div class="mm-user-panel-header"><h4>Administrator permissions</h4><p>Only the corporate site administrator can change global Manpower Admin access.</p></div>
       <form action="/manpower/accounts/admin-role" method="post" class="mm-form">@Html.AntiForgeryToken()
        <input type="hidden" name="id" value="@p.Id"/>
        <label class="mm-check"><input type="checkbox" name="enabled" value="true" checked="@p.IsManpowerAdmin"/> Grant global Manpower Admin access</label>
        <button class="mm-button" type="submit">Save administrator access</button>
       </form>
-     </details>
+     </div>
     }
    </article>
   }
   </div>
+
+  <dialog id="mm-user-delete-dialog" class="mm-user-delete-dialog" aria-labelledby="mm-user-delete-title" aria-describedby="mm-user-delete-description">
+   <div class="mm-delete-heading"><span class="mm-delete-icon" aria-hidden="true">!</span><div><span class="mm-user-overline">ACCOUNT MANAGEMENT</span><h3 id="mm-user-delete-title">Delete this user?</h3></div></div>
+   <p id="mm-user-delete-description">This removes the account from both Android and web, immediately blocks sign-in, and removes current team and group assignments. Historical attendance, payroll, approvals and Work Permits are preserved for audit.</p>
+   <p class="mm-delete-target">Account: <strong data-mm-delete-display></strong> <small data-mm-delete-username></small></p>
+   <form action="/manpower/users/delete" method="post" class="mm-delete-form">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="id" data-mm-delete-id/>
+    <label>Type the exact username to confirm deletion
+     <input name="confirmation" type="text" data-mm-delete-confirm autocomplete="off" spellcheck="false" required/>
+    </label>
+    <div class="mm-delete-actions">
+     <button type="button" class="mm-user-action" data-mm-delete-cancel>Cancel</button>
+     <button type="submit" class="mm-user-action mm-user-danger-fill" data-mm-delete-submit disabled>Delete account</button>
+    </div>
+   </form>
+  </dialog>
