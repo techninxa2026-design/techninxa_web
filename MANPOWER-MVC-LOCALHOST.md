@@ -8,8 +8,8 @@ Requirements: .NET 10 SDK, SQL Server Express/Developer and Tesseract OCR and Im
 
 ```powershell
 git fetch origin
-git switch feat/manpower-mvc-parity
-git pull --ff-only origin feat/manpower-mvc-parity
+git switch main
+git pull --ff-only origin main
 dotnet restore techninxa.sln
 dotnet build techninxa.sln -c Debug
 $env:ConnectionStrings__DefaultConnection = 'Server=.\SQLEXPRESS;Database=CytechMvcLocal;Integrated Security=True;Encrypt=True;TrustServerCertificate=True;'
@@ -19,7 +19,7 @@ dotnet run --project techninxa/techninxa.csproj --urls http://localhost:5100
 
 Open http://localhost:5100/manpower/register to register a worker and /AdminAccess to use the existing website administrator. After signing in as admin visit http://localhost:5100/manpower.
 
-For a SQL-authenticated server, the equivalent connection string format is:
+If SQL Server is installed as a default instance rather than SQLEXPRESS, use `Server=localhost` in the Windows Authentication connection string. For a SQL-authenticated local instance, the equivalent format is:
 
 ```text
 Server=localhost,1433;Database=CytechMvcLocal;User Id=YOUR_SQL_USER;Password=YOUR_SQL_PASSWORD;Encrypt=True;TrustServerCertificate=True;
@@ -49,7 +49,7 @@ Remove-Item Env:\BootstrapAdmin__Password
 
 ## Key limitations and safety
 
-This is a separately persisted WEB implementation, not an automatic synchronization service for the existing offline Flutter app. No offline Flutter records are imported. Work Permit OCR cannot guarantee number recognition or document authenticity; test the provided photo 16385 and other real permit formats. Tesseract must be installed. Use a disposable or backed-up database and do not deploy the feature branch until full QA passes.
+This is a separately persisted WEB implementation, not an automatic synchronization service for the existing offline Flutter app. No offline Flutter records are imported. Work Permit OCR cannot guarantee number recognition or document authenticity; test the provided photo 16385 and other real permit formats. Tesseract must be installed. Use a disposable or backed-up local database for testing. Do not deploy to your live server until you explicitly approve production deployment.
 
 Private evidence is written outside wwwroot at App_Data/Manpower/Permits (Docker uses persistent manpower-evidence volume). Back up BOTH SQL Server and evidence files. Never run docker compose down -v against production.
 
@@ -66,3 +66,7 @@ Private evidence is written outside wwwroot at App_Data/Manpower/Permits (Docker
 9. Verify monthly payroll with wage rate snapshots and selected month/group; print and save day and month PDFs.
 10. Archive group; audit history and payroll must remain intact.
 11. Run clean .NET build, migrations and end-to-end smoke tests before publishing.
+
+## Permit scanner QA clarification
+
+The reader first validates full-page landmarks and checks five-digit PTW serial candidates. On difficult but clear real photographs where one digit is dropped by the first full-page OCR pass, it now crops the detected upper-right `PTW No.` region, enlarges/sharpens it and requires two independent number-only Tesseract passes (`psm 6` and `psm 11`) to agree before accepting the code. It never accepts a missing, conflicting, non-five-digit or unconfirmed serial. This behavior was checked using the supplied example whose expected code is `16385`. Keep the whole permit visible when photographing. OCR remains a readability check rather than authenticity verification.
