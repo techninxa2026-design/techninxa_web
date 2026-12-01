@@ -352,6 +352,8 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
            !await db.Assignments.AnyAsync(a=>a.GroupId==report.GroupId&&a.PersonId==UserId&&a.Role=="engineer"))
             return Denied();
         await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        await db.Entry(report).ReloadAsync();
+        if(report.IsSuperseded)return Conflict("A newer attendance report requires a new approval.");
         if(await db.Approvals.AnyAsync(a=>a.AttendanceId==reportId&&a.EngineerId==UserId))
             return Conflict("You have already approved this attendance.");
         db.Approvals.Add(new MmApproval{AttendanceId=reportId,EngineerId=UserId.Value,EngineerName=ActorName});

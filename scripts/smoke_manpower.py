@@ -185,4 +185,30 @@ assert "16385" in daily and "mm-approved" in daily and "QA Engineer" in daily
 monthly=get(admin,"/manpower/print/monthly?month="+DATE[:7])
 assert "QA Supervisor" in monthly and "QA Engineer" in monthly
 assert "2700.00" in monthly, "8h+9h at 300/hr expected 5,100 BDT gross"
+assert "APPROVED" in monthly
+request(outsider[3],"/manpower/attendance/"+report_id.group(1)+"/permit",(403,))
+# A corrected report for the same group/date supersedes payroll and starts fresh approval.
+latest_page=get(sup[3],"/manpower?tab=groups&groupId="+group_id)
+request(sup[3],"/manpower/attendance/publish",(302,),[
+    ("groupId",group_id),("workDate",DATE),("confirmedCode","16385"),
+    ("present_"+sup_id.replace("-",""),"on"),("hours_"+sup_id.replace("-",""),"8"),
+    ("present_"+eng_id.replace("-",""),"on"),("hours_"+eng_id.replace("-",""),"8"),
+    ("hours_"+member_id.replace("-",""),"0"),(TOKEN,token(latest_page))],
+    [("permit","qa-permit.jpg","image/jpeg",image)])
+records=get(admin,"/manpower?tab=records")
+assert "Superseded" in records
+assert "NOT YET APPROVED" in records
+monthly=get(admin,"/manpower/print/monthly?month="+DATE[:7])
+assert "2400.00" in monthly
+assert "2700.00" not in monthly, "corrected hours must replace the previous payroll effective row"
+new_inbox=get(eng[3],"/manpower?tab=approvals")
+new_report=re.search(r'name="reportId" type="hidden" value="([^"]+)"',new_inbox)
+assert new_report and new_report.group(1)!=report_id.group(1)
+request(eng[3],"/manpower/attendance/approve",(302,),{
+    "reportId":new_report.group(1),TOKEN:token(new_inbox)})
+# Group archive does not erase the official financial/permit archive.
+request(admin,"/manpower/groups/archive",(302,),{
+    "id":group_id,TOKEN:token(get(admin,"/manpower?tab=groups&groupId="+group_id))})
+assert "QA Plant Alpha" in get(admin,"/manpower?tab=records")
+assert "QA Plant Alpha" in get(admin,"/manpower/print/monthly?month="+DATE[:7])
 print("Manpower end-to-end smoke passed",flush=True)
