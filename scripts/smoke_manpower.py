@@ -248,9 +248,15 @@ api_team=api("POST","/teams",{"name":"API integration crew","description":"API t
     "memberIds":[sup_id,eng_id]},bearer=admin_token)["id"]
 api_group=api("POST","/groups",{"name":"API test deployment","description":"Android/web shared"},
     bearer=admin_token)["id"]
-for person_id,role in ((sup_id,"supervisor"),(eng_id,"engineer")):
-    api("POST","/groups/assign",{"groupId":api_group,"personIds":[person_id],
-        "role":role,"assignedOn":DATE},bearer=admin_token)
+api("PUT",f"/groups/{api_group}/assignments",{"members":[
+    {"personId":sup_id,"role":"supervisor","assignedOn":DATE},
+    {"personId":eng_id,"role":"engineer","assignedOn":DATE}
+]},bearer=admin_token)
+api("PUT",f"/groups/{api_group}/assignments",{"members":[
+    {"personId":sup_id,"role":"invalid","assignedOn":DATE}
+]},bearer=admin_token,expected=400)
+assert any(g["id"]==api_group and len(g["members"])==2 for g in
+    api("GET","/bootstrap",bearer=admin_token)["groups"])
 assert any(g["id"]==api_group for g in api("GET","/bootstrap",bearer=sup_token)["groups"])
 assert any(t["id"]==api_team for t in api("GET","/bootstrap",bearer=sup_token)["teams"])
 chat=api("POST",f"/groups/{api_group}/messages",{"text":"Message from mobile"},
