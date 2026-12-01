@@ -63,10 +63,10 @@ public sealed partial class ManpowerApiController(
             db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived));
     private object PublicPerson(MmPerson p, bool admin) => new {
         id=p.Id.ToString(), name=p.Name, username=p.Username, isAdmin=p.IsManpowerAdmin,
-        hourlyRate=admin?p.HourlyRate:null as decimal?
+        hourlyRate=admin?p.HourlyRate:null
     };
     private static string Day(DateTime d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    private static string Iso(DateTime d) => d.ToUniversalTime().ToString("O",CultureInfo.InvariantCulture);
+    private static string Iso(DateTime d) => DateTime.SpecifyKind(d,DateTimeKind.Utc).ToString("O",CultureInfo.InvariantCulture);
     public sealed record LoginRequest(string Username, string Password);
     public sealed record RegisterRequest(string Name, string Username, string Password);
 
@@ -183,7 +183,7 @@ public sealed partial class ManpowerApiController(
                 createdAt=Iso(a.PublishedAtUtc),isSuperseded=a.IsSuperseded,
                 present=entries.ToDictionary(l=>l.PersonId.ToString(),l=>l.Present),
                 hours=entries.ToDictionary(l=>l.PersonId.ToString(),l=>(double)l.Hours),
-                rateSnapshot=entries.ToDictionary(l=>l.PersonId.ToString(),l=>l.RateSnapshot),
+                rateSnapshot=entries.ToDictionary(l=>l.PersonId.ToString(),l=>admin?l.RateSnapshot:null),
                 otMultiplier=(double)a.OvertimeMultiplier,
                 permit=new {code=a.PermitCode,imagePath=$"/api/v1/manpower/attendance/{a.Id}/permit",
                     scannedAt=Iso(a.ScannedAtUtc)},
@@ -397,8 +397,12 @@ public sealed partial class ManpowerApiController(
         if(person==null){person=new MmPerson();db.People.Add(person);}
         if(string.IsNullOrEmpty(person.PasswordHash)&&string.IsNullOrEmpty(input.Password))
             return BadRequest(new{error="An initial password is required."});
-        if(!string.IsNullOrEmpty(input.Password))
+        if(!string.IsNullOrEmpty(input.Password)){
             person.PasswordHash=Hasher.HashPassword(person,input.Password);
+            var activeSessions=await db.ApiSessions.Where(x=>x.PersonId==person.Id&&x.RevokedAtUtc==null)
+                .ToListAsync(ct);
+            foreach(var session in activeSessions)session.RevokedAtUtc=DateTime.UtcNow;
+        }
         person.Name=input.Name.Trim();person.Username=username;person.HourlyRate=input.HourlyRate;
         try{await db.SaveChangesAsync(ct);}catch(DbUpdateException){return Conflict(new{error="Worker could not be saved."});}
         return Ok(new{id=person.Id.ToString()});
