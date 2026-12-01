@@ -314,18 +314,6 @@ new_token=api("POST","/auth/login",{"username":"api_created_"+random,
     "password":"StrongPassword123!"})["token"]
 new_boot=api("GET","/bootstrap",bearer=new_token)
 assert new_boot["groups"]==[]
-api("POST",f"/users/{api_new}/assign",{
-    "teamId":api_team,"groupId":api_group,"role":"engineer"
-},bearer=admin_token)
-assigned_boot=api("GET","/bootstrap",bearer=new_token)
-assert any(g["id"]==api_group and any(m["personId"]==api_new and
-    m["role"]=="engineer" for m in g["members"]) for g in assigned_boot["groups"])
-assert any(t["id"]==api_team for t in assigned_boot["teams"])
-# Non-admin cannot manage any account, even after choosing a privileged role.
-api("POST",f"/users/{api_new}/manage",{
-    "name":"Self Service","username":"api_created_"+random,
-    "requestedRole":"supervisor","active":True,"hourlyRate":250
-},bearer=new_token,expected=403)
 def api_multipart(path,fields,token_,expected=200):
     boundary="cytech-api-"+uuid4().hex
     buf=b""
@@ -365,6 +353,20 @@ req=urllib.request.Request(BASE+f"/api/v1/manpower/attendance/{published['id']}/
 with urllib.request.urlopen(req,timeout=30) as result:
     assert result.status==200 and result.headers["Content-Type"].startswith("image/")
     assert len(result.read())>30000
+
+# Approve the new worker only after attendance was published and payroll verified.
+api("POST",f"/users/{api_new}/assign",{
+    "teamId":api_team,"groupId":api_group,"role":"engineer"
+},bearer=admin_token)
+assigned_boot=api("GET","/bootstrap",bearer=new_token)
+assert any(g["id"]==api_group and any(m["personId"]==api_new and
+    m["role"]=="engineer" for m in g["members"]) for g in assigned_boot["groups"])
+assert any(t["id"]==api_team for t in assigned_boot["teams"])
+# Non-admin cannot manage any account, even after choosing a privileged role.
+api("POST",f"/users/{api_new}/manage",{
+    "name":"Self Service","username":"api_created_"+random,
+    "requestedRole":"supervisor","active":True,"hourlyRate":250
+},bearer=new_token,expected=403)
 
 html=get(admin,"/manpower?tab=accounts")
 request(admin,"/manpower/accounts/admin-role",(302,),{
