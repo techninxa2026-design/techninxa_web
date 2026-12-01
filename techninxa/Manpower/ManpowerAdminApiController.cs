@@ -17,7 +17,8 @@ public sealed class ManpowerAdminApiController(ApplicationDbContext db,ManpowerO
     public async Task<IActionResult> AddWorker([FromBody] ManpowerWorkerForm form,CancellationToken ct)
     {
         if(!await Admin(ct))return Forbid();
-        var name=form.Name?.Trim()??"",username=form.Username?.Trim().ToLowerInvariant()??"";
+        var name=form.Name?.Trim()??"";
+        var username=form.Username?.Trim().ToLowerInvariant()??"";
         if(!ValidText(name,120)||!System.Text.RegularExpressions.Regex.IsMatch(username,@"^[a-z][a-z0-9_.-]{2,59}$")||
            form.HourlyRate is < 0 or > 1000000||form.Password?.Length is < 8 or > 128)
             return BadRequest(new{error="Name, valid username, hourly rate (0-1000000) and initial password (8+ characters) required."});
@@ -41,7 +42,8 @@ public sealed class ManpowerAdminApiController(ApplicationDbContext db,ManpowerO
         if(!await Admin(ct))return Forbid();
         var worker=await db.MmUsers.FirstOrDefaultAsync(x=>x.Id==workerId&&!x.IsAdmin,ct);
         if(worker==null)return NotFound();
-        var name=form.Name?.Trim()??"",username=form.Username?.Trim().ToLowerInvariant()??"";
+        var name=form.Name?.Trim()??"";
+        var username=form.Username?.Trim().ToLowerInvariant()??"";
         if(!ValidText(name,120)||!System.Text.RegularExpressions.Regex.IsMatch(username,@"^[a-z][a-z0-9_.-]{2,59}$")||
            form.HourlyRate is < 0 or > 1000000)
             return BadRequest(new{error="Invalid worker details."});
