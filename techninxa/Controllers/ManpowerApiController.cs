@@ -22,7 +22,6 @@ public sealed partial class ManpowerApiController(
     ManpowerDbContext db, ManpowerPermitReader reader, ILogger<ManpowerApiController> logger) : ControllerBase
 {
     private static readonly PasswordHasher<MmPerson> Hasher = new();
-    private static readonly Regex UsernameRule = new(@"^[a-z0-9_.-]{3,60}$", RegexOptions.Compiled);
     private static readonly Regex TokenRule = new(@"^[A-Za-z0-9_-]{43}$", RegexOptions.Compiled);
     private static readonly JsonSerializerOptions InputJson = new(JsonSerializerDefaults.Web);
 
@@ -95,7 +94,7 @@ public sealed partial class ManpowerApiController(
     {
         var name=(request.Name??"").Trim();
         var username=(request.Username??"").Trim().ToLowerInvariant();
-        if(name.Length is < 2 or > 120 || !UsernameRule.IsMatch(username) ||
+        if(name.Length is < 2 or > 120 || !ManpowerUsername.IsValid(username) ||
            request.Password is null || request.Password.Length is < 8 or > 128)
             return BadRequest(new {error="Provide a name, valid username and password (8–128 characters)."});
         if(await db.People.AnyAsync(p=>p.Username==username,ct))
@@ -424,7 +423,7 @@ public sealed partial class ManpowerApiController(
         if(!actor.IsManpowerAdmin)return Forbid();
         var username=(input.Username??"").Trim().ToLowerInvariant();
         if(string.IsNullOrWhiteSpace(input.Name)||input.Name.Trim().Length is <2 or >120||
-           !UsernameRule.IsMatch(username)||input.HourlyRate is <0 or >1000000 ||
+           !ManpowerUsername.IsValid(username)||input.HourlyRate is <0 or >1000000 ||
            (input.Password!=null&&input.Password.Length>0&&input.Password.Length is <8 or >128))
             return BadRequest(new{error="Invalid worker details, wage or password."});
         if(await db.People.AnyAsync(p=>p.Username==username&&p.Id!=input.Id,ct))
