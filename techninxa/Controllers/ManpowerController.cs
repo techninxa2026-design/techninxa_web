@@ -143,6 +143,8 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
         if(password is {Length:>0}) {
             if(password.Length is <8 or >128){TempData["Error"]="Password must be 8–128 characters.";return Back("accounts");}
             worker.PasswordHash=Hasher.HashPassword(worker,password);
+            var sessions=await db.ApiSessions.Where(x=>x.PersonId==worker.Id&&x.RevokedAtUtc==null).ToListAsync();
+            foreach(var session in sessions)session.RevokedAtUtc=DateTime.UtcNow;
         }
         worker.Name=name;worker.Username=username;worker.HourlyRate=hourlyRate;
         await db.SaveChangesAsync();
