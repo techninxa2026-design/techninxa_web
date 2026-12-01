@@ -7,6 +7,8 @@ import time
 import urllib.request
 import urllib.error
 from http.cookiejar import CookieJar
+from io import BytesIO
+from PIL import Image, ImageDraw, ImageFont
 
 BASE = os.environ.get("MANPOWER_SMOKE_URL", "http://127.0.0.1:8105").rstrip("/")
 ADMIN_USER = os.environ.get("MANPOWER_SMOKE_ADMIN", "qa-manpower")
@@ -53,10 +55,52 @@ class Session:
         return self.request("POST", path, obj if obj is not None else {},
                             expected=expected)
 
+    def upload(self, path, data, name="synthetic-work-permit.jpg", expected=200):
+        boundary = "----cytech-test-" + str(time.time_ns())
+        head = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="image"; filename="{name}"\r\n'
+            "Content-Type: image/jpeg\r\n\r\n"
+        ).encode()
+        data = head + data + f"\r\n--{boundary}--\r\n".encode()
+        req = urllib.request.Request(BASE+path, data=data, method="POST",
+              headers={"Content-Type": f"multipart/form-data; boundary={boundary}",
+                       "RequestVerificationToken": self.csrf})
+        try:
+            with self.client.open(req,timeout=25) as response:
+                status,payload=response.status,response.read()
+        except urllib.error.HTTPError as e:
+            status,payload=e.code,e.read()
+        assert status==expected, (path,status,expected,payload[:700])
+        return json.loads(payload)
+
     def login(self, username, password, expected=200):
         return self.post("/manpower/api/auth/login",
                          {"username": username, "password": password}, expected)
 
+
+def make_work_permit():
+    """Synthetic, unidentifiable QA Work Permit. No real employee permit in Git."""
+    image=Image.new("RGB",(1204,1600),"#f7f7f2")
+    draw=ImageDraw.Draw(image)
+    font_path="/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    def font(size): return ImageFont.truetype(font_path,size)
+    draw.rectangle((66,80,1138,1520),outline="#9299a3",width=3)
+    draw.text((160,130),"Permit-to-Work: General Work",font=font(39),fill="black")
+    draw.text((795,212),"PTW No.",font=font(26),fill="black")
+    draw.rectangle((790,258,1080,325),outline="#666666",width=2)
+    draw.text((870,269),"16385",font=font(41),fill="black")
+    for y,title in [(390,"PART 1"),(440,"LOCATION of work"),
+                    (550,"DESCRIPTION of work"),
+                    (760,"PRE-PERMIT MEASURES"),
+                    (960,"PRECAUTIONS required during job"),
+                    (1180,"POST-PERMIT MEASURES required"),
+                    (1410,"ACKNOWLEDGEMENT by Performing Authority")]:
+        draw.text((140,y),title,font=font(27),fill="black")
+        draw.line((120,y+53,1105,y+53),fill="#666666",width=2)
+    bio=BytesIO()
+    image.save(bio,format="JPEG",quality=96)
+    return bio.getvalue()
 
 admin = Session()
 assert admin.request("GET", "/manpower/api/session")["signedIn"] is False
@@ -143,6 +187,37 @@ notice = sup.post("/manpower/api/work-notices",
 assert notice["id"] > 0
 sup.request("PUT", f"/manpower/api/groups/{group_id}/complaints/{issue['id']}/status",
             {"status": "Under Review"})
+photo=make_work_permit()
+first_scan=sup.upload("/manpower/api/permit/scan",photo)
+assert first_scan["code"]=="16385",first_scan
+shift=[{"userId": supervisor_id,"present":True,"hours":8},
+       {"userId": engineer_id,"present":True,"hours":9},
+       {"userId": member_id,"present":False,"hours":0}]
+first=sup.post(f"/manpower/api/groups/{group_id}/attendance",
+              {"date":"2026-12-01","permitToken":first_scan["token"],"members":shift})
+assert first["permitCode"]=="16385"
+old_id=first["id"]
+assert worker.request("GET",f"/manpower/api/attendance/{old_id}/permit",parse=False)[:3]==b"\xff\xd8\xff"
+assert any(a["id"]==old_id for a in eng.request("GET","/manpower/api/approvals"))
+assert eng.post(f"/manpower/api/attendance/{old_id}/approve")["approved"] is True
+eng.post(f"/manpower/api/attendance/{old_id}/approve",expected=409)
+old_detail=admin.request("GET",f"/manpower/api/attendance/{old_id}")
+assert old_detail["approvals"][0]["engineerName"]==engineer.title()
+assert old_detail["overtimeHours"]==1
+second_scan=sup.upload("/manpower/api/permit/scan",photo)
+shift[1]["hours"]=10
+corrected=sup.post(f"/manpower/api/groups/{group_id}/attendance",
+                   {"date":"2026-12-01","permitToken":second_scan["token"],
+                    "members":shift})
+new_id=corrected["id"]
+assert new_id!=old_id
+assert admin.request("GET",f"/manpower/api/attendance/{old_id}")["current"] is False
+assert any(a["id"]==new_id for a in eng.request("GET","/manpower/api/approvals"))
+eng.post(f"/manpower/api/attendance/{old_id}/approve",expected=409)
+assert eng.post(f"/manpower/api/attendance/{new_id}/approve")["approved"] is True
+recent=admin.request("GET","/manpower/api/attendance?date=2026-12-01")
+assert len(recent)==2 and sum(1 for a in recent if a["current"])==1
+assert next(a for a in recent if a["id"]==new_id)["overtimeHours"]==2
 room = eng.request("GET", f"/manpower/api/groups/{group_id}/room")
 assert any(c["status"] == "Under Review" for c in room["complaints"])
 worker_boot = worker.request("GET", "/manpower/api/bootstrap")
@@ -151,11 +226,13 @@ eng_boot = eng.request("GET", "/manpower/api/bootstrap")
 assert all(n["id"] != notice["id"] for n in eng_boot["notices"])
 
 accounts = admin.request("GET", "/manpower/api/admin/accounts?year=2026&month=12")
-assert accounts["gross"] == 0
-assert any(w["id"] == engineer_id for w in accounts["workers"])
-no_records = admin.request("GET", "/manpower/api/attendance?date=2026-12-01")
-assert no_records == []
-assert admin.request("GET", "/manpower/api/admin/reports/daily.pdf?date=2026-12-01",
+assert accounts["gross"] == 7020,accounts["gross"]
+assert any(w["id"] == engineer_id and w["overtimeHours"]==2 for w in accounts["workers"])
+assert next(w for w in accounts["workers"] if w["id"]==engineer_id)["gross"]==4620
+daily_pdf=admin.request("GET", "/manpower/api/admin/reports/daily.pdf?date=2026-12-01",
+                        parse=False)
+assert daily_pdf.startswith(b"%PDF-") and len(daily_pdf)>5000
+assert admin.request("GET", "/manpower/api/admin/reports/daily.pdf?date=2099-01-01",
                      expected=400)["error"]
 
 # Print a month with no attendance; it must still be a valid PDF.
@@ -170,4 +247,5 @@ assert any(item["action"] == "PublicWorkNoticePublished" for item in audit)
 admin.request("DELETE", f"/manpower/api/teams/{team_id}")
 admin.request("DELETE", f"/manpower/api/groups/{group_id}")
 print("CYTECH MANPOWER E2E PASS: auth, role isolation, workers, teams, groups, chat, "
-      "complaints, notices, OCR publication gate, attendance search, payroll, PDF and audit")
+      "complaints, notices, live OCR verification, revisions, engineer approvals, "
+      "attendance and private photo access, payroll snapshots, daily and monthly PDFs, audit")
