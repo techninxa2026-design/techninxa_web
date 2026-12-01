@@ -339,8 +339,14 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
     public async Task<IActionResult> Message(Guid groupId,string text) {
         if(!Member(groupId))return Denied();
         if(string.IsNullOrWhiteSpace(text)||text.Length>3000)return BadRequest("Message must be 1–3000 characters.");
-        db.Events.Add(new MmEvent{GroupId=groupId,AuthorId=UserId,Kind="chat",Text=text.Trim()});
-        await db.SaveChangesAsync();return Back("groups",groupId);
+        var entry=new MmEvent{GroupId=groupId,AuthorId=UserId,Kind="chat",Text=text.Trim()};
+        db.Events.Add(entry);
+        await db.SaveChangesAsync();
+        // JavaScript-enhanced CRM chat needs a confirmation from the database.
+        // Ordinary form submissions retain the existing redirect behavior.
+        if(Request.Headers.Accept.ToString().Contains("application/json",StringComparison.OrdinalIgnoreCase))
+            return Json(new{entry.Id,entry.Kind,entry.Text,entry.CreatedAtUtc,Author=ActorName});
+        return Back("groups",groupId);
     }
     [HttpPost("groups/complaint")]
     public async Task<IActionResult> Complaint(Guid groupId,string text) {
