@@ -22,8 +22,9 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
     private bool SignedIn => Admin||UserId!=null;
     private string ActorName => Admin?"Cytech Administrator":User.Identity?.Name??"Member";
     public override void OnActionExecuting(ActionExecutingContext context) {
+        var action=context.RouteData.Values["action"]?.ToString();
         if(!Admin&&!User.Identities.Any(i=>i.AuthenticationType=="Manpower"&&i.IsAuthenticated) &&
-           context.ActionDescriptor.RouteValues.GetValueOrDefault("action") is not ("Login" or "Register"))
+           action!="Login" && action!="Register")
             context.Result=RedirectToAction("Login");
         base.OnActionExecuting(context);
     }
