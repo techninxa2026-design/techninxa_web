@@ -12,6 +12,7 @@ public sealed class MmPerson {
     [MaxLength(300)] public string PasswordHash { get; set; } = "";
     [Column(TypeName="decimal(18,2)")] public decimal? HourlyRate { get; set; }
     public bool IsActive { get; set; } = true;
+    public DateTime? DeletedAtUtc { get; set; }
     public bool IsManpowerAdmin { get; set; } = false;
     [MaxLength(20)] public string RequestedRole { get; set; } = ManpowerRoles.Member;
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
