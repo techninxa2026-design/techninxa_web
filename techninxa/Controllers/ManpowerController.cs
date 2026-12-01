@@ -53,7 +53,7 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
     [RequestSizeLimit(16384)]
     public async Task<IActionResult> Register(string name,string username,string password) {
         name=(name??"").Trim();username=(username??"").Trim().ToLowerInvariant();
-        if(name.Length is <2 or >120 || !System.Text.RegularExpressions.Regex.IsMatch(username,@"^[a-z0-9_.-]{3,60}$") ||
+        if(name.Length is <2 or >120 || !ManpowerUsername.IsValid(username) ||
            password is null || password.Length is <8 or >128)
         { ModelState.AddModelError("","Enter a name, a valid username and a password of 8–128 characters.");return View("Register"); }
         if(await db.People.AnyAsync(p=>p.Username==username)){
@@ -133,7 +133,7 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
     public async Task<IActionResult> SaveWorker(Guid? id,string name,string username,decimal? hourlyRate,string? password) {
         if(!Admin)return Denied();
         name=(name??"").Trim();username=(username??"").Trim().ToLowerInvariant();
-        if(name.Length is <2 or >120 || !System.Text.RegularExpressions.Regex.IsMatch(username,@"^[a-z0-9_.-]{3,60}$") ||
+        if(name.Length is <2 or >120 || !ManpowerUsername.IsValid(username) ||
            hourlyRate is <0 or >1000000) {TempData["Error"]="Invalid worker details or rate.";return Back("accounts");}
         if(await db.People.AnyAsync(p=>p.Username==username&&p.Id!=id)){TempData["Error"]="Username already exists.";return Back("accounts");}
         var worker=id!=null?await db.People.FindAsync(id.Value):null;
