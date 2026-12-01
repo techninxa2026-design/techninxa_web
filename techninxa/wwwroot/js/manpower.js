@@ -259,4 +259,165 @@ ${heading('Assigned workers',badge(n.members.length+' MEMBERS'))}
 ${n.members.map(id=>`<div class="mp-card mp-cardrow">${avatar(u(id).name)}<div class="mp-grow"><strong>${h(u(id).name)}</strong></div>
 ${id===S.user.id?badge('YOU','orange'):''}</div>`).join('')}</div>`);}
 
+
+async function loadAccount(){
+const [year,month]=S.month.split('-').map(Number);
+S.account=await api('admin/accounts?year='+year+'&month='+month+
+ (S.accountGroup?'&groupId='+S.accountGroup:''));
+}
+function accountsPage(){
+if(!S.boot.isAdmin)return empty('Admin only','Account information is private.');
+const a=S.account||{workers:[],gross:0,regularPay:0,overtimePay:0,workedHours:0};
+return `<section class="mp-hero"><div class="mp-eyebrow">PAYROLL / ADMIN</div>
+<h2>Every hour.<br>Every taka.</h2><p>Monthly wages, employee hourly rates and historical attendance snapshots.</p>
+<div class="mp-actions" style="margin-top:17px"><button class="mp-button" data-action="worker-edit">+ Add worker</button>
+<button class="mp-button secondary" data-action="overtime-settings">Overtime policy</button></div></section>
+${heading('Monthly earnings',badge('GROSS WAGES','green'))}
+<div class="mp-toolbar"><label class="mp-field" style="flex:1">Month<input id="mp-account-month" type="month" value="${h(S.month)}"></label>
+<label class="mp-field" style="flex:1">Group<select id="mp-account-group"><option value="">All groups</option>
+${S.boot.groups.map(g=>`<option value="${g.id}" ${String(S.accountGroup)===String(g.id)?'selected':''}>${h(g.name)}</option>`).join('')}</select></label>
+<button class="mp-button secondary" data-action="account-refresh">Apply</button>
+<button class="mp-button" data-action="account-pdf">Download monthly PDF</button></div>
+<div class="mp-grid four">
+<div class="mp-card"><div class="mp-stat">${money(a.gross)}</div><div class="mp-statline">GROSS WAGES</div></div>
+<div class="mp-card"><div class="mp-stat">${hh(a.workedHours)}h</div><div class="mp-statline">TOTAL HOURS</div></div>
+<div class="mp-card"><div class="mp-stat">${money(a.regularPay)}</div><div class="mp-statline">REGULAR PAY</div></div>
+<div class="mp-card"><div class="mp-stat">${money(a.overtimePay)}</div><div class="mp-statline">OVERTIME PAY</div></div></div>
+${heading('Worker wage register')}
+<div class="mp-tablewrap"><table class="mp-table"><thead><tr><th>Worker</th><th>Hourly rate</th><th>Worked</th><th>Overtime</th><th>Gross</th><th>Actions</th></tr></thead>
+<tbody>${a.workers.map(w=>`<tr><td><strong>${h(w.name)}</strong><br><small>@${h(w.username)}</small></td>
+<td>${w.hourlyRate==null?'Rate not set':money(w.hourlyRate)}</td><td>${hh(w.workedHours)}h</td>
+<td>${hh(w.overtimeHours)}h</td><td><strong>${money(w.gross)}</strong></td>
+<td><button class="mp-button secondary sm" data-action="worker-shifts" data-id="${w.id}">Statement</button>
+<button class="mp-button ghost sm" data-action="worker-edit" data-id="${w.id}">Edit</button></td></tr>`).join('')}</tbody></table></div>
+<div class="mp-formnote" style="margin-top:12px">Gross wages only. Overtime rates are captured at publication and later wage edits do not change prior reports.</div>`;}
+function openWorkerEditor(id){const w=S.boot.people.find(x=>x.id===Number(id));openDialog(w?'Edit worker':'Register worker',`<form class="mp-form" data-form="worker" data-id="${w?.id||''}">
+<label class="mp-field">Full name<input name="name" required maxlength="120" value="${h(w?.name||'')}"></label>
+<label class="mp-field">Username<input name="username" required maxlength="60" value="${h(w?.username||'')}"></label>
+<label class="mp-field">Hourly pay (BDT)<input name="hourlyRate" required type="number" min="0" max="1000000" step=".01" value="${w?.hourlyRate??0}"></label>
+<label class="mp-field">${w?'New password (optional)':'Initial login password'}<input name="password" type="password" minlength="8" ${w?'':'required'} autocomplete="new-password"></label>
+<div class="mp-formnote">Workers can sign in with the password, or register themselves and be assigned to teams.</div>
+<button class="mp-button block" type="submit">${w?'UPDATE WORKER':'CREATE WORKER'}</button></form>`);}
+function openWorkerShifts(id){const w=S.account?.workers.find(x=>x.id===Number(id));if(!w)return;
+openDialog('Monthly statement / '+w.name,`<div class="mp-card"><h4>${h(w.name)}</h4>
+<p>Regular: ${hh(w.regularHours)}h · Overtime: ${hh(w.overtimeHours)}h</p>
+<h3 style="color:var(--mp-green)">${money(w.gross)}</h3></div>
+<div class="mp-tablewrap"><table class="mp-table"><thead><tr><th>Date</th><th>Group</th><th>Hours</th><th>Overtime</th><th>Rate</th><th>Gross</th></tr></thead>
+<tbody>${w.shifts.map(x=>`<tr><td>${h(x.date)}</td><td>${h(x.group)}</td>
+<td>${hh(x.regularHours)}h</td><td>${hh(x.overtimeHours)}h</td><td>${money(x.rate)}</td><td>${money(x.gross)}</td></tr>`).join('')||'<tr><td colspan="6">No recorded shifts for this month.</td></tr>'}</tbody></table></div>`);}
+function openOvertime(){openDialog('Overtime policy',`<form class="mp-form" data-form="overtime">
+<div class="mp-card" style="background:#fff4e8"><h4>Applies to new attendance only</h4>
+<p>Eight hours count as one regular day. Beyond 8h, hourly earnings use this saved multiplier.</p></div>
+<label class="mp-field">Overtime multiplier<select name="multiplier">
+${[1,1.5,2].map(x=>`<option value="${x}" ${Number(S.boot.overtimeMultiplier)===x?'selected':''}>${x.toFixed(1)}×</option>`).join('')}</select></label>
+<button class="mp-button block" type="submit">SAVE OVERTIME POLICY</button></form>`);}
+async function loadRecords(){S.records=await api('attendance'+
+ (S.recordDate?'?date='+S.recordDate:''));}
+function recordsPage(){
+if(!S.boot.isAdmin)return empty('Admin only','Attendance records require administrator access.');
+const groups=S.boot.groups;
+const filtered=S.records.filter(a=>(!S.recordSearch||[a.groupName,a.permitCode,a.date,
+ ...a.members.map(x=>x.name)].join(' ').toLowerCase().includes(S.recordSearch.toLowerCase()))&&
+ (!S.recordGroup||a.groupId===Number(S.recordGroup))&&
+ (S.recordStatus==='all'||(S.recordStatus==='verified'?a.hasPermit:!a.hasPermit)));
+const dates=[...new Set(filtered.map(a=>a.date))].sort().reverse();
+return `<section class="mp-hero"><div class="mp-eyebrow">ADMIN / ATTENDANCE RECORDS</div>
+<h2>Every shift.<br>Every Work Permit.</h2><p>Review all attendance, hours, overtime, original scans and engineer decisions.</p>
+<div class="mp-actions" style="margin-top:18px"><button class="mp-button" data-action="print-day">▤ Print daily attendance</button></div></section>
+${heading('Search attendance',badge(filtered.length+' REPORTS'))}
+<div class="mp-toolbar">
+<input id="mp-record-search" placeholder="Permit code, worker or group…" value="${h(S.recordSearch)}">
+<input id="mp-record-date" type="date" value="${h(S.recordDate)}">
+<select id="mp-record-group"><option value="">All groups</option>${groups.map(g=>`<option value="${g.id}" ${String(S.recordGroup)===String(g.id)?'selected':''}>${h(g.name)}</option>`).join('')}</select>
+<select id="mp-record-status"><option value="all" ${S.recordStatus==='all'?'selected':''}>All permits</option>
+<option value="verified" ${S.recordStatus==='verified'?'selected':''}>Verified photo</option>
+<option value="legacy" ${S.recordStatus==='legacy'?'selected':''}>Legacy / missing</option></select>
+<button class="mp-button secondary" data-action="records-clear">Reset</button></div>
+<div class="mp-list">${dates.map(date=>`<section>
+${heading(date,`<button class="mp-button secondary sm" data-action="print-day" data-date="${date}">▤ Print this day</button>`)}
+<div class="mp-list">${filtered.filter(x=>x.date===date).map(a=>`<div class="mp-card">
+<div class="mp-cardrow"><div class="mp-cover">▤</div><div class="mp-grow"><h4>${h(a.groupName)}</h4>
+<p>PTW ${h(a.permitCode||'No legacy permit')}</p></div>${badge(a.current?'CURRENT':'SUPERSEDED',a.current?'orange':'')}</div>
+<div class="mp-chips" style="margin:12px 0">${badge(a.present+' Present','green')}${badge(a.absent+' Absent','red')}
+${badge(hh(a.totalHours)+'h worked')}${badge(hh(a.overtimeHours)+'h OT','orange')}</div>
+${approvalBox(a)}<button class="mp-button secondary sm" style="margin-top:10px" data-action="record-open" data-id="${a.id}">View full record and photo</button>
+</div>`).join('')}</div></section>`).join('')||empty('No matching attendance','Choose another day, group or search value.')}</div>`;}
+async function loadApprovals(){S.approvals=await api('approvals?status='+S.approvalTab);}
+function approvalsPage(){const entries=S.approvals||[];return `<section class="mp-hero">
+<div class="mp-eyebrow">ENGINEERING / ATTENDANCE REVIEW</div>
+<h2>${S.boot.pendingApprovals>0?S.boot.pendingApprovals+' attendance notices need your approval.':'You are all caught up.'}</h2>
+<p>Review member hours, overtime and Work Permit before approving.</p></section>
+<div class="mp-tabs"><button data-action="approval-tab" data-tab="pending" class="${S.approvalTab==='pending'?'is-active':''}">Pending (${S.boot.pendingApprovals})</button>
+<button data-action="approval-tab" data-tab="approved" class="${S.approvalTab==='approved'?'is-active':''}">Approved</button></div>
+${heading(S.approvalTab==='pending'?'Awaiting your approval':'Approval history',badge(entries.length+' RECORDS'))}
+<div class="mp-list">${entries.map(a=>`<div class="mp-card">
+<div class="mp-cardrow"><div class="mp-cover">✓</div><div class="mp-grow"><h4>${h(a.groupName)}</h4><p>${h(a.date)} · PTW ${h(a.permitCode)}</p></div>${badge(a.current?'CURRENT':'SUPERSEDED')}</div>
+<div class="mp-chips" style="margin:12px 0">${badge(a.present+' present','green')}${badge(a.absent+' absent','red')}
+${badge(hh(a.totalHours)+'h worked')}${badge(hh(a.overtimeHours)+'h overtime')}</div>
+${approvalBox(a)}<button class="mp-button ${a.canApprove?'':'secondary'} sm" style="margin-top:11px" data-action="record-open" data-id="${a.id}">
+${a.canApprove?'Review & approve':'View approval'}</button></div>`).join('')||
+empty(S.approvalTab==='pending'?'No pending approvals':'No approvals yet',
+S.approvalTab==='pending'?'New attendance in your assigned engineer groups appears here.':'Your approved notices are retained here.')}</div>`;}
+function openAttendanceEditor(groupId){
+const g=group(groupId);S.scan=null;
+openDialog('Publish attendance / '+g?.name,`<form class="mp-form" data-form="attendance" data-id="${groupId}">
+<div class="mp-card" style="background:var(--mp-navy);color:#fff">
+<div class="mp-eyebrow">OFFICIAL GROUP NOTICE</div><h3 style="font-size:23px;margin:9px 0">Who attended today?</h3>
+<p style="color:#b9c8d5">${h(g?.name)}</p>
+<label class="mp-field" style="color:#fff">Attendance date<input name="date" type="date" required value="${today()}"></label></div>
+<div class="mp-card"><div class="mp-cardrow"><div class="mp-cover">▤</div><div class="mp-grow">
+<h4>Work Permit</h4><p>Mandatory full-page readable scan. Printed 5-digit PTW code required.</p></div>
+${badge('REQUIRED','red')}</div>
+<div class="mp-grid two" style="margin-top:14px"><label class="mp-button secondary sm">📷 Scan camera
+<input id="mp-permit-camera" type="file" accept="image/jpeg,image/png" capture="environment" hidden></label>
+<label class="mp-button secondary sm">▧ From gallery
+<input id="mp-permit-gallery" type="file" accept="image/jpeg,image/png" hidden></label></div>
+<div id="mp-permit-feedback" class="mp-preview" style="margin-top:12px">Choose a well-lit full-page photo without shadows or glare.</div>
+<label class="mp-member" style="margin-top:10px">
+<input type="checkbox" id="mp-permit-confirm" disabled><span>I've checked that the detected code matches the original Work Permit.</span></label>
+</div>
+${heading('Member attendance',`<div class="mp-actions"><button type="button" class="mp-btnlink" data-action="attendance-all" data-present="yes">ALL PRESENT</button>
+<button type="button" class="mp-btnlink" data-action="attendance-all" data-present="no">ALL ABSENT</button></div>`)}
+<div class="mp-list" id="mp-attendance-members">
+${g.members.map(m=>`<div class="mp-attendance-member" data-member="${m.userId}">
+<div class="mp-cardrow">${avatar(u(m.userId).name)}
+<div class="mp-grow"><strong>${h(u(m.userId).name)}</strong><p style="margin:0;font-size:10px">${h(m.role.toUpperCase())}</p></div>
+<label class="mp-field" style="width:120px">Present<select class="mp-present" data-user="${m.userId}">
+<option value="yes" selected>Present</option><option value="no">Absent</option></select></label></div>
+<div class="mp-cardrow" style="margin-top:12px"><div class="mp-grow"><span class="mp-label">HOURS WORKED</span><p>8h = 1 day; over 8h = overtime</p></div>
+<label class="mp-field" style="width:105px"><input class="mp-hours" type="number" min="0" max="24" step=".5" value="8"></label></div>
+<div class="mp-shift-label mp-badge orange">1 day</div>
+</div>`).join('')}</div>
+<button class="mp-button block" type="submit" id="mp-attendance-submit" disabled>VERIFY WORK PERMIT FIRST</button>
+</form>`);}
+async function openRecord(id){
+const a=await api('attendance/'+id);
+const details=`<div class="mp-list">
+<div class="mp-card" style="background:var(--mp-navy);color:#fff"><div class="mp-eyebrow">OFFICIAL ATTENDANCE DETAILS</div>
+<h3>${h(a.groupName)}<br><small>${h(a.date)}</small></h3>
+<p style="color:#dce6ef">${a.current?'Current report':'Superseded report'} · Published ${fmt(a.publishedAt)}</p></div>
+<div class="mp-card"><div class="mp-eyebrow">WORK PERMIT CODE</div><h2 style="letter-spacing:3px">${h(a.permitCode||'LEGACY')}</h2>
+${a.hasPermit?`<a class="mp-button secondary sm" href="/manpower/api/attendance/${a.id}/permit" target="_blank" rel="noopener">Open full-page photo</a>
+<div class="mp-qrpreview" style="margin-top:10px"><img loading="lazy" alt="Scanned Work Permit ${h(a.permitCode)}" src="/manpower/api/attendance/${a.id}/permit"></div>`:badge('No legacy scan','red')}</div>
+${approvalBox(a)}
+${heading('Member attendance')}
+${a.members.map(m=>`<div class="mp-attendance-member"><div class="mp-cardrow">${avatar(m.name)}
+<div class="mp-grow"><strong>${h(m.name)}</strong></div>${badge(m.present?'PRESENT':'ABSENT',m.present?'green':'red')}</div>
+<div class="mp-chips" style="margin-top:10px">${badge(hh(m.hours)+'h worked')}
+${badge(hh(m.regularHours)+'h regular')}${badge(hh(m.overtimeHours)+'h OT','orange')}</div></div>`).join('')}
+${a.canApprove?`<button data-action="record-approve" data-id="${a.id}" class="mp-button success block">✓ Approve this attendance</button>`:''}
+</div>`;
+openDialog('Attendance review',details);
+}
+function openDailyPrint(date){const value=date||S.recordDate||today(),groupId=S.recordGroup;
+openDialog('Print daily attendance',`<form class="mp-form" data-form="daily-pdf">
+<div class="mp-card" style="background:var(--mp-navy);color:#fff"><div class="mp-eyebrow">ADMIN / ATTENDANCE RECORDS</div>
+<h3>One day. Complete record.</h3><p style="color:#cfdae4">Generate A4 PDF with worker hours, overtime, engineer approvals and original permits.</p></div>
+<label class="mp-field">Attendance date<input name="date" type="date" required value="${h(value)}"></label>
+<label class="mp-field">Group<select name="groupId"><option value="">All groups</option>
+${S.boot.groups.map(g=>`<option value="${g.id}" ${String(groupId)===String(g.id)?'selected':''}>${h(g.name)}</option>`).join('')}</select></label>
+<label class="mp-member"><input type="checkbox" name="photos" checked><span>Include the original Work Permit photos as attachment pages</span></label>
+<button class="mp-button block" type="submit">▤ Download / print daily PDF</button>
+<p class="mp-formnote">The PDF contains only current reports for each group/date. All historical revisions remain in the database.</p></form>`);}
+
 })();
