@@ -309,7 +309,7 @@ approval=api("POST",f"/attendance/{published['id']}/approve",bearer=eng_token)
 assert approval["engineerName"]=="QA Engineer"
 api("POST",f"/attendance/{published['id']}/approve",bearer=eng_token,expected=409)
 ledger=api("GET",f"/payroll?month={DATE[:7]}&groupId={api_group}",bearer=admin_token)
-assert ledger["totalGross"]==6450,(ledger["totalGross"],"Expected 8h×300 + 9h×300×1.5 OT")
+assert ledger["totalGross"]==5250,(ledger["totalGross"],"Expected 16 regular hours at 300 plus 1 overtime hour at 1.5x")
 api("GET",f"/payroll?month={DATE[:7]}",bearer=sup_token,expected=403)
 req=urllib.request.Request(BASE+f"/api/v1/manpower/attendance/{published['id']}/permit",
     headers={"Authorization":"Bearer "+eng_token})
