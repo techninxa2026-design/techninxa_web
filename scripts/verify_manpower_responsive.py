@@ -147,12 +147,14 @@ def sample_permit_photo():
 
 
 def verify_admin_journeys(page):
+    fixture = json.loads(Path("/tmp/cy-manpower-browser-personas.json").read_text(encoding="utf-8"))
+    group = fixture["groupId"]
     for width in (390, 1440):
         page.set_viewport_size({"width":width,"height":900})
 
         # Group assignment must be clickable/touch-friendly, not Ctrl/Cmd
         # multiple select. Selected worker count survives filtering.
-        response = page.goto(BASE + "/manpower?tab=groups")
+        response = page.goto(BASE + "/manpower?tab=groups&groupId=" + group)
         assert response.status == 200
         assert page.locator(".mm-group-choice").count() > 0
         assert page.locator('[role="tablist"] [role="tab"]').count()==4
