@@ -14,9 +14,11 @@ services:
       DataProtection__KeyDirectory: /var/lib/techninxa/keys
       CompanyChat__Username: "${CHAT_USERNAME:-}"
       CompanyChat__Password: "${CHAT_PASSWORD:-}"
+      Manpower__EvidenceDirectory: /app/App_Data/Manpower/Permits
     volumes:
       - app-uploads:/app/wwwroot/uploads
       - app-keys:/var/lib/techninxa/keys
+      - manpower-evidence:/app/App_Data/Manpower
     depends_on:
       db:
         condition: service_healthy
@@ -49,3 +51,4 @@ volumes:
   app-uploads:
   app-keys:
   sql-data:
+  manpower-evidence:
