@@ -28,8 +28,10 @@ public sealed class ManpowerPage {
     public bool CanPublish(Guid group)=>Admin||Role(group)=="supervisor";
     public bool CanComplain(Guid group)=>!Admin&&Role(group)=="engineer";
     public bool CanWorkNotice=>Admin||Assignments.Any(a=>a.PersonId==UserId&&a.Role=="supervisor");
-    public bool HasEngineerRole=>!Admin&&Assignments.Any(a=>a.PersonId==UserId&&a.Role=="engineer");
+    public bool HasEngineerRole=>!Admin&&Assignments.Any(a=>a.PersonId==UserId&&a.Role=="engineer"&&
+        Groups.Any(g=>g.Id==a.GroupId));
     public bool CanApprove(MmAttendance a)=>!Admin&&!a.IsSuperseded&&a.PublishedById!=UserId&&
+        Groups.Any(g=>g.Id==a.GroupId)&&
         Assignments.Any(x=>x.GroupId==a.GroupId&&x.PersonId==UserId&&x.Role=="engineer")&&
         !Approvals.Any(x=>x.AttendanceId==a.Id&&x.EngineerId==UserId);
     public IEnumerable<MmAttendance> Pending=>Attendance.Where(CanApprove)
