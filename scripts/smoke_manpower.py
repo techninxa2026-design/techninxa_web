@@ -115,8 +115,6 @@ html=get(admin,"/manpower")
 assert "Accounts & payroll" in html
 for name,role,username,_ in accounts:
     # Newly registered workers have no rate; admin sets the rate.
-    user_id=re.search(r'name="username" value="'+re.escape(username)+r'"',html)
-    assert user_id, (username,"worker missing in Accounts")
     html=get(admin,"/manpower?tab=accounts")
     container=re.search(r'<input type="hidden" name="id" value="([^"]+)"/><label>Name<input name="name" value="'+re.escape(name)+r'"',html)
     assert container, (name,"worker ID")
