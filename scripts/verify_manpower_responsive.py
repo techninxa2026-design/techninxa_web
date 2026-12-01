@@ -263,7 +263,24 @@ def verify_admin_journeys(page):
         assert response.status == 200
         team_picker = page.locator('form[action="/manpower/teams/save"] [data-mm-member-picker]').first
         assert team_picker.count() > 0
+        assert not team_picker.is_visible(), "Team editor should start collapsed"
+        team_action = page.locator('[data-mm-reveal-details="mm-create-team"]')
+        team_action.click()
+        assert team_action.get_attribute("aria-expanded") == "true"
         assert team_picker.locator("[data-mm-picker-search]").is_visible()
+        team_action.click()
+        assert not team_picker.is_visible()
+
+        response = page.goto(BASE + "/manpower?tab=notices")
+        assert response.status == 200
+        notice_form = page.locator('form[action="/manpower/notices/save"]')
+        assert notice_form.count() == 1
+        assert not notice_form.is_visible(), "Notice editor should start collapsed"
+        notice_action = page.locator('[data-mm-reveal-details="mm-create-notice"]')
+        notice_action.click()
+        assert notice_form.is_visible()
+        assert notice_action.get_attribute("aria-expanded") == "true"
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
 
         print("PASS admin end-user journeys",width,flush=True)
 
