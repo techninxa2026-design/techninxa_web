@@ -68,7 +68,11 @@ public sealed class ManpowerOcr(IConfiguration config,IWebHostEnvironment host,I
         // date/location number elsewhere on the form is never accepted.
         var label=words.Where(w=>w.Text.StartsWith("PTW",StringComparison.OrdinalIgnoreCase)&&
            w.CenterX>width*.5&&w.CenterY<height*.35).ToList();
-        if(label.Count==0||!candidates.Any(c=>label.Any(a=>
+        if(candidates.Count==0)return null;
+        // Some legitimate printed forms have the PTW No. caption obscured or
+        // low-contrast. Accept only a uniquely recognized serial high in the
+        // upper-right header after independent crop re-recognition.
+        if(label.Count>0&&!candidates.Any(c=>label.Any(a=>
            Math.Abs(c.CenterX-a.CenterX)<width*.33&&
            Math.Abs(c.CenterY-a.CenterY)<height*.18)))return null;
         return candidates[0].Text;
@@ -113,8 +117,8 @@ public sealed class ManpowerOcr(IConfiguration config,IWebHostEnvironment host,I
         if(corrected!=null)
         {
             using var canvas=new SKCanvas(corrected);
-            canvas.Translate(corrected.Width,0);
-            canvas.RotateDegrees(90);
+            canvas.Translate(0,corrected.Height);
+            canvas.RotateDegrees(-90);
             canvas.DrawBitmap(decoded,0,0);
             canvas.Flush();
         }
@@ -132,7 +136,7 @@ public sealed class ManpowerOcr(IConfiguration config,IWebHostEnvironment host,I
             var code=IdentifyPrintedCode(tsv,page.Width,page.Height);
             if(code==null)throw new ArgumentException("Cannot locate a clear 5-digit printed PTW number near the form header.");
             var word=Words(tsv).First(w=>w.Text==code&&w.CenterX>page.Width*.55&&w.CenterY<page.Height*.39);
-            var expand=Math.Max(10,word.Height/2);
+            var expand=Math.Max(16,word.Height);
             var left=Math.Max(0,word.Left-expand*2);
             var top=Math.Max(0,word.Top-expand);
             var right=Math.Min(page.Width,word.Left+word.Width+expand*2);
