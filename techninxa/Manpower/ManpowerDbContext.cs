@@ -135,6 +135,22 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
     public DbSet<MmWorkNoticeMember> WorkNoticeMembers => Set<MmWorkNoticeMember>();
     public DbSet<MmSettings> Settings => Set<MmSettings>();
     protected override void OnModelCreating(ModelBuilder b) {
+        // Explicit relationships ensure EF inserts parents before their children.
+        // All deletes are restricted: historical payroll and permit evidence are never cascaded.
+        b.Entity<MmTeamMember>().HasOne<MmTeam>().WithMany().HasForeignKey(x=>x.TeamId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmTeamMember>().HasOne<MmPerson>().WithMany().HasForeignKey(x=>x.PersonId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmAssignment>().HasOne<MmGroup>().WithMany().HasForeignKey(x=>x.GroupId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmAssignment>().HasOne<MmPerson>().WithMany().HasForeignKey(x=>x.PersonId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmAttendanceLine>().HasOne<MmAttendance>().WithMany().HasForeignKey(x=>x.AttendanceId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmApproval>().HasOne<MmAttendance>().WithMany().HasForeignKey(x=>x.AttendanceId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmWorkNoticeMember>().HasOne<MmWorkNotice>().WithMany().HasForeignKey(x=>x.NoticeId)
+            .OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmPerson>().HasIndex(x=>x.Username).IsUnique();
         b.Entity<MmTeamMember>().HasIndex(x=>new{x.TeamId,x.PersonId}).IsUnique();
         b.Entity<MmAssignment>().HasIndex(x=>new{x.GroupId,x.PersonId}).IsUnique();
