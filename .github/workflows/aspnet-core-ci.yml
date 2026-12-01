@@ -43,10 +43,16 @@ jobs:
           echo "::add-mask::$password"
           echo "SMOKE_ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
           docker compose run --rm -e BootstrapAdmin__Email=qa@example.test -e BootstrapAdmin__Password="$password" app --migrate
+      - name: Bootstrap isolated Cytech Manpower administrator
+        run: |
+          docker compose run --rm -e ManpowerBootstrap__Username=qa-manpower -e ManpowerBootstrap__Password="$SMOKE_ADMIN_PASSWORD" -e ManpowerBootstrap__Name="QA Manpower Administrator" app --bootstrap-manpower
       - name: Start and verify MVC application
         run: |
           docker compose up -d app
           python scripts/smoke_release.py
+      - name: Verify Cytech Manpower end-to-end workflows
+        run: |
+          MANPOWER_SMOKE_PASSWORD="$SMOKE_ADMIN_PASSWORD" python scripts/smoke_manpower.py
       - name: Check responsive public layouts
         run: |
           python -m venv /tmp/cy-layout
