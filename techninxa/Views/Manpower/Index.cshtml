@@ -159,6 +159,12 @@
       <div><p class="mm-eyebrow">LIVE WORKSPACE / @Model.Role(selected.Id).ToUpperInvariant()</p><h2>@selected.Name</h2><p>@selected.Description</p></div>
      </div>
      <div class="mm-pills"><span class="mm-pill">@Model.GroupMembers(selected.Id).Count() members</span><span class="mm-pill">@Model.GroupReports(selected.Id).Count() attendance reports</span></div>
+     @if(!Model.GroupMembers(selected.Id).Any()){
+       <div class="mm-action-hint">This workspace has no assigned crew yet.
+        @if(Model.Admin){<a href="#mm-people">Assign people to get started</a>}
+        else{<span>Ask an administrator to assign team members.</span>}
+       </div>
+     }
      <div class="mm-workspace-actions">
       <span class="mm-workspace-context">Choose a tab to work on one task at a time.</span>
       @if(Model.Admin){<a href="#mm-people" class="mm-button secondary">Manage people &amp; roles</a>}
@@ -345,8 +351,12 @@
   }
  }
  @if(tab=="teams"){
+  <div class="mm-crm-commandbar">
+   <div><p class="mm-eyebrow">TEAM DIRECTORY</p><h2>Workforce teams</h2><p>Browse teams first, then create or change memberships as needed.</p></div>
+   @if(Model.Admin){<button type="button" class="mm-button" data-mm-reveal-details="mm-create-team" aria-controls="mm-create-team" aria-expanded="false">+ New team</button>}
+  </div>
   @if(Model.Admin){
-   <details class="mm-card" open><summary>+ Create team</summary>
+   <details class="mm-card mm-crm-editor" id="mm-create-team"><summary>Create a team and assign workers</summary>
     <form action="/manpower/teams/save" method="post" class="mm-form">@Html.AntiForgeryToken()
      <label>Team name<input name="name" required maxlength="140"/></label><label>Description<textarea name="description" maxlength="1000"></textarea></label>
      <fieldset class="mm-member-picker" data-mm-member-picker><legend>Select registered workers</legend>
@@ -380,8 +390,12 @@
   </div>
  }
  @if(tab=="notices"){
+  <div class="mm-crm-commandbar">
+   <div><p class="mm-eyebrow">FIELD COMMUNICATION</p><h2>Public work notices</h2><p>View current reporting instructions and assignments. Publish a new notice when required.</p></div>
+   @if(Model.CanWorkNotice){<button type="button" class="mm-button" data-mm-reveal-details="mm-create-notice" aria-controls="mm-create-notice" aria-expanded="false">+ Publish work notice</button>}
+  </div>
   @if(Model.CanWorkNotice){
-   <details class="mm-card" open><summary>+ Publish company work notice</summary>
+   <details class="mm-card mm-crm-editor" id="mm-create-notice"><summary>New company work notice</summary>
     <form action="/manpower/notices/save" method="post" class="mm-form">@Html.AntiForgeryToken()
      <div class="mm-two"><label>Company name<input name="company" maxlength="160" required/></label><label>Work location<input name="location" maxlength="250" required/></label></div>
      <div class="mm-two"><label>Work date<input type="date" name="workDate" required value="@DateTime.Today.ToString("yyyy-MM-dd")"/></label><label>Reporting time<input type="time" name="reportingTime" required value="08:00"/></label></div>
