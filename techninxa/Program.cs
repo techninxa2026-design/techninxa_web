@@ -14,7 +14,8 @@ using Techninxa.Manpower;
 
 var migrateOnly = args.Contains("--migrate");
 var resetAdmin = args.Contains("--reset-admin");
-var builder = WebApplication.CreateBuilder(args.Where(x => x is not ("--migrate" or "--reset-admin")).ToArray());
+var createManpowerAdmin = args.Contains("--create-manpower-admin");
+var builder = WebApplication.CreateBuilder(args.Where(x => x is not ("--migrate" or "--reset-admin" or "--create-manpower-admin")).ToArray());
 var connection = builder.Configuration.GetConnectionString("DefaultConnection");
 if (string.IsNullOrWhiteSpace(connection))
     throw new InvalidOperationException("Set ConnectionStrings__DefaultConnection.");
@@ -92,9 +93,17 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 var app = builder.Build();
-if (migrateOnly || resetAdmin)
+if (migrateOnly || resetAdmin || createManpowerAdmin)
 {
+    if (createManpowerAdmin && (migrateOnly || resetAdmin))
+        throw new InvalidOperationException("Manpower admin provisioning must run as a separate command.");
     await using var scope = app.Services.CreateAsyncScope();
+    if (createManpowerAdmin)
+    {
+        var manpowerDb = scope.ServiceProvider.GetRequiredService<ManpowerDbContext>();
+        await ManpowerAdminProvisioning.CreateAsync(manpowerDb, app.Configuration);
+        return;
+    }
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     if (migrateOnly)
     {
