@@ -1,6 +1,19 @@
 (() => {
   'use strict';
 
+  for (const control of document.querySelectorAll('[data-mm-reveal-password]')) {
+    const field = document.getElementById(control.getAttribute('aria-controls'));
+    if (!field) continue;
+    control.addEventListener('click', () => {
+      const visible = field.type === 'password';
+      field.type = visible ? 'text' : 'password';
+      control.textContent = visible ? 'Hide' : 'Show';
+      control.setAttribute('aria-pressed', String(visible));
+      control.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+      field.focus({preventScroll:true});
+    });
+  }
+
   // A single touch/keyboard-friendly member picker replaces Ctrl/Cmd multi-select.
   // Values retain the existing MVC field names: personIds and members.
   for (const picker of document.querySelectorAll('[data-mm-member-picker]')) {
