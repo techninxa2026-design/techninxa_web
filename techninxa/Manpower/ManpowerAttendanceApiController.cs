@@ -73,7 +73,7 @@ public sealed class ManpowerAttendanceApiController(ApplicationDbContext db,Manp
             ManpowerAccess.Audit(db,Id,"AttendancePublished","Attendance",report.Id,
                 "PTW "+proof.Code+" / "+form.Date);
             await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
-            cache.Consume(form.PermitToken);
+            cache.Consume(form.PermitToken??"");
             await hub.Clients.Group("manpower-"+groupId).SendAsync("GroupUpdate",
                 new{kind="attendance",groupId,id=report.Id},ct);
             return Ok(new{report.Id,report.PermitCode,date=report.WorkDate});
@@ -81,7 +81,7 @@ public sealed class ManpowerAttendanceApiController(ApplicationDbContext db,Manp
         catch
         {
             try{System.IO.File.Delete(destination);}catch(IOException){}
-            cache.Consume(form.PermitToken);
+            cache.Consume(form.PermitToken??"");
             throw;
         }
     }
