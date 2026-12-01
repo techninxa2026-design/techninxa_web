@@ -158,12 +158,12 @@ public sealed class ManpowerPermitReader(IConfiguration config, IWebHostEnvironm
                 Math.Abs(n.Top-t.Top)<page.Height*.024 &&
                 n.Text.TrimEnd('.').Equals("No",StringComparison.OrdinalIgnoreCase)));
         if(label==null)return false;
-        var left=Math.Clamp(label.Left+(int)(page.Width*.027),0,page.Width-1);
-        var top=Math.Clamp(label.Top+(int)(page.Height*.049),0,page.Height-1);
-        var width=Math.Min((int)(page.Width*.17),page.Width-left);
-        var height=Math.Min((int)(page.Height*.051),page.Height-top);
-        if(width<70||height<42)return false;
-        area=(left,top,width,height);
+        var cropLeft=Math.Clamp(label.Left+(int)(page.Width*.027),0,page.Width-1);
+        var cropTop=Math.Clamp(label.Top+(int)(page.Height*.049),0,page.Height-1);
+        var cropWidth=Math.Min((int)(page.Width*.17),page.Width-cropLeft);
+        var cropHeight=Math.Min((int)(page.Height*.051),page.Height-cropTop);
+        if(cropWidth<70||cropHeight<42)return false;
+        area=(cropLeft,cropTop,cropWidth,cropHeight);
         return true;
     }
 
