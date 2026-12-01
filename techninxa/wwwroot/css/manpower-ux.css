@@ -213,3 +213,9 @@ body:not(.mm-print-body){-webkit-font-smoothing:antialiased;text-rendering:optim
  .mm-quick-grid .mm-tile small{font-size:10px}
  .mm-tile-corner{right:13px;top:13px;font-size:16px}
 }
+
+.mm-password-entry{position:relative;display:flex;align-items:center;min-width:0}
+.mm-password-entry input{width:100%;padding-right:70px!important;min-width:0}
+.mm-password-reveal{position:absolute;right:7px;top:50%;transform:translateY(-50%);border:1px solid #dbe7ee;background:#f1f6f9;color:#345c72;border-radius:8px;min-height:35px;padding:7px 12px;font-size:11px;font-weight:800;cursor:pointer}
+.mm-password-reveal:hover{background:#e6eff5}
+.mm-password-reveal:focus-visible{outline:3px solid #f6ac8b;outline-offset:2px}
