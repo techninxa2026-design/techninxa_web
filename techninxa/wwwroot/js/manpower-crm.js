@@ -4,6 +4,26 @@
 (() => {
   'use strict';
 
+  // Record pages show their data first. Advanced creation forms open only
+  // after an explicit action and remain fully usable without JavaScript.
+  for (const trigger of document.querySelectorAll('[data-mm-reveal-details]')) {
+    const panel = document.getElementById(trigger.dataset.mmRevealDetails);
+    if (!panel || panel.tagName !== 'DETAILS') continue;
+    const sync = () => trigger.setAttribute('aria-expanded', String(panel.open));
+    trigger.addEventListener('click', () => {
+      panel.open = !panel.open;
+      sync();
+      if (panel.open) {
+        panel.scrollIntoView({block: 'nearest', behavior: 'auto'});
+        panel.querySelector('input:not([type="hidden"]),textarea,select')?.focus({preventScroll: true});
+      } else {
+        trigger.focus();
+      }
+    });
+    panel.addEventListener('toggle', sync);
+    sync();
+  }
+
   const tablist = document.querySelector('.mm-section-tabs[role="tablist"]');
   if (!tablist) return;
   const tabs = [...tablist.querySelectorAll('[role="tab"][aria-controls]')];
