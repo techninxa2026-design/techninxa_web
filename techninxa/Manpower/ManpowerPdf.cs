@@ -132,10 +132,12 @@ public sealed class ManpowerPdf(ApplicationDbContext db,ManpowerOcr ocr,IConfigu
             if(!File.Exists(path)){Text("Photograph missing from local storage.",Red,true);return;}
             try
             {
-                using var image=XImage.FromStream(()=>File.OpenRead(path));
+                using var stream=File.OpenRead(path);
+                using var image=XImage.FromStream(stream);
                 var ratio=Math.Min((_page.Width.Point-64)/image.PointWidth,
                     (_page.Height.Point-_y-42)/image.PointHeight);
-                var width=image.PointWidth*ratio,height=image.PointHeight*ratio;
+                var width=image.PointWidth*ratio;
+                var height=image.PointHeight*ratio;
                 _g.DrawImage(image,32,_y,width,height);_y+=height+8;
             }
             catch(Exception){Text("Unable to embed this image; verify stored photo.",Red,true);}
