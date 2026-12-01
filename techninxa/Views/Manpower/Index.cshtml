@@ -1,0 +1,23 @@
+@{
+    Layout = null;
+    ViewData["Title"] = "Cytech Manpower Management";
+}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#071A2E" />
+    <meta name="description" content="Cytech Engineering workforce, team, site attendance and payroll workspace."/>
+    <title>CYTECH / Manpower Management</title>
+    <link rel="icon" type="image/jpeg" href="/assets/cytechlogo.jpg" />
+    <link rel="stylesheet" href="~/css/manpower.css" asp-append-version="true" />
+</head>
+<body>
+    <form id="mp-antiforgery" aria-hidden="true" hidden>@Html.AntiForgeryToken()</form>
+    <div id="mp-app"><div class="mp-loading"><span class="mp-spinner"></span> Loading Cytech workspace…</div></div>
+    <div id="mp-toast" aria-live="polite" role="status"></div>
+    <script src="https://cdn.jsdelivr.net/npm/@@microsoft/signalr@@10.0.0/dist/browser/signalr.min.js" defer></script>
+    <script src="~/js/manpower.js" asp-append-version="true" defer></script>
+</body>
+</html>

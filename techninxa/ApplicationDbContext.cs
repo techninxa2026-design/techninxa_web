@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Techninxa.Models;
+using Techninxa.Manpower;
 using techninxa.Models;
 
 namespace Techninxa;
@@ -33,6 +34,21 @@ public class ApplicationDbContext : DbContext
 
 	public DbSet<CatalogueProduct> CatalogueProducts { get; set; }
 
+	public DbSet<MmUser> MmUsers => Set<MmUser>();
+	public DbSet<MmTeam> MmTeams => Set<MmTeam>();
+	public DbSet<MmTeamUser> MmTeamUsers => Set<MmTeamUser>();
+	public DbSet<MmGroup> MmGroups => Set<MmGroup>();
+	public DbSet<MmGroupUser> MmGroupUsers => Set<MmGroupUser>();
+	public DbSet<MmMessage> MmMessages => Set<MmMessage>();
+	public DbSet<MmComplaint> MmComplaints => Set<MmComplaint>();
+	public DbSet<MmWorkNotice> MmWorkNotices => Set<MmWorkNotice>();
+	public DbSet<MmNoticeUser> MmNoticeUsers => Set<MmNoticeUser>();
+	public DbSet<MmAttendance> MmAttendances => Set<MmAttendance>();
+	public DbSet<MmAttendanceItem> MmAttendanceItems => Set<MmAttendanceItem>();
+	public DbSet<MmApproval> MmApprovals => Set<MmApproval>();
+	public DbSet<MmSettings> MmSettings => Set<MmSettings>();
+	public DbSet<MmAudit> MmAudits => Set<MmAudit>();
+
 	public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
 		: base((DbContextOptions)(object)options)
 	{
@@ -41,6 +57,7 @@ public class ApplicationDbContext : DbContext
 	protected override void OnModelCreating(ModelBuilder modelBuilder)
 	{
 		base.OnModelCreating(modelBuilder);
+		ManpowerSchema.Configure(modelBuilder);
 		modelBuilder.Entity<CatalogueProduct>().HasIndex(product => product.Slug).IsUnique();
 		modelBuilder.Entity<Project>().HasMany<ProjectMedia>((Expression<Func<Project, IEnumerable<ProjectMedia>>>)((Project p) => p.Media)).WithOne((Expression<Func<ProjectMedia, Project>>)((ProjectMedia m) => m.Project))
 			.HasForeignKey((Expression<Func<ProjectMedia, object>>)((ProjectMedia m) => m.ProjectId))

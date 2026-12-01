@@ -1,4 +1,7 @@
 name: ASP.NET Core MVC CI
+concurrency:
+  group: mvc-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 on:
   push:
     branches: [main, 'release/**']
@@ -18,6 +21,8 @@ jobs:
           dotnet-version: '10.0.x'
       - run: python scripts/verify_catalogue_media.py
       - run: python scripts/verify_it_iot_media.py
+      - name: Validate manpower client JavaScript syntax
+        run: node --check techninxa/wwwroot/js/manpower.js
       - run: dotnet restore techninxa.sln
       - run: dotnet build techninxa.sln -c Release --no-restore
       - run: dotnet publish techninxa/techninxa.csproj -c Release --no-restore -o /tmp/publish
@@ -41,10 +46,17 @@ jobs:
           echo "::add-mask::$password"
           echo "SMOKE_ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
           docker compose run --rm -e BootstrapAdmin__Email=qa@example.test -e BootstrapAdmin__Password="$password" app --migrate
+      - name: Bootstrap isolated Cytech Manpower administrator
+        run: |
+          docker compose run --rm -e ManpowerBootstrap__Username=qa-manpower -e ManpowerBootstrap__Password="$SMOKE_ADMIN_PASSWORD" -e ManpowerBootstrap__Name="QA Manpower Administrator" app --bootstrap-manpower
       - name: Start and verify MVC application
         run: |
           docker compose up -d app
           python scripts/smoke_release.py
+      - name: Verify Cytech Manpower end-to-end workflows
+        run: |
+          python -m pip -q install pillow==11.3.0
+          MANPOWER_SMOKE_PASSWORD="$SMOKE_ADMIN_PASSWORD" python scripts/smoke_manpower.py
       - name: Check responsive public layouts
         run: |
           python -m venv /tmp/cy-layout
@@ -102,6 +114,9 @@ jobs:
                   page.wait_for_function("el => !el.classList.contains('is-entering')", arg=row.element_handle())
               browser.close()
           PY
+      - name: Check Cytech Manpower browser workflows
+        run: |
+          MANPOWER_SMOKE_PASSWORD="$SMOKE_ADMIN_PASSWORD" /tmp/cy-layout/bin/python scripts/verify_manpower_ui.py
       - uses: actions/upload-artifact@v4
         with:
           name: cytech-layout-previews

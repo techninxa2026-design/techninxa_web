@@ -17,6 +17,7 @@ services:
     volumes:
       - app-uploads:/app/wwwroot/uploads
       - app-keys:/var/lib/techninxa/keys
+      - manpower-data:/app/data/manpower
     depends_on:
       db:
         condition: service_healthy
@@ -49,3 +50,4 @@ volumes:
   app-uploads:
   app-keys:
   sql-data:
+  manpower-data:
