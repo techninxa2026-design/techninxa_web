@@ -1,0 +1,34 @@
+@using Techninxa.Manpower
+@model ManpowerPage
+@{
+ Layout=null;
+ var today=Model.DailyReports.ToList();
+ var present=today.Sum(a=>Model.Members(a).Count(l=>l.Present));
+ var absent=today.Sum(a=>Model.Members(a).Count(l=>!l.Present));
+ var hours=today.Sum(a=>Model.Members(a).Sum(l=>l.Hours));
+ var overtime=today.Sum(a=>Model.Members(a).Sum(l=>l.OvertimeHours));
+}
+<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Cytech Attendance @Model.Date.ToString("yyyy-MM-dd")</title><link rel="stylesheet" href="/css/manpower.css"/></head>
+<body class="mm-print-body"><header class="mm-print-toolbar"><a href="/manpower?tab=records">← Attendance records</a><button class="mm-button" onclick="window.print()">Print / Save PDF</button></header>
+<main class="mm-paper">
+ <div class="mm-print-brand"><div><b>⬡ CYTECH ENGINEERING</b><small>OFFICIAL DAILY ATTENDANCE REGISTER</small></div><strong>@Model.Date.ToString("dd MMMM yyyy")</strong></div>
+ <h1>Daily attendance report</h1><p>Scope: @(Model.SelectedGroupId==null?"All work groups":Model.Groups.FirstOrDefault(g=>g.Id==Model.SelectedGroupId)?.Name??"Selected group")</p>
+ <p class="mm-muted">Generated @DateTime.Now.ToString("dd MMM yyyy HH:mm") · Admin / Cytech Engineering</p>
+ <div class="mm-print-stats"><span><b>@today.Count</b> Groups</span><span><b>@present</b> Present*</span><span><b>@absent</b> Absent*</span><span><b>@hours h</b> Total hours</span><span><b>@overtime h</b> Overtime</span></div>
+ <p class="mm-muted mm-small">*Count of worker-group entries; workers assigned to multiple groups may appear more than once. Only current attendance per group and date.</p>
+ @foreach(var a in today){
+  <section class="mm-print-section">
+   <h2>@a.GroupName</h2><p>Published by @a.PublisherName · @a.PublishedAtUtc.ToString("dd MMM yyyy HH:mm") UTC</p>
+   <p><b>Work Permit:</b> @a.PermitCode · <a href="/manpower/attendance/@a.Id/permit" target="_blank">Open original document</a></p>
+   @if(Model.Engineers(a).Any()){<p class="mm-approved">ENGINEER APPROVED — @string.Join(", ",Model.Engineers(a).Select(e=>e.EngineerName+" ("+e.ApprovedAtUtc.ToString("dd MMM yyyy HH:mm")+" UTC)"))</p>}
+   else{<p class="mm-not-approved">NOT YET APPROVED</p>}
+   <table><thead><tr><th>Member</th><th>Status</th><th>Regular hours</th><th>Overtime</th><th>Total hours</th></tr></thead>
+    <tbody>@foreach(var l in Model.Members(a)){<tr><td>@l.PersonName</td><td>@(l.Present?"Present":"Absent")</td><td>@l.RegularHours</td><td>@l.OvertimeHours</td><td>@l.Hours</td></tr>}</tbody></table>
+   <p><b>Group total:</b> @Model.Members(a).Count(l=>l.Present) present · @Model.Members(a).Count(l=>!l.Present) absent · @Model.Members(a).Sum(l=>l.Hours) hours · @Model.Members(a).Sum(l=>l.OvertimeHours)h OT</p>
+  </section>
+ }
+ @if(!today.Any()){<p>No attendance published for this date and group.</p>}
+ <p class="mm-signatures">Prepared by: _______________________ &nbsp;&nbsp; Reviewed by: _______________________</p>
+ <p class="mm-muted mm-small">Engineer approval confirms review of attendance records. It does not independently certify Work Permit validity.</p>
+</main></body></html>
