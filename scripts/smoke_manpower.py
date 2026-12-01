@@ -6,7 +6,7 @@ import json
 import time
 import urllib.request
 import urllib.error
-from http.cookiejar import CookieJar
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from io import BytesIO
 from PIL import Image, ImageDraw, ImageFont
 
@@ -16,10 +16,15 @@ ADMIN_PASSWORD = os.environ.get("MANPOWER_SMOKE_PASSWORD", "")
 assert ADMIN_PASSWORD, "Set MANPOWER_SMOKE_PASSWORD in the isolated smoke environment"
 
 
+class LoopbackPolicy(DefaultCookiePolicy):
+    def __init__(self):
+        super().__init__(secure_protocols=("https","wss","http"))
+
+
 class Session:
     def __init__(self):
         self.client = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(CookieJar()))
+            urllib.request.HTTPCookieProcessor(CookieJar(policy=LoopbackPolicy())))
         self.csrf = ""
         page = self.request("GET", "/manpower", expected=200, parse=False).decode()
         assert "manpower.js" in page and "__RequestVerificationToken" in page
@@ -29,7 +34,7 @@ class Session:
 
     def request(self, method, path, obj=None, expected=200, parse=True):
         payload = json.dumps(obj).encode() if obj is not None else None
-        headers = {"Accept": "application/json"}
+        headers = {"Accept": "application/json", "X-Forwarded-Proto": "https"}
         if payload is not None:
             headers["Content-Type"] = "application/json"
         if method != "GET":
@@ -65,7 +70,8 @@ class Session:
         data = head + data + f"\r\n--{boundary}--\r\n".encode()
         req = urllib.request.Request(BASE+path, data=data, method="POST",
               headers={"Content-Type": f"multipart/form-data; boundary={boundary}",
-                       "RequestVerificationToken": self.csrf})
+                       "RequestVerificationToken": self.csrf,
+                       "X-Forwarded-Proto": "https"})
         try:
             with self.client.open(req,timeout=25) as response:
                 status,payload=response.status,response.read()
