@@ -75,3 +75,62 @@ Run this in Bash on the Kali host, from the site source directory. Use an existi
 ```
 
 Sign in at <https://cytechbd.com/AdminAccess>. The dashboard links to **Manage Products**, portfolio projects, team members, time slots, holidays, meetings and client inquiries. Company chat uses its separate configured login.
+
+
+## Safe existing-site manpower update (cytechbd.com)
+
+Your already-live installation is at /srv/CYTECH_HOSTING/ASP.NET/cytechbd.com/source.
+It uses the existing Docker Compose project techninxa_web, SQL Server, uploads,
+encryption keys, Cloudflare Tunnel and port 8105. Do NOT create a second Compose
+project, reset the administrator, replace the SQL data volume, or run down -v.
+
+On the Kali laptop:
+
+~~~bash
+cd /srv/CYTECH_HOSTING/ASP.NET/cytechbd.com/source
+git fetch origin
+git switch main
+git pull --ff-only origin main
+bash -n scripts/deploy-manpower-kali.sh
+bash scripts/deploy-manpower-kali.sh
+~~~
+
+The checked-in deployment script refuses to proceed unless:
+- The existing app and db containers belong to project techninxa_web and run.
+- SQL Server, app uploads and encryption keys have persistent Docker volumes.
+- APP_CONNECTION_STRING points to the existing internal db service.
+- AllowedHosts contains cytechbd.com and the original site passes readiness.
+
+Before any rebuild or migration, the script backs up the existing private
+.env, uploads, DataProtection keys, any prior Manpower evidence, and makes a
+SQL Server native BACKUP DATABASE using WITH CHECKSUM. It runs RESTORE
+VERIFYONLY, copies the backup to the Kali host, verifies its SHA-256 and
+retains the old application image under a timestamped tag. It then builds
+the new .NET 10 app (with Tesseract English OCR and ImageMagick), applies
+EF Core migrations to both DB contexts without resetting the admin, and
+recreates only the app container. It keeps the original db and volumes.
+
+Backups are stored in a timestamped folder under the current user's
+~/cytech-deployment-backups directory (or wherever you securely copy them).
+Copy that folder off the laptop as well; a same-disk backup does not
+protect against whole-device failure.
+
+After success, verify:
+
+~~~bash
+docker compose -p techninxa_web ps
+curl -fsS http://127.0.0.1:8105/health/ready
+curl -I https://cytechbd.com/manpower
+docker compose -p techninxa_web logs --tail=100 app
+~~~
+
+Also test registration, role-scoped group visibility, chat, public work
+notices, real permit OCR (printed 16385 sample), attendance, engineer
+approval, payroll and print pages through HTTPS. The readiness probes
+do not replace functional acceptance tests. The web portal is persisted
+in SQL Server, but does NOT yet synchronize offline Flutter phone data.
+
+CAUTION: A schema migration cannot be safely undone only by switching the
+Docker image tag. For full rollback, use the saved image together with a
+tested SQL Server database and attachment restore. Review these backups
+before any manual restoration.
