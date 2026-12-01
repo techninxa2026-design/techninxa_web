@@ -10,7 +10,8 @@ namespace Techninxa.Manpower;
 [Authorize(AuthenticationSchemes="Manpower")]
 [AutoValidateAntiforgeryToken]
 public sealed class ManpowerAttendanceApiController(ApplicationDbContext db,ManpowerOcr ocr,
-    ManpowerScanCache cache,IHubContext<ManpowerHub> hub):ControllerBase
+    ManpowerScanCache cache,IHubContext<ManpowerHub> hub,
+    ILogger<ManpowerAttendanceApiController> logger):ControllerBase
 {
     private int Id=>ManpowerAccess.Id(User);
     private Task<bool> Admin(CancellationToken ct)=>ManpowerAccess.Admin(db,Id,ct);
@@ -57,6 +58,7 @@ public sealed class ManpowerAttendanceApiController(ApplicationDbContext db,Manp
         var destination=Path.Combine(folder,fileName);
         try{System.IO.File.Move(proof.TemporaryFile,destination);}
         catch(IOException){return Conflict(new{error="Unable to store the scanned photo. Scan again."});}
+        var committed=false;
         try
         {
             await using var tx=await db.Database.BeginTransactionAsync(ct);
@@ -73,14 +75,24 @@ public sealed class ManpowerAttendanceApiController(ApplicationDbContext db,Manp
             ManpowerAccess.Audit(db,Id,"AttendancePublished","Attendance",report.Id,
                 "PTW "+proof.Code+" / "+form.Date);
             await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
+            committed=true;
             cache.Consume(form.PermitToken??"");
-            await hub.Clients.Group("manpower-"+groupId).SendAsync("GroupUpdate",
-                new{kind="attendance",groupId,id=report.Id},ct);
+            try
+            {
+                await hub.Clients.Group("manpower-"+groupId).SendAsync("GroupUpdate",
+                    new{kind="attendance",groupId,id=report.Id},ct);
+            }
+            catch(Exception ex) when(!ct.IsCancellationRequested)
+            {
+                logger.LogWarning(ex,"Attendance {AttendanceId} saved but SignalR delivery failed.",report.Id);
+            }
             return Ok(new{report.Id,report.PermitCode,date=report.WorkDate});
         }
         catch
         {
-            try{System.IO.File.Delete(destination);}catch(IOException){}
+            // Never delete a permit photo if its SQL record already committed.
+            if(!committed)
+                try{System.IO.File.Delete(destination);}catch(IOException){}
             cache.Consume(form.PermitToken??"");
             throw;
         }
