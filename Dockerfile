@@ -7,8 +7,10 @@ RUN dotnet publish techninxa/techninxa.csproj -c Release --no-restore -o /out /p
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/ .
-RUN mkdir -p /app/wwwroot/uploads /var/lib/techninxa/keys && chown -R app:app /app/wwwroot/uploads /var/lib/techninxa
+RUN mkdir -p /app/wwwroot/uploads /app/App_Data/Manpower/Permits /var/lib/techninxa/keys && chown -R app:app /app/wwwroot/uploads /app/App_Data /var/lib/techninxa
 USER app
 ENV ASPNETCORE_HTTP_PORTS=8080 ASPNETCORE_ENVIRONMENT=Production TZ=Asia/Dhaka
 EXPOSE 8080
