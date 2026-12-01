@@ -190,7 +190,7 @@
       </article>
      }
      </div>
-     <form action="/manpower/groups/message" method="post" class="mm-chat-compose">@Html.AntiForgeryToken()
+     <form action="/manpower/groups/message" method="post" class="mm-chat-compose" data-mm-chat-ajax>@Html.AntiForgeryToken()
       <input type="hidden" name="groupId" value="@selected.Id"/>
       <input name="text" maxlength="3000" required aria-label="Message to group" autocomplete="off" placeholder="Write a message to your team…"/>
       <button class="mm-button" type="submit">Send message</button>
