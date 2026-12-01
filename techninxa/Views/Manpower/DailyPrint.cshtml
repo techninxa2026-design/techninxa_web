@@ -29,6 +29,12 @@
   </section>
  }
  @if(!today.Any()){<p>No attendance published for this date and group.</p>}
+ @foreach(var a in today.Where(x=>!string.IsNullOrWhiteSpace(x.PermitPhotoPath))){
+  <section class="mm-print-section mm-attachment">
+   <h2>Work Permit attachment — @a.GroupName</h2><p>PTW @a.PermitCode · @a.WorkDate.ToString("dd MMM yyyy")</p>
+   <img src="/manpower/attendance/@a.Id/permit" alt="Full Work Permit scanned photo, code @a.PermitCode"/>
+  </section>
+ }
  <p class="mm-signatures">Prepared by: _______________________ &nbsp;&nbsp; Reviewed by: _______________________</p>
  <p class="mm-muted mm-small">Engineer approval confirms review of attendance records. It does not independently certify Work Permit validity.</p>
 </main></body></html>
