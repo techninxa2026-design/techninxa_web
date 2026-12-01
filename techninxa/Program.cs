@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication;
 using System.Net;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using System.Threading.RateLimiting;
