@@ -227,7 +227,7 @@ assert len(sup_token)>30
 worker_boot=api("GET","/bootstrap",bearer=sup_token)
 assert any(g["id"]==group_id for g in worker_boot["groups"])
 assert worker_boot["user"]["isAdmin"] is False
-assert api("POST","/teams",{"name":"Unauthorized team","description":"", "memberIds":[]},
+api("POST","/teams",{"name":"Unauthorized team","description":"", "memberIds":[]},
     bearer=sup_token,expected=403)
 outsider_token=api("POST","/auth/login",
     {"username":outsider[2],"password":"SmokePassword#2026"})["token"]
