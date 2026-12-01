@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.RateLimiting;
+using Techninxa.Services;
 using Techninxa.Manpower;
 
 namespace techninxa.Controllers;
@@ -31,11 +33,12 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
     private IActionResult Denied()=>StatusCode(403,"You do not have permission for this action.");
     private IActionResult Back(string tab="home",Guid? groupId=null)=>
         RedirectToAction("Index",new{tab,groupId});
-    private bool Member(Guid group)=>Admin||UserId!=null&&db.Assignments.Any(a=>a.GroupId==group&&a.PersonId==UserId);
+    private bool Member(Guid group)=>Admin||UserId!=null&&db.Groups.Any(g=>g.Id==group&&!g.IsArchived)&&
+        db.Assignments.Any(a=>a.GroupId==group&&a.PersonId==UserId);
     private string Role(Guid group)=>Admin?"admin":db.Assignments.Where(a=>a.GroupId==group&&a.PersonId==UserId)
         .Select(a=>a.Role).FirstOrDefault()??"";
-    private bool Supervisor(Guid group)=>Admin||Role(group)=="supervisor";
-    private bool Engineer(Guid group)=>!Admin&&Role(group)=="engineer";
+    private bool Supervisor(Guid group)=>Admin||Member(group)&&Role(group)=="supervisor";
+    private bool Engineer(Guid group)=>!Admin&&Member(group)&&Role(group)=="engineer";
     private bool NoticePublisher()=>Admin||UserId!=null&&db.Assignments.Any(a=>a.PersonId==UserId&&a.Role=="supervisor");
 
     [HttpGet("login")]
@@ -44,6 +47,7 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
     public IActionResult Register()=>SignedIn?RedirectToAction("Index"):View("Register");
 
     [HttpPost("register")]
+    [EnableRateLimiting("public-write")]
     [RequestSizeLimit(16384)]
     public async Task<IActionResult> Register(string name,string username,string password) {
         name=(name??"").Trim();username=(username??"").Trim().ToLowerInvariant();
@@ -62,6 +66,7 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
         return RedirectToAction("Index");
     }
     [HttpPost("login")]
+    [EnableRateLimiting("login")]
     public async Task<IActionResult> Login(string username,string password) {
         var candidate=(username??"").Trim().ToLowerInvariant();
         var worker=await db.People.SingleOrDefaultAsync(p=>p.Username==candidate&&p.IsActive);
@@ -174,7 +179,7 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
         if(g==null){g=new MmGroup();db.Groups.Add(g);}
         g.Name=name.Trim();g.Description=(description??"").Trim()[..Math.Min((description??"").Trim().Length,1000)];
         if(image is {Length:>0}) {
-            if(image.Length>5*1024*1024 || image.ContentType is not ("image/jpeg" or "image/png" or "image/webp"))
+            if(ManagedUploads.ImageError(image)!=null)
                 return BadRequest("Group image must be JPG, PNG or WEBP, maximum 5MB.");
             var ext=image.ContentType switch {"image/jpeg"=>".jpg","image/png"=>".png",_=>".webp"};
             var baseDir=Path.Combine(reader.EvidenceRoot,"groups");Directory.CreateDirectory(baseDir);
@@ -336,6 +341,7 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
         var report=await db.Attendance.FindAsync(reportId);
         if(report==null)return NotFound();
         if(Admin||UserId==null||report.IsSuperseded||report.PublishedById==UserId||
+           !await db.Groups.AnyAsync(g=>g.Id==report.GroupId&&!g.IsArchived)||
            !await db.Assignments.AnyAsync(a=>a.GroupId==report.GroupId&&a.PersonId==UserId&&a.Role=="engineer"))
             return Denied();
         await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
