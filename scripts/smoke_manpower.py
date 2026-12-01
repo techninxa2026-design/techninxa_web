@@ -19,7 +19,7 @@ class Session:
         self.client = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(CookieJar()))
         self.csrf = ""
-        page = self.request("GET", "/manpower", expected=200, parse=False)
+        page = self.request("GET", "/manpower", expected=200, parse=False).decode()
         assert "manpower.js" in page and "__RequestVerificationToken" in page
         match = re.search(r'name="__RequestVerificationToken"[^>]*value="([^"]+)"', page)
         assert match, "Antiforgery token missing from Razor shell"
@@ -41,7 +41,7 @@ class Session:
             code, content = e.code, e.read()
         assert code == expected, (method, path, code, expected, content[:700])
         if not parse:
-            return content.decode()
+            return content
         if not content:
             return {}
         try:
@@ -161,7 +161,7 @@ assert admin.request("GET", "/manpower/api/admin/reports/daily.pdf?date=2026-12-
 # Print a month with no attendance; it must still be a valid PDF.
 pdf = admin.request("GET", "/manpower/api/admin/reports/monthly.pdf?year=2026&month=12",
                     parse=False)
-assert pdf.startswith("%PDF-"), pdf[:20]
+assert pdf.startswith(b"%PDF-"), pdf[:20]
 
 audit = admin.request("GET", "/manpower/api/admin/audit")
 assert any(item["action"] == "GroupAssignmentsChanged" for item in audit)
