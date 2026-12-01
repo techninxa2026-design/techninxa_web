@@ -4,6 +4,8 @@ Runs against disposable GitHub CI SQL data only. Do not run on production:
 this test registers a worker account in the target database.
 """
 import os
+import struct
+import zlib
 from pathlib import Path
 from uuid import uuid4
 
@@ -121,6 +123,111 @@ def verify_auth(page):
         print("PASS auth", width, flush=True)
 
 
+def sample_permit_photo():
+    # Generate a valid large PNG in pure Python. The simulated OCR response
+    # isolates the browser's file-upload state machine from server-side ML/OCR.
+    width, height = 1024, 800
+    row = bytes([0]) + (bytes([242, 238, 231]) * width)
+    compressed = zlib.compress(row * height)
+    def chunk(tag, payload):
+        content = tag + payload
+        return struct.pack(">I", len(payload)) + content + struct.pack(">I", zlib.crc32(content))
+    return (b"\\x89PNG\\r\\n\\x1a\\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", compressed) + chunk(b"IEND", b""))
+
+
+def verify_admin_journeys(page):
+    for width in (390, 1440):
+        page.set_viewport_size({"width":width,"height":900})
+
+        # Group assignment must be clickable/touch-friendly, not Ctrl/Cmd
+        # multiple select. Selected worker count survives filtering.
+        response = page.goto(BASE + "/manpower?tab=groups")
+        assert response.status == 200
+        assert page.locator(".mm-group-choice").count() > 0
+        assign = page.locator('form[action="/manpower/groups/assign"]').first
+        assert assign.count() == 1, "No group assignment editor available"
+        assign.locator("xpath=..").evaluate("e=>e.open=true")
+        picker = assign.locator("[data-mm-member-picker]")
+        assert picker.is_visible()
+        assert assign.locator("select[multiple]").count() == 0
+        options = picker.locator("input[name=personIds]")
+        assert options.count() > 0, "No team workers available"
+        options.first.check()
+        assert "1 selected" in picker.locator("[data-mm-picker-count]").inner_text()
+        query = picker.locator("[data-mm-picker-search]")
+        query.fill("no-such-worker-ever")
+        assert picker.locator(".mm-picker-option:visible").count() == 0
+        assert options.first.is_checked(), "Filtering must not remove selection"
+        query.fill("")
+        assert picker.locator(".mm-picker-option:visible").count() > 0
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+
+        # Existing complaint status remains selected when editing, rather than
+        # misleadingly resetting to Open.
+        status = page.locator('form[action="/manpower/groups/complaint-status"] select')
+        if status.count():
+            assert status.first.input_value() in ("Open","Under Review","Resolved")
+
+        # Exercise the actual browser OCR UI with a realistic large PNG, while
+        # intercepting the scanning request: do not create payroll records.
+        panel = page.locator(".mm-publish-panel").first
+        assert panel.count() == 1
+        panel.evaluate("e=>e.open=true")
+        file_input = panel.locator('#mm-permit-file')
+        publish = panel.locator('#mm-publish-button')
+        assert publish.is_disabled()
+        observed = []
+        def fake_scan(route):
+            observed.append(route.request.post_data_buffer or b"")
+            route.fulfill(status=200,content_type="application/json",
+                          body='{"code":"16385"}')
+        page.route("**/manpower/attendance/scan",fake_scan)
+        file_input.set_input_files({
+            "name":"site-work-permit.png","mimeType":"image/png",
+            "buffer":sample_permit_photo()
+        })
+        panel.locator('#mm-photo-preview').wait_for(state="visible")
+        panel.locator('#mm-scan-button').click()
+        page.wait_for_function(
+            "() => document.querySelector('#mm-confirmed-code').value === '16385'")
+        assert observed and b'site-work-permit.png' in observed[0], (
+            "Permit photo must actually be included in the scan request")
+        assert panel.locator('#mm-confirm-checkbox').is_enabled()
+        assert publish.is_disabled()
+        panel.locator('#mm-confirm-checkbox').check()
+        assert publish.is_enabled()
+        # Changing the photograph invalidates the prior verified code.
+        file_input.set_input_files({
+            "name":"replacement-permit.png","mimeType":"image/png",
+            "buffer":sample_permit_photo()
+        })
+        assert publish.is_disabled()
+        assert panel.locator('#mm-confirmed-code').input_value() == ""
+        page.unroute("**/manpower/attendance/scan")
+
+        # Admin creates users in either Users or Accounts with an explicit
+        # requested role, not an involuntary Member fallback.
+        response = page.goto(BASE + "/manpower?tab=accounts")
+        assert response.status == 200
+        account = page.locator('form[action="/manpower/workers/save"]:has(input[name="password"])').first
+        assert account.count() > 0
+        account.locator("xpath=..").evaluate("e=>e.open=true")
+        assert account.locator('select[name="requestedRole"]').input_value() == "member"
+        account.locator('select[name="requestedRole"]').select_option("engineer")
+        assert account.locator('select[name="requestedRole"]').input_value() == "engineer"
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+
+        response = page.goto(BASE + "/manpower?tab=teams")
+        assert response.status == 200
+        team_picker = page.locator('form[action="/manpower/teams/save"] [data-mm-member-picker]').first
+        assert team_picker.count() > 0
+        assert team_picker.locator("[data-mm-picker-search]").is_visible()
+
+        print("PASS admin end-user journeys",width,flush=True)
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome")
     try:
@@ -152,6 +259,7 @@ with sync_playwright() as pw:
         page.locator('button[type="submit"]').click()
         page.wait_for_url("**/Dashboard")
         verify(page, "admin", ADMIN_TABS)
+        verify_admin_journeys(page)
         admin.close()
     finally:
         browser.close()
