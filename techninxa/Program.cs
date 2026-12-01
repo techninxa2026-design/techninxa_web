@@ -161,11 +161,14 @@ app.UseRateLimiter();
 app.UseAuthorization();
 app.Map("/error", () => Results.Problem("An unexpected error occurred.", statusCode: 500));
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
-app.MapGet("/health/ready", async (ApplicationDbContext db, CancellationToken ct) =>
+app.MapGet("/health/ready", async (ApplicationDbContext db, ManpowerDbContext manpower, CancellationToken ct) =>
 {
     try
     {
-        if (await db.Database.CanConnectAsync(ct) && !(await db.Database.GetPendingMigrationsAsync(ct)).Any())
+        if (await db.Database.CanConnectAsync(ct)
+            && await manpower.Database.CanConnectAsync(ct)
+            && !(await db.Database.GetPendingMigrationsAsync(ct)).Any()
+            && !(await manpower.Database.GetPendingMigrationsAsync(ct)).Any())
             return Results.Ok(new { status = "ready" });
     }
     catch (Exception) when (!ct.IsCancellationRequested) { }
