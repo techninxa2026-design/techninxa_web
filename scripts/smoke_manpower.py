@@ -10,6 +10,7 @@ import urllib.request
 from datetime import date
 from html import unescape
 from uuid import uuid4
+from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -116,6 +117,14 @@ html=get(admin,"/manpower")
 assert "Accounts &amp; payroll" in html
 assert "Users &amp; roles" in html
 assert "QA Supervisor" in get(admin,"/manpower?tab=users")
+users_page=get(admin,"/manpower?tab=users")
+bad_user,_=request(admin,"/manpower/workers/save",(302,),{
+    "returnTab":"users","name":"A","username":"invalid-user",
+    "password":"SmokePassword#2026","requestedRole":"engineer",
+    TOKEN:token(users_page)})
+assert "users" in bad_user.headers["Location"], (
+    "Invalid Users form must return to Users, not unexpectedly switch to payroll")
+
 first_group_page=get(admin,"/manpower?tab=groups")
 assert "mm-groups-overview" in first_group_page
 assert "mm-onboarding-card" in first_group_page
@@ -402,4 +411,38 @@ api("GET","/auth/me",bearer=eng_token,expected=401)
 archived_payroll=get(admin,"/manpower/print/monthly?month="+DATE[:7])
 assert "QA Engineer" in archived_payroll, "Archived users must retain payroll history."
 assert "QA Engineer" in get(admin,"/manpower?tab=records"), "Historical attendance must survive deletion."
+# Supply disposable test personas for browser acceptance checks. This file
+# stays only on the CI runner and is never included in an artifact or commit.
+browser_engineer=client()
+browser_engineer_username="qa_browser_engineer_"+random
+browser_registration=get(browser_engineer,"/manpower/register")
+request(browser_engineer,"/manpower/register",(302,),{
+    "name":"QA Browser Engineer","username":browser_engineer_username,
+    "password":"SmokePassword#2026","role":"engineer",
+    TOKEN:token(browser_registration)})
+directory=get(admin,"/manpower?tab=accounts")
+new_worker=re.search(
+    r'<input type="hidden" name="id" value="([^"]+)"/><label>Name<input name="name" value="QA Browser Engineer"',
+    directory)
+assert new_worker, "Could not locate new test Engineer in Admin accounts"
+browser_eng_id=new_worker.group(1)
+team_page=get(admin,"/manpower?tab=teams")
+request(admin,"/manpower/teams/save",(302,),[
+    ("name","QA Browser Crew"),("description","Browser role verification"),
+    ("members",browser_eng_id),(TOKEN,token(team_page))])
+for person_id,role in ((browser_eng_id,"engineer"),(member_id,"member")):
+    group_page=get(admin,"/manpower?tab=groups&groupId="+api_group)
+    request(admin,"/manpower/groups/assign",(302,),{
+        "groupId":api_group,"personId":person_id,"role":role,
+        "assignedOn":DATE,TOKEN:token(group_page)})
+Path("/tmp/cy-manpower-browser-personas.json").write_text(json.dumps({
+    "groupId":api_group,
+    "accounts":[
+      {"role":"supervisor","username":sup[2]},
+      {"role":"engineer","username":browser_engineer_username},
+      {"role":"member","username":member[2]},
+    ],
+    "password":"SmokePassword#2026",
+}),encoding="utf-8")
+
 print("Manpower end-to-end smoke passed",flush=True)

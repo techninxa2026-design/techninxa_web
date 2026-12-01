@@ -6,6 +6,12 @@
  var selected=Model.Groups.FirstOrDefault(g=>g.Id==Model.SelectedGroupId)??Model.Groups.FirstOrDefault();
  var tab=Model.Tab;
  var username=Model.Name(Model.UserId);
+ var currentRoles=Model.Assignments.Where(a=>a.PersonId==Model.UserId)
+     .Select(a=>a.Role).Distinct().ToHashSet(StringComparer.OrdinalIgnoreCase);
+ var roleLabel=Model.Admin?"Manpower administrator":
+     currentRoles.Contains("supervisor")&&currentRoles.Contains("engineer")?"Supervisor / Engineer":
+     currentRoles.Contains("supervisor")?"Supervisor":
+     currentRoles.Contains("engineer")?"Engineer":"Member";
  var workerIds=Model.TeamMembers.Select(m=>m.PersonId).Distinct().ToHashSet();
  var money=(Func<decimal,string>)(value=>value.ToString("N2",CultureInfo.InvariantCulture)+" BDT");
 }
@@ -13,13 +19,13 @@
 <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="theme-color" content="#081B2F"/><title>Cytech Manpower · Workforce Operations</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet"/>
-<link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/><link rel="stylesheet" href="/css/manpower-design.css"/></head>
+<link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/><link rel="stylesheet" href="/css/manpower-design.css"/><link rel="stylesheet" href="/css/manpower-ux.css"/></head>
 <body>
 <div class="mm-shell">
 <aside class="mm-side">
  <a class="mm-brand" href="/manpower"><img class="mm-brand-logo" src="/assets/cytechlogo.jpg" alt="Cytech logo"/><span>CYTECH<small>ENGINEERING</small></span></a>
  <p class="mm-side-caption">WORKFORCE MANAGEMENT</p>
- <nav class="mm-menu" aria-label="Manpower navigation">
+ <nav class="mm-menu" aria-label="Manpower navigation — swipe sideways on small screens">
   <a class="@(tab=="home"?"active":"")" href="/manpower?tab=home"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg></span> <span>Overview</span></a>
   <a class="@(tab=="groups"?"active":"")" href="/manpower?tab=groups"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> <span>Groups &amp; chat</span></a>
   <a class="@(tab=="notices"?"active":"")" href="/manpower?tab=notices"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2ZM18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/></svg></span> <span>Public notices</span></a>
@@ -39,7 +45,7 @@
  <form id="mm-global-antiforgery" hidden aria-hidden="true">@Html.AntiForgeryToken()</form>
  <header class="mm-top">
   <div><p class="mm-eyebrow">CYTECH / OPERATIONS</p><h1>@(tab switch {"groups"=>"Group workspaces","notices"=>"Public notices","teams"=>"Team management","users"=>"Users & roles","accounts"=>"Accounts & payroll","records"=>"Attendance records","approvals"=>"Engineering approvals","profile"=>"My profile",_=>"Workspace overview"})</h1></div>
-  <div class="mm-user" title="@username"><span class="mm-avatar">@((username.Length>0?username[..1]:"C").ToUpperInvariant())</span><span><b>@username</b><small>@(Model.Admin?"Administrator":Model.HasEngineerRole?"Engineering / Member":"Team member")</small></span></div>
+  <a class="mm-user" title="Open your Manpower profile" href="/manpower?tab=profile"><span class="mm-avatar">@((username.Length>0?username[..1]:"C").ToUpperInvariant())</span><span><b>@username</b><small>@roleLabel</small></span></a>
  </header>
  @if(TempData["Error"] is string err){<div role="alert" class="mm-alert error">@err</div>}
  @if(TempData["Success"] is string ok){<div role="status" class="mm-alert success">@ok</div>}
@@ -47,20 +53,24 @@
  @if(tab=="home"){
   <section class="mm-hero"><p class="mm-eyebrow">HELLO, @username.ToUpperInvariant()</p><h2>People in sync.<br/>Work in motion.</h2><p>Teams, field conversations, site records and work permits in one connected workspace.</p></section>
   <div class="mm-metrics">
-    <div class="mm-stat"><span>♧</span><b>@Model.Teams.Count</b><small>My teams</small></div>
-    <div class="mm-stat"><span>☷</span><b>@Model.Groups.Count</b><small>Groups</small></div>
-    <div class="mm-stat"><span>!</span><b>@Model.Complaints.Count(c=>c.Status!="Resolved")</b><small>Open issues</small></div>
-    <div class="mm-stat"><span>◈</span><b>@Model.Notices.Count</b><small>Work notices</small></div>
+    <div class="mm-stat"><span class="mm-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5"/></svg></span><b>@Model.Teams.Count</b><small>My teams</small></div>
+    <div class="mm-stat"><span class="mm-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 5h16v12H8l-4 3V5Z"/><path d="M8 9h8M8 13h5"/></svg></span><b>@Model.Groups.Count</b><small>Groups</small></div>
+    <div class="mm-stat"><span class="mm-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m12 3 10 18H2L12 3Z"/><path d="M12 9v5M12 18h.01"/></svg></span><b>@Model.Complaints.Count(c=>c.Status!="Resolved")</b><small>Open issues</small></div>
+    <div class="mm-stat"><span class="mm-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 12V7a3 3 0 0 1 3-3h12v12H7a3 3 0 0 1-3-4Z"/><path d="M8 10h8M8 13h5"/></svg></span><b>@Model.Notices.Count</b><small>Work notices</small></div>
   </div>
   @if(Model.HasEngineerRole&&Model.Pending.Any()){
     <a class="mm-warning" href="/manpower?tab=approvals"><span>⚠</span><div><b>ACTION REQUIRED — @Model.Pending.Count() attendance approval(s) pending</b><small>Review your assigned groups, permits and hours</small></div><b>›</b></a>
   }
   <h3 class="mm-heading">Quick operations</h3>
-  <div class="mm-grid">
-   <a class="mm-tile mm-accent" href="/manpower?tab=groups"><b>Group workspace</b><small>Chat · Attendance · Issues</small></a>
-   <a class="mm-tile" href="/manpower?tab=notices"><b>Public notices</b><small>Companies · Sites · Work dates</small></a>
-   @if(Model.Admin){<a class="mm-tile" href="/manpower?tab=accounts"><b>Monthly accounts</b><small>Hours · Overtime · Gross wages</small></a>}
-   @if(Model.Admin){<a class="mm-tile" href="/manpower?tab=records"><b>Attendance archive</b><small>Daily reports · Work Permit evidence</small></a>}
+  <div class="mm-grid mm-quick-grid">
+   <a class="mm-tile mm-accent" href="/manpower?tab=groups"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 5h16v12H8l-4 3V5Z"/><path d="M8 9h8M8 13h5"/></svg></span><b>Group workspace</b><small>Chat · Attendance · Issues</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
+   <a class="mm-tile" href="/manpower?tab=notices"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 12V7a3 3 0 0 1 3-3h12v12H7a3 3 0 0 1-3-4Z"/><path d="M8 10h8M8 13h5"/></svg></span><b>Public notices</b><small>Companies · Sites · Work dates</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
+   @if(Model.Admin){
+   <a class="mm-tile" href="/manpower?tab=teams"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5"/></svg></span><b>Manage teams</b><small>Members · Site assignments</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
+   <a class="mm-tile" href="/manpower?tab=users"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0M19 3v4M17 5h4"/></svg></span><b>Users &amp; roles</b><small>Accounts · Access control</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
+   <a class="mm-tile" href="/manpower?tab=accounts"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M7 15h4"/></svg></span><b>Monthly accounts</b><small>Hours · Overtime · Gross wages</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
+   <a class="mm-tile" href="/manpower?tab=records"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 3h9l5 5v13H6V3Z"/><path d="M15 3v6h5M9 13h8M9 17h6"/></svg></span><b>Attendance archive</b><small>Daily reports · Work Permit evidence</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
+   }
   </div>
   <h3 class="mm-heading">Latest attendance activity</h3>
   @if(!Model.Attendance.Any(a=>!a.IsSuperseded)){<div class="mm-empty-state">No attendance records yet. New verified reports will appear here after publication.</div>}
@@ -162,7 +172,14 @@
      <details class="mm-card"><summary>Assign team members and roles</summary>
       <form action="/manpower/groups/assign" method="post" class="mm-form">@Html.AntiForgeryToken()
        <input type="hidden" name="groupId" value="@selected.Id"/>
-       <label>Team members (hold Ctrl/Cmd to select multiple)<select name="personIds" multiple size="6" required>@foreach(var worker in Model.People.Where(p=>p.DeletedAtUtc==null&&workerIds.Contains(p.Id))){<option value="@worker.Id">@worker.Name (@worker.Username)</option>}</select></label>
+       <fieldset class="mm-member-picker" data-mm-member-picker data-mm-require-member>
+         <legend>Choose team members</legend>
+         <div class="mm-picker-toolbar"><label class="mm-picker-search">Search workers<input type="search" data-mm-picker-search placeholder="Find a name or username" autocomplete="off"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
+         <div class="mm-checkboxes mm-picker-options">
+          @foreach(var worker in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null&&workerIds.Contains(p.Id))){<label class="mm-check mm-picker-option"><input type="checkbox" name="personIds" value="@worker.Id"/><span><b>@worker.Name</b><small>@worker.Username</small></span></label>}
+         </div>
+         <p class="mm-picker-feedback" data-mm-picker-feedback role="status">Tap each worker to include them. No keyboard shortcuts needed.</p>
+        </fieldset>
        <label>Role<select name="role"><option value="member">Member</option><option value="engineer">Engineer</option><option value="supervisor">Supervisor</option></select></label>
        <label>Assigned on<input name="assignedOn" type="date" required value="@DateTime.Today.ToString("yyyy-MM-dd")"/></label>
        <button class="mm-button">Assign member</button></form>
@@ -253,7 +270,7 @@
       <div class="mm-row"><b>⚠ @Model.Name(c.AuthorId)</b><span class="mm-pill @(c.Status=="Resolved"?"green":"red")">@c.Status</span></div><p>@c.Text</p>
       @if(Model.CanPublish(selected.Id)){<form action="/manpower/groups/complaint-status" method="post" class="mm-row">@Html.AntiForgeryToken()
        <input name="groupId" type="hidden" value="@selected.Id"/><input name="complaintId" type="hidden" value="@c.Id"/>
-       <select name="status"><option>Open</option><option>Under Review</option><option>Resolved</option></select><button class="mm-button small">Update status</button>
+       <select name="status" aria-label="Complaint status for @Model.Name(c.AuthorId)"><option selected="@(c.Status=="Open")">Open</option><option selected="@(c.Status=="Under Review")">Under Review</option><option selected="@(c.Status=="Resolved")">Resolved</option></select><button class="mm-button small">Update status</button>
       </form>}
      </article>}
     </section>
@@ -276,11 +293,15 @@
    <details class="mm-card" open><summary>+ Create team</summary>
     <form action="/manpower/teams/save" method="post" class="mm-form">@Html.AntiForgeryToken()
      <label>Team name<input name="name" required maxlength="140"/></label><label>Description<textarea name="description" maxlength="1000"></textarea></label>
-     <fieldset><legend>Select registered workers (multiple)</legend><div class="mm-checkboxes">
-      @foreach(var p in Model.People.Where(p=>p.DeletedAtUtc==null)){<label class="mm-check"><input type="checkbox" name="members" value="@p.Id"/> @p.Name</label>}
-     </div></fieldset><button class="mm-button">Create team</button></form>
+     <fieldset class="mm-member-picker" data-mm-member-picker><legend>Select registered workers</legend>
+      <div class="mm-picker-toolbar"><label class="mm-picker-search">Search workers<input type="search" data-mm-picker-search placeholder="Type a worker's name"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
+      <div class="mm-checkboxes mm-picker-options">
+       @foreach(var p in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null)){<label class="mm-check mm-picker-option"><input type="checkbox" name="members" value="@p.Id"/><span>@p.Name</span></label>}
+      </div>
+     </fieldset><button class="mm-button">Create team</button></form>
    </details>
   }
+  @if(!Model.Teams.Any()){<div class="mm-empty-state mm-empty-help"><b>No teams available</b><p>@(Model.Admin?"Create a team, choose workers and assign them to a group.":"Your administrator will add you to a team before workspaces become available.")</p></div>}
   <div class="mm-grid">
    @foreach(var team in Model.Teams){
     <article class="mm-card"><div class="mm-row"><h3>@team.Name</h3><span class="mm-pill">@Model.TeamMembers.Count(m=>m.TeamId==team.Id) members</span></div><p>@team.Description</p>
@@ -290,7 +311,10 @@
        <form action="/manpower/teams/save" method="post" class="mm-form">@Html.AntiForgeryToken()
         <input type="hidden" name="id" value="@team.Id"/><label>Name<input name="name" value="@team.Name" required/></label>
         <label>Description<textarea name="description">@team.Description</textarea></label>
-        <div class="mm-checkboxes">@foreach(var person in Model.People.Where(p=>p.DeletedAtUtc==null)){<label class="mm-check"><input type="checkbox" name="members" value="@person.Id" checked="@Model.TeamMembers.Any(m=>m.TeamId==team.Id&&m.PersonId==person.Id)"/> @person.Name</label>}</div>
+        <fieldset class="mm-member-picker" data-mm-member-picker><legend>Team membership</legend>
+        <div class="mm-picker-toolbar"><label class="mm-picker-search">Find worker<input type="search" data-mm-picker-search placeholder="Search by name"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite"></span></div>
+        <div class="mm-checkboxes mm-picker-options">@foreach(var person in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null)){<label class="mm-check mm-picker-option"><input type="checkbox" name="members" value="@person.Id" checked="@Model.TeamMembers.Any(m=>m.TeamId==team.Id&&m.PersonId==person.Id)"/><span>@person.Name</span></label>}</div>
+       </fieldset>
         <button class="mm-button">Save changes</button></form>
        <form action="/manpower/teams/delete" method="post" onsubmit="return confirm('Delete team? Group assignments are not affected.')">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@team.Id"/><button class="mm-button secondary">Delete team</button></form>
       </details>
@@ -306,12 +330,16 @@
      <div class="mm-two"><label>Company name<input name="company" maxlength="160" required/></label><label>Work location<input name="location" maxlength="250" required/></label></div>
      <div class="mm-two"><label>Work date<input type="date" name="workDate" required value="@DateTime.Today.ToString("yyyy-MM-dd")"/></label><label>Reporting time<input type="time" name="reportingTime" required value="08:00"/></label></div>
      <label>Instructions<textarea name="instructions" rows="2" maxlength="1500"></textarea></label>
-     <fieldset><legend>Select members from all teams</legend><div class="mm-checkboxes">
-      @foreach(var person in Model.People.Where(x=>workerIds.Contains(x.Id))){<label class="mm-check"><input type="checkbox" name="members" value="@person.Id"/> @person.Name</label>}
-     </div></fieldset><button class="mm-button">Publish official work notice</button>
+     <fieldset class="mm-member-picker" data-mm-member-picker data-mm-require-member><legend>Select members from all teams</legend>
+      <div class="mm-picker-toolbar"><label class="mm-picker-search">Find team member<input type="search" data-mm-picker-search placeholder="Name or username"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
+      <div class="mm-checkboxes mm-picker-options">
+       @foreach(var person in Model.People.Where(x=>x.IsActive&&x.DeletedAtUtc==null&&workerIds.Contains(x.Id))){<label class="mm-check mm-picker-option"><input type="checkbox" name="members" value="@person.Id"/><span>@person.Name</span></label>}
+      </div><p class="mm-picker-feedback" data-mm-picker-feedback>Choose at least one team member before publishing.</p>
+     </fieldset><button class="mm-button">Publish official work notice</button>
     </form>
    </details>
   }
+  @if(!Model.Notices.Any()){<div class="mm-empty-state mm-empty-help"><b>No work notices yet</b><p>Company reporting instructions and shift assignments will appear here once published.</p></div>}
   <div class="mm-grid">@foreach(var notice in Model.Notices){
     <article class="mm-card mm-worknotice"><p class="mm-eyebrow">PUBLIC WORK NOTICE</p><h3>@notice.Company</h3>
      <p>⌖ @notice.Location</p><div class="mm-metrics-inline"><span>@notice.WorkDate.ToString("dd MMM yyyy")</span><span>@notice.ReportingTime</span><span>@Model.NoticeMembers.Count(x=>x.NoticeId==notice.Id) assigned</span></div>
@@ -350,6 +378,7 @@
    <label>Group (optional)<select name="groupId"><option value="">All groups</option>@foreach(var g in Model.Groups){<option value="@g.Id">@g.Name</option>}</select></label>
    <button class="mm-button">Print / Save as PDF</button>
   </form>
+  @if(!Model.Records.Any()){<div class="mm-empty-state mm-empty-help"><b>No matching attendance records</b><p>Try another permit code, worker name, date or group.</p></div>}
   @foreach(var a in Model.Records.Take(250)){
    <article class="mm-card"><div class="mm-row"><h3>@a.WorkDate.ToString("dd MMM yyyy") — @a.GroupName</h3><span class="mm-pill @(a.IsSuperseded?"red":"green")">@(a.IsSuperseded?"Superseded":"Current")</span></div>
     <p>PTW <b>@a.PermitCode</b> · Published by @a.PublisherName · <a href="/manpower/attendance/@a.Id/permit" target="_blank" rel="noopener">View photo</a></p>
@@ -369,7 +398,9 @@
    <details class="mm-card"><summary>+ Create worker account &amp; hourly wage</summary>
     <form action="/manpower/workers/save" method="post" class="mm-form">@Html.AntiForgeryToken()
      <label>Full name<input name="name" required/></label><label>Username<input name="username" required/></label>
-     <label>Initial password<input type="password" name="password" minlength="8" required/></label>
+     <label>Initial password<input type="password" name="password" minlength="8" maxlength="128" autocomplete="new-password" required/></label>
+     <label>Requested role<select name="requestedRole" required><option value="member">Member</option><option value="supervisor">Supervisor</option><option value="engineer">Engineer</option></select></label>
+     <p class="mm-form-hint">The requested role becomes active only after Admin assigns a team and group.</p>
      <label>Hourly wage (BDT)<input name="hourlyRate" type="number" min="0" max="1000000" step="0.01" required/></label>
      <button class="mm-button">Create worker</button></form>
    </details>
@@ -392,11 +423,12 @@
    <span><b>@Model.Payroll.Sum(p=>p.RegularHours)</b> Regular hours</span>
    <span><b>@Model.Payroll.Sum(p=>p.OvertimeHours)</b> OT hours</span></div>
   <a class="mm-button mm-inline" href="/manpower/print/monthly?month=@Model.MonthKey@(Model.SelectedGroupId==null?"":"&groupId="+Model.SelectedGroupId)">Print / Save monthly payroll PDF ↗</a>
-  <div class="mm-table-scroll mm-card"><table><thead><tr><th>Worker</th><th>Hourly rate</th><th>Regular hours</th><th>OT hours</th><th>Regular pay</th><th>Overtime pay</th><th>Gross</th></tr></thead><tbody>
+  <div class="mm-table-scroll mm-card" role="region" aria-label="Monthly payroll table" tabindex="0"><table><thead><tr><th>Worker</th><th>Hourly rate</th><th>Regular hours</th><th>OT hours</th><th>Regular pay</th><th>Overtime pay</th><th>Gross</th></tr></thead><tbody>
    @foreach(var w in Model.Payroll){<tr><td><b>@w.Person.Name</b><small>@w.Person.Username</small>@if(w.MissingRate){<strong class="mm-red-text">MISSING RATE</strong>}</td>
     <td>@(w.Person.HourlyRate?.ToString("N2")??"Not set")</td><td>@w.RegularHours</td><td>@w.OvertimeHours</td><td>@money(w.RegularPay)</td><td>@money(w.OvertimePay)</td><td><b>@money(w.Gross)</b></td></tr>}
    </tbody></table></div>
   <h3 class="mm-heading">Worker rates &amp; accounts</h3>
+  <p class="mm-section-description">Adjust hourly rates here; manage activation and permissions from <a href="/manpower?tab=users">Users &amp; roles</a>.</p>
   <div class="mm-grid">@foreach(var p in Model.People){<details class="mm-card"><summary>@p.Name · @(p.HourlyRate?.ToString("N2")??"No rate") BDT/hour</summary>
     <form action="/manpower/workers/save" method="post" class="mm-form">@Html.AntiForgeryToken()
      <input type="hidden" name="id" value="@p.Id"/><label>Name<input name="name" value="@p.Name" required/></label>
@@ -417,13 +449,13 @@
     </details>}</div>
  }
  @if(tab=="profile"){
-  <section class="mm-card"><p class="mm-eyebrow">MY ACCOUNT</p><h2>@username</h2>
-   <p>Current access: @(Model.Admin?"Administrator":Model.HasEngineerRole?"Engineer (for assigned groups)":"Assigned member")</p>
+  <section class="mm-card mm-profile-card"><p class="mm-eyebrow">MY ACCOUNT</p><h2>@username</h2>
+   <div class="mm-profile-role"><span class="mm-avatar" aria-hidden="true">@((username.Length>0?username[..1]:"C").ToUpperInvariant())</span><span><b>@roleLabel</b><small>Your permissions are based on your assigned group roles.</small></span></div>
    <p>Visible groups: @Model.Groups.Count · Teams: @Model.Teams.Count</p>
    @if(!Model.SiteAdmin){<form action="/manpower/logout" method="post">@Html.AntiForgeryToken()<button class="mm-button">Sign out</button></form>}
    else{<a class="mm-button mm-inline" href="/Dashboard">Return to corporate admin</a>}
   </section>
  }
 </main></div>
-<script src="/js/manpower.js" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script>
+<script src="/js/manpower.js" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js" defer></script>
 </body></html>

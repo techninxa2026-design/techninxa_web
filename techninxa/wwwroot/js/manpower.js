@@ -53,6 +53,8 @@
   const code=document.getElementById('mm-confirmed-code');
   const publish=document.getElementById('mm-publish-button');
   let scannedFile=null;
+  let scanGeneration=0;
+  scanButton.disabled=true;
   function reset(){
     scannedFile=null;code.value='';confirm.checked=false;confirm.disabled=true;
     publish.disabled=true;publish.textContent='Verify Work Permit to publish';
@@ -60,13 +62,16 @@
     output.className='';
   }
   file.addEventListener('change',async()=>{
-    reset();preview.hidden=true;preview.removeAttribute('src');
+    ++scanGeneration;
+    reset();
+    scanButton.disabled=true;preview.hidden=true;preview.removeAttribute('src');
     const f=file.files?.[0];
     if(!f)return;
     const url=URL.createObjectURL(f);
     const img=new Image();
     try {
       await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url;});
+      if(file.files?.[0]!==f)return; // An earlier image load must not replace a newer selection.
       const min=Math.min(img.naturalWidth,img.naturalHeight);
       const max=Math.max(img.naturalWidth,img.naturalHeight);
       if(min<750||max<1000) {
@@ -74,6 +79,7 @@
         output.className='mm-red-text';return;
       }
       preview.src=url;preview.hidden=false;scannedFile=f;
+      scanButton.disabled=false;
       output.textContent='Preview the full document and tap Scan & verify code.';
     }catch {
       output.textContent='Cannot decode this image. Choose a valid JPG, PNG or WEBP.';
@@ -83,17 +89,24 @@
     }
   });
   scanButton.addEventListener('click',async()=>{
-    if(!scannedFile)return;
-    reset();scanButton.disabled=true;output.textContent='Reading full page and validating the PTW number…';
+    const selectedFile=scannedFile;
+    if(!selectedFile || file.files?.[0]!==selectedFile)return;
+    const generation=++scanGeneration;
+    // Clear previous confirmation, but retain the selected file for uploading.
+    reset();
+    scannedFile=selectedFile;
+    scanButton.disabled=true;
+    output.textContent='Reading full page and validating the PTW number…';
     try{
       const data=new FormData();
       data.append('groupId',form.elements.namedItem('groupId').value);
-      data.append('permit',scannedFile,scannedFile.name);
+      data.append('permit',selectedFile,selectedFile.name);
       data.append('__RequestVerificationToken',form.querySelector('[name="__RequestVerificationToken"]').value);
       const response=await fetch('/manpower/attendance/scan',{
         method:'POST',body:data,credentials:'same-origin',headers:{'Accept':'application/json'}
       });
       const value=await response.json();
+      if(generation!==scanGeneration||file.files?.[0]!==selectedFile)return;
       if(!response.ok)throw new Error(value.error || 'Unable to verify permit.');
       if(!/^[0-9]{5}$/.test(value.code))throw new Error('The detected code was not a valid 5-digit permit number.');
       code.value=value.code;
@@ -101,9 +114,10 @@
       output.textContent='Detected Work Permit: '+value.code+' — visually confirm this number matches the photo.';
       output.className='mm-approved';
     }catch(error){
+      if(generation!==scanGeneration)return;
       output.textContent=error?.message||'Photo recognition failed. Try another clear image.';
       output.className='mm-red-text';
-    }finally{scanButton.disabled=false;}
+    }finally{if(generation===scanGeneration)scanButton.disabled=false;}
   });
   confirm.addEventListener('change',()=>{
     publish.disabled=!(confirm.checked&&/^[0-9]{5}$/.test(code.value)&&scannedFile===file.files?.[0]);

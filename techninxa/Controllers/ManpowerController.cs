@@ -133,28 +133,29 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
     [HttpPost("workers/save")]
     public async Task<IActionResult> SaveWorker(Guid? id,string name,string username,decimal? hourlyRate,string? password,string? requestedRole,string? returnTab) {
         if(!Admin)return Denied();
+        var returnTo=returnTab=="users"?"users":"accounts";
         name=(name??"").Trim();username=(username??"").Trim().ToLowerInvariant();
         if(name.Length is <2 or >120 || !ManpowerUsername.IsValid(username) ||
-           hourlyRate is <0 or >1000000) {TempData["Error"]="Invalid worker details or rate.";return Back("accounts");}
-        if(await db.People.AnyAsync(p=>p.Username==username&&p.Id!=id)){TempData["Error"]="Username already exists.";return Back("accounts");}
+           hourlyRate is <0 or >1000000) {TempData["Error"]="Invalid worker details or rate.";return Back(returnTo);}
+        if(await db.People.AnyAsync(p=>p.Username==username&&p.Id!=id)){TempData["Error"]="Username already exists.";return Back(returnTo);}
         var worker=id!=null?await db.People.FindAsync(id.Value):null;
         if(id!=null&&(worker==null||worker.DeletedAtUtc!=null))return NotFound();
         if(worker==null){worker=new MmPerson();db.People.Add(worker);}
-        if(worker.PasswordHash.Length==0 && (password is null||password.Length<8)){TempData["Error"]="Set an initial password of at least 8 characters.";return Back("accounts");}
+        if(worker.PasswordHash.Length==0 && (password is null||password.Length<8)){TempData["Error"]="Set an initial password of at least 8 characters.";return Back(returnTo);}
         if(password is {Length:>0}) {
-            if(password.Length is <8 or >128){TempData["Error"]="Password must be 8–128 characters.";return Back("accounts");}
+            if(password.Length is <8 or >128){TempData["Error"]="Password must be 8–128 characters.";return Back(returnTo);}
             worker.PasswordHash=Hasher.HashPassword(worker,password);
             var sessions=await db.ApiSessions.Where(x=>x.PersonId==worker.Id&&x.RevokedAtUtc==null).ToListAsync();
             foreach(var session in sessions)session.RevokedAtUtc=DateTime.UtcNow;
         }
         if(requestedRole!=null && !ManpowerRoles.IsWorkerRole(requestedRole)){
-            TempData["Error"]="Choose a valid worker role.";return Back("users");
+            TempData["Error"]="Choose a valid worker role.";return Back(returnTo);
         }
         worker.Name=name;worker.Username=username;worker.HourlyRate=hourlyRate;
         if(requestedRole!=null)worker.RequestedRole=requestedRole;
         await db.SaveChangesAsync();
         TempData["Success"]="Worker details saved.";
-        return Back(returnTab=="users"?"users":"accounts");
+        return Back(returnTo);
     }
     // Admin user changes are shared by the web and Flutter clients.
     // RequestedRole is NOT an effective group permission. An admin must separately
