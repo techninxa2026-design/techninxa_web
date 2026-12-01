@@ -355,7 +355,7 @@ archived=api("DELETE",f"/users/{api_new}",bearer=admin_token)
 assert archived["archived"] is True
 api("GET","/auth/me",bearer=new_token,expected=401)
 assert all(p["id"]!=api_new for p in api("GET","/users",bearer=admin_token)["users"])
-assert all(p["id"]!=api_new for p in api("GET","/bootstrap",bearer=admin_token)["people"])
+assert next(p for p in api("GET","/bootstrap",bearer=admin_token)["people"] if p["id"]==api_new)["isDeleted"] is True
 api("DELETE",f"/users/{api_new}",bearer=admin_token,expected=404)
 
 req=urllib.request.Request(BASE+f"/api/v1/manpower/attendance/{published['id']}/permit",
