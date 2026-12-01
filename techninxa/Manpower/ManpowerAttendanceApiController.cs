@@ -125,7 +125,7 @@ public sealed class ManpowerAttendanceApiController(ApplicationDbContext db,Manp
             totalHours=items.Sum(x=>x.Hours),overtimeHours=items.Sum(x=>Math.Max(0m,x.Hours-8m)),
             members=items.Select(x=>new{x.UserId,name=x.NameSnapshot,x.Present,x.Hours,
                 regularHours=Math.Min(x.Hours,8m),overtimeHours=Math.Max(0m,x.Hours-8m),
-                hourlyRate=x.HourlyRateSnapshot}),
+                hourlyRate=(User.IsInRole("Admin")?x.HourlyRateSnapshot:null)}),
             approvals=approvals.Select(x=>new{x.EngineerId,engineerName=x.EngineerNameSnapshot,x.ApprovedAt}),
             pendingEngineers=users,
             canApprove=current&&engineers.Contains(Id)&&report.AuthorId!=Id&&!approvals.Any(x=>x.EngineerId==Id)
