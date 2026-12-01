@@ -1,0 +1,17 @@
+@{
+    Layout = null;
+    ViewData["Title"]="Cytech Manpower · Register";
+}
+<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Cytech Manpower · Register</title><link rel="stylesheet" href="/css/manpower.css"/></head>
+<body class="mm-auth"><main class="mm-auth-card">
+ <div class="mm-mark"><span>⬡</span> CYTECH <small>ENGINEERING / MANPOWER</small></div>
+ <p class="mm-eyebrow">JOIN THE WORKSPACE</p><h1>Create your account.</h1>
+ <p class="mm-muted">Register with your name, username and password. Your supervisor or administrator can assign you to teams and groups.</p>
+ <form action="/manpower/register" method="post">@Html.AntiForgeryToken()
+  <div asp-validation-summary="All" class="mm-error"></div>
+  <label>Full name<input name="name" autocomplete="name" minlength="2" maxlength="120" required/></label>
+  <label>Username<input name="username" autocomplete="username" minlength="3" maxlength="60" pattern="[a-zA-Z0-9_.-]+" required/></label>
+  <label>Password<input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="128" required/></label>
+  <button class="mm-button" type="submit">Create account</button>
+ </form><p class="mm-muted">Already registered? <a href="/manpower/login">Sign in</a>.</p>
+</main></body></html>
