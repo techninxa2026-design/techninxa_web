@@ -165,7 +165,7 @@ worker_boot = worker.request("GET", "/manpower/api/bootstrap")
 assert worker_boot["isAdmin"] is False
 assert any(x["id"] == group_id for x in worker_boot["groups"])
 assert worker.request("POST", "/manpower/api/teams",
-                      {"name": "unauthorized", "memberIds": []}, expected=403)
+                      {"name": "unauthorized", "description": "Not allowed", "memberIds": []}, expected=403)
 assert worker.request("GET", "/manpower/api/admin/accounts?year=2026&month=12",
                       expected=403)
 assert worker.request("GET", "/manpower/api/groups/987654/room", expected=403)
