@@ -125,9 +125,9 @@
     <div class="mm-section-tabs"><a href="#mm-chat">Chat</a><a href="#mm-attendance">Notices</a><a href="#mm-issues">Issues</a><a href="#mm-people">People</a></div>
     <section id="mm-chat" class="mm-card">
      <h3>Group conversation</h3>
-     <div class="mm-chat" id="mm-chat-list">
+     <div class="mm-chat" id="mm-chat-list" data-group-id="@selected.Id">
      @foreach(var ev in Model.GroupEvents(selected.Id)){
-      <article class="mm-chat-item @(ev.Kind=="attendance"?"mm-notice-item":ev.Kind=="complaint"?"mm-complaint-item":"")">
+      <article data-event-id="@ev.Id" class="mm-chat-item @(ev.Kind=="attendance"?"mm-notice-item":ev.Kind=="complaint"?"mm-complaint-item":"")">
        <div class="mm-row"><b>@Model.Name(ev.AuthorId)</b><small>@ev.CreatedAtUtc.ToString("dd MMM HH:mm") UTC · @ev.Kind</small></div>
        <p>@ev.Text</p>
        @if(ev.Kind=="attendance"&&ev.ReferenceId!=null){
@@ -174,7 +174,7 @@
         @Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/>
         <label>Work date<input name="workDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" required/></label>
         <div class="mm-scanner"><b>Work Permit photo · required</b><p>Scan the entire clear document. The printed five-digit PTW number must be automatically identified before publishing.</p>
-         <label>Camera or gallery<input id="mm-permit-file" name="permit" type="file" accept="image/png,image/jpeg,image/webp" capture="environment" required/></label>
+         <label>Camera or gallery<input id="mm-permit-file" name="permit" type="file" accept="image/png,image/jpeg,image/webp" required/></label>
          <div class="mm-row"><button class="mm-button secondary" id="mm-scan-button" type="button">Scan &amp; verify code</button><output id="mm-ocr-result" aria-live="polite">No verified code yet</output></div>
          <img id="mm-photo-preview" alt="Selected Work Permit preview" hidden/>
          <input type="hidden" name="confirmedCode" id="mm-confirmed-code"/>
