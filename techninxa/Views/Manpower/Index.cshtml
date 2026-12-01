@@ -34,6 +34,7 @@
  <div class="mm-side-foot"><small>Cytech Engineering / Localhost module</small><a href="/">Corporate website ↗</a></div>
 </aside>
 <main class="mm-content">
+ <form id="mm-global-antiforgery" hidden aria-hidden="true">@Html.AntiForgeryToken()</form>
  <header class="mm-top">
   <div><p class="mm-eyebrow">CYTECH / OPERATIONS</p><h1>@(tab switch {"groups"=>"Group workspaces","notices"=>"Public notices","teams"=>"Team management","accounts"=>"Accounts & payroll","records"=>"Attendance records","approvals"=>"Engineering approvals","profile"=>"My profile",_=>"Workspace overview"})</h1></div>
   <div class="mm-user"><span class="mm-avatar">@((username.Length>0?username[..1]:"C").ToUpperInvariant())</span><span><b>@username</b><small>@(Model.Admin?"Administrator":Model.HasEngineerRole?"Engineering / Member":"Team member")</small></span></div>
