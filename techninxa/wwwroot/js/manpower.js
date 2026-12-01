@@ -71,6 +71,7 @@
     const img=new Image();
     try {
       await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url;});
+      if(file.files?.[0]!==f)return; // An earlier image load must not replace a newer selection.
       const min=Math.min(img.naturalWidth,img.naturalHeight);
       const max=Math.max(img.naturalWidth,img.naturalHeight);
       if(min<750||max<1000) {
