@@ -341,13 +341,24 @@
      <label>Username<input name="username" value="@p.Username" required/></label><label>Hourly rate<input type="number" step="0.01" min="0" name="hourlyRate" value="@p.HourlyRate?.ToString(CultureInfo.InvariantCulture)"/></label>
      <label>Reset password (optional)<input type="password" name="password" minlength="8"/></label>
      <button class="mm-button">Save worker</button>
-    </form></details>}</div>
+    </form>
+    @if(Model.SiteAdmin){
+      <form action="/manpower/accounts/admin-role" method="post" class="mm-form">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="id" value="@p.Id"/>
+        <label><input type="checkbox" name="enabled" value="true" checked="@p.IsManpowerAdmin"/>
+          Allow Manpower administrator access (web and mobile)</label>
+        <p class="mm-muted">Only the corporate administrator can grant this role. Revoking it disables active API sessions.</p>
+        <button class="mm-button" type="submit">Update Manpower admin role</button>
+      </form>
+    }
+    </details>}</div>
  }
  @if(tab=="profile"){
   <section class="mm-card"><p class="mm-eyebrow">MY ACCOUNT</p><h2>@username</h2>
    <p>Current access: @(Model.Admin?"Administrator":Model.HasEngineerRole?"Engineer (for assigned groups)":"Assigned member")</p>
    <p>Visible groups: @Model.Groups.Count · Teams: @Model.Teams.Count</p>
-   @if(!Model.Admin){<form action="/manpower/logout" method="post">@Html.AntiForgeryToken()<button class="mm-button">Sign out</button></form>}
+   @if(!Model.SiteAdmin){<form action="/manpower/logout" method="post">@Html.AntiForgeryToken()<button class="mm-button">Sign out</button></form>}
    else{<a class="mm-button mm-inline" href="/Dashboard">Return to corporate admin</a>}
   </section>
  }

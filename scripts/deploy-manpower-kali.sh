@@ -120,7 +120,7 @@ done
 [[ "$ready" == 1 ]] || { echo "New app readiness failed; inspect Compose logs" >&2; exit 1; }
 root_code="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -H 'Host: cytechbd.com' "http://127.0.0.1:$web_port/")"
 portal_code="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -H 'Host: cytechbd.com' "http://127.0.0.1:$web_port/manpower")"
-register_code="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -H 'Host: cytechbd.com' "http://127.0.0.1:$web_port/manpower/register")"
+register_code="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -H 'Host: cytechbd.com' -H 'X-Forwarded-Proto: https' "http://127.0.0.1:$web_port/manpower/register")"
 [[ "$root_code" == 200 && "$portal_code" == 302 && "$register_code" == 200 ]] || {
   echo "HTTP checks failed: home=$root_code portal=$portal_code register=$register_code" >&2; exit 1;
 }

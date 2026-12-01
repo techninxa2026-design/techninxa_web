@@ -12,7 +12,17 @@ public sealed class MmPerson {
     [MaxLength(300)] public string PasswordHash { get; set; } = "";
     [Column(TypeName="decimal(18,2)")] public decimal? HourlyRate { get; set; }
     public bool IsActive { get; set; } = true;
+    public bool IsManpowerAdmin { get; set; } = false;
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+[Table("MmApiSessions")]
+public sealed class MmApiSession {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid PersonId { get; set; }
+    [MaxLength(64)] public string TokenHash { get; set; } = "";
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime ExpiresAtUtc { get; set; }
+    public DateTime? RevokedAtUtc { get; set; }
 }
 [Table("MmTeams")]
 public sealed class MmTeam {
@@ -122,6 +132,7 @@ public sealed class MmSettings {
 
 public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> options):DbContext(options) {
     public DbSet<MmPerson> People => Set<MmPerson>();
+    public DbSet<MmApiSession> ApiSessions => Set<MmApiSession>();
     public DbSet<MmTeam> Teams => Set<MmTeam>();
     public DbSet<MmTeamMember> TeamMembers => Set<MmTeamMember>();
     public DbSet<MmGroup> Groups => Set<MmGroup>();
@@ -151,6 +162,9 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
             .OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmWorkNoticeMember>().HasOne<MmWorkNotice>().WithMany().HasForeignKey(x=>x.NoticeId)
             .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmApiSession>().HasOne<MmPerson>().WithMany().HasForeignKey(x=>x.PersonId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmApiSession>().HasIndex(x=>x.TokenHash).IsUnique();
         b.Entity<MmPerson>().HasIndex(x=>x.Username).IsUnique();
         b.Entity<MmTeamMember>().HasIndex(x=>new{x.TeamId,x.PersonId}).IsUnique();
         b.Entity<MmAssignment>().HasIndex(x=>new{x.GroupId,x.PersonId}).IsUnique();
