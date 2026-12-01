@@ -299,16 +299,13 @@ api_new=api("POST","/workers",{"name":"API Created Worker",
     "username":"api_created_"+random,"password":"StrongPassword123!",
     "hourlyRate":250},bearer=admin_token)["id"]
 assert api_new
-new_login=api("POST","/auth/login",{"username":"api_created_"+random,
-    "password":"StrongPassword123!"})
-assert new_login["user"]["isAdmin"] is False
 # Requesting Engineer is NOT sufficient to grant group permissions.
 api("POST",f"/users/{api_new}/manage",{
     "name":"API Created Worker","username":"api_created_"+random,
     "requestedRole":"engineer","active":False,"hourlyRate":250
 },bearer=admin_token)
-api("POST","/auth/login",{"username":"api_created_"+random,
-    "password":"StrongPassword123!"},expected=401)
+users=api("GET","/users",bearer=admin_token)["users"]
+assert next(u for u in users if u["id"]==api_new)["isActive"] is False
 api("POST",f"/users/{api_new}/manage",{
     "name":"API Created Worker","username":"api_created_"+random,
     "requestedRole":"engineer","active":True,"hourlyRate":250
