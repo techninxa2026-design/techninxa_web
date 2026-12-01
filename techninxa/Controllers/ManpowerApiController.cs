@@ -214,4 +214,206 @@ public sealed partial class ManpowerApiController(
                 memberIds=noticeMembers.Where(m=>m.NoticeId==n.Id).Select(m=>m.PersonId.ToString())})
         });
     }
+    public sealed record TeamInput(Guid? Id,string Name,string? Description,List<Guid>? MemberIds);
+    public sealed record GroupInput(Guid? Id,string Name,string? Description);
+    public sealed record AssignmentInput(Guid GroupId,List<Guid> PersonIds,string Role,DateTime AssignedOn);
+    public sealed record MessageInput(string Text);
+    public sealed record ComplaintStatusInput(string Status);
+    public sealed record NoticeInput(string Company,string Location,DateTime Date,
+        string ReportingTime,string? Instructions,List<Guid> MemberIds);
+    public sealed record WorkerInput(Guid? Id,string Name,string Username,string? Password,decimal? HourlyRate);
+    public sealed record RateInput(decimal Multiplier);
+
+    [HttpPost("teams")]
+    public async Task<IActionResult> SaveTeam([FromBody] TeamInput input, CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!actor.IsManpowerAdmin)return Forbid();
+        if(string.IsNullOrWhiteSpace(input.Name)||input.Name.Length>140||
+           (input.Description??"").Length>1000)return BadRequest(new{error="Invalid team details."});
+        var members=(input.MemberIds??[]).Distinct().ToList();
+        if(await db.People.CountAsync(p=>members.Contains(p.Id)&&p.IsActive,ct)!=members.Count)
+            return BadRequest(new{error="All team members must be active workers."});
+        var team=input.Id.HasValue?await db.Teams.FindAsync([input.Id.Value],ct):null;
+        if(input.Id.HasValue&&team==null)return NotFound();
+        if(team==null){team=new MmTeam();db.Teams.Add(team);}
+        team.Name=input.Name.Trim();team.Description=(input.Description??"").Trim();
+        var previous=await db.TeamMembers.Where(m=>m.TeamId==team.Id).ToListAsync(ct);
+        db.TeamMembers.RemoveRange(previous.Where(m=>!members.Contains(m.PersonId)));
+        foreach(var member in members.Where(id=>previous.All(m=>m.PersonId!=id)))
+            db.TeamMembers.Add(new MmTeamMember{TeamId=team.Id,PersonId=member});
+        await db.SaveChangesAsync(ct);
+        return Ok(new{id=team.Id.ToString(),message="Team saved."});
+    }
+    [HttpDelete("teams/{id:guid}")]
+    public async Task<IActionResult> DeleteTeam(Guid id,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!actor.IsManpowerAdmin)return Forbid();
+        var team=await db.Teams.FindAsync([id],ct);if(team==null)return NotFound();
+        db.TeamMembers.RemoveRange(db.TeamMembers.Where(m=>m.TeamId==id));
+        db.Teams.Remove(team);await db.SaveChangesAsync(ct);return NoContent();
+    }
+    [HttpPost("groups")]
+    public async Task<IActionResult> SaveGroup([FromBody] GroupInput input,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!actor.IsManpowerAdmin)return Forbid();
+        if(string.IsNullOrWhiteSpace(input.Name)||input.Name.Length>140||
+           (input.Description??"").Length>1000)return BadRequest(new{error="Invalid group details."});
+        var group=input.Id.HasValue?await db.Groups.FindAsync([input.Id.Value],ct):null;
+        if(input.Id.HasValue&&group==null)return NotFound();
+        if(group==null){group=new MmGroup();db.Groups.Add(group);}
+        if(group.IsArchived)return Conflict(new{error="Archived groups cannot be changed."});
+        group.Name=input.Name.Trim();group.Description=(input.Description??"").Trim();
+        await db.SaveChangesAsync(ct);return Ok(new{id=group.Id.ToString(),message="Group saved."});
+    }
+    [HttpPost("groups/{groupId:guid}/archive")]
+    public async Task<IActionResult> ArchiveGroup(Guid groupId,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!actor.IsManpowerAdmin)return Forbid();
+        var g=await db.Groups.FindAsync([groupId],ct);if(g==null)return NotFound();
+        g.IsArchived=true;await db.SaveChangesAsync(ct);
+        return Ok(new{message="Group archived; attendance evidence and payroll retained."});
+    }
+    [HttpPost("groups/assign")]
+    public async Task<IActionResult> Assign([FromBody] AssignmentInput input,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!actor.IsManpowerAdmin)return Forbid();
+        if(input.Role is not ("supervisor" or "engineer" or "member")||
+           input.AssignedOn==default)return BadRequest(new{error="Invalid role or date."});
+        if(!await db.Groups.AnyAsync(g=>g.Id==input.GroupId&&!g.IsArchived,ct))return NotFound();
+        var ids=(input.PersonIds??[]).Distinct().ToList();
+        if(ids.Count==0)return BadRequest(new{error="Select assigned team members."});
+        if(await db.People.CountAsync(p=>ids.Contains(p.Id)&&p.IsActive,ct)!=ids.Count ||
+           await db.TeamMembers.Where(m=>ids.Contains(m.PersonId)).Select(m=>m.PersonId)
+               .Distinct().CountAsync(ct)!=ids.Count)
+            return BadRequest(new{error="Every assigned worker must belong to a team."});
+        var existing=await db.Assignments.Where(a=>a.GroupId==input.GroupId&&ids.Contains(a.PersonId)).ToListAsync(ct);
+        foreach(var id in ids){
+            var row=existing.FirstOrDefault(a=>a.PersonId==id);
+            if(row==null)db.Assignments.Add(new MmAssignment{GroupId=input.GroupId,
+                PersonId=id,Role=input.Role,AssignedOn=input.AssignedOn.Date});
+            else{row.Role=input.Role;row.AssignedOn=input.AssignedOn.Date;}
+        }
+        await db.SaveChangesAsync(ct);return Ok(new{message="Group roles saved."});
+    }
+    [HttpDelete("groups/{groupId:guid}/members/{personId:guid}")]
+    public async Task<IActionResult> Unassign(Guid groupId,Guid personId,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!actor.IsManpowerAdmin)return Forbid();
+        var row=await db.Assignments.SingleOrDefaultAsync(a=>a.GroupId==groupId&&a.PersonId==personId,ct);
+        if(row==null)return NotFound();
+        db.Assignments.Remove(row);await db.SaveChangesAsync(ct);return NoContent();
+    }
+    [HttpPost("groups/{groupId:guid}/messages")]
+    [EnableRateLimiting("public-write")]
+    public async Task<IActionResult> Message(Guid groupId,[FromBody] MessageInput input,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!Member(actor,groupId))return Forbid();
+        if(string.IsNullOrWhiteSpace(input.Text)||input.Text.Length>3000)
+            return BadRequest(new{error="Message must be 1–3000 characters."});
+        var e=new MmEvent{GroupId=groupId,AuthorId=actor.Id,Kind="chat",Text=input.Text.Trim()};
+        db.Events.Add(e);await db.SaveChangesAsync(ct);
+        return Ok(new{id=e.Id.ToString(),createdAt=Iso(e.CreatedAtUtc)});
+    }
+    [HttpGet("groups/{groupId:guid}/events")]
+    public async Task<IActionResult> GroupEvents(Guid groupId,DateTime? since,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!Member(actor,groupId))return Forbid();
+        var events=await db.Events.AsNoTracking().Where(e=>e.GroupId==groupId&&
+            (since==null||e.CreatedAtUtc>since)).OrderBy(e=>e.CreatedAtUtc).Take(300)
+            .ToListAsync(ct);
+        return Ok(events.Select(e=>new{id=e.Id.ToString(),e.Kind,e.Text,
+            groupId=e.GroupId.ToString(),authorId=e.AuthorId?.ToString()??"",
+            timestamp=Iso(e.CreatedAtUtc),referenceId=e.ReferenceId?.ToString()}));
+    }
+    [HttpPost("groups/{groupId:guid}/complaints")]
+    [EnableRateLimiting("public-write")]
+    public async Task<IActionResult> Complaint(Guid groupId,[FromBody] MessageInput input,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!Engineer(actor,groupId))return Forbid();
+        if(string.IsNullOrWhiteSpace(input.Text)||input.Text.Length>3000)
+            return BadRequest(new{error="Complaint must be 1–3000 characters."});
+        var c=new MmComplaint{GroupId=groupId,AuthorId=actor.Id,Text=input.Text.Trim()};
+        db.Complaints.Add(c);
+        db.Events.Add(new MmEvent{GroupId=groupId,AuthorId=actor.Id,Kind="complaint",
+            ReferenceId=c.Id,Text=c.Text});
+        await db.SaveChangesAsync(ct);return Ok(new{id=c.Id.ToString()});
+    }
+    [HttpPost("groups/{groupId:guid}/complaints/{id:guid}/status")]
+    public async Task<IActionResult> UpdateComplaint(Guid groupId,Guid id,
+        [FromBody] ComplaintStatusInput input,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!Supervisor(actor,groupId))return Forbid();
+        if(input.Status is not ("Open" or "Under Review" or "Resolved"))
+            return BadRequest(new{error="Invalid complaint status."});
+        var c=await db.Complaints.SingleOrDefaultAsync(x=>x.Id==id&&x.GroupId==groupId,ct);
+        if(c==null)return NotFound();
+        c.Status=input.Status;await db.SaveChangesAsync(ct);return Ok(new{message="Status updated."});
+    }
+    [HttpPost("notices")]
+    public async Task<IActionResult> CreateNotice([FromBody] NoticeInput input,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!NoticePublisher(actor))return Forbid();
+        var ids=(input.MemberIds??[]).Distinct().ToList();
+        if(string.IsNullOrWhiteSpace(input.Company)||input.Company.Length>160||
+           string.IsNullOrWhiteSpace(input.Location)||input.Location.Length>250||
+           string.IsNullOrWhiteSpace(input.ReportingTime)||input.ReportingTime.Length>20||
+           (input.Instructions??"").Length>1500||input.Date==default||ids.Count==0)
+            return BadRequest(new{error="Company, location, date, time and members are required."});
+        if(await db.TeamMembers.Where(t=>ids.Contains(t.PersonId)).Select(t=>t.PersonId)
+              .Distinct().CountAsync(ct)!=ids.Count)
+            return BadRequest(new{error="Choose registered team members."});
+        var n=new MmWorkNotice{AuthorId=actor.Id,AuthorName=actor.Name,
+            Company=input.Company.Trim(),Location=input.Location.Trim(),WorkDate=input.Date.Date,
+            ReportingTime=input.ReportingTime.Trim(),Instructions=(input.Instructions??"").Trim()};
+        db.WorkNotices.Add(n);
+        foreach(var id in ids)db.WorkNoticeMembers.Add(new MmWorkNoticeMember{NoticeId=n.Id,PersonId=id});
+        await db.SaveChangesAsync(ct);return Ok(new{id=n.Id.ToString()});
+    }
+    [HttpPost("workers")]
+    public async Task<IActionResult> SaveWorker([FromBody] WorkerInput input,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!actor.IsManpowerAdmin)return Forbid();
+        var username=(input.Username??"").Trim().ToLowerInvariant();
+        if(string.IsNullOrWhiteSpace(input.Name)||input.Name.Trim().Length is <2 or >120||
+           !UsernameRule.IsMatch(username)||input.HourlyRate is <0 or >1000000 ||
+           (input.Password!=null&&input.Password.Length>0&&input.Password.Length is <8 or >128))
+            return BadRequest(new{error="Invalid worker details, wage or password."});
+        if(await db.People.AnyAsync(p=>p.Username==username&&p.Id!=input.Id,ct))
+            return Conflict(new{error="Username already exists."});
+        var person=input.Id.HasValue?await db.People.FindAsync([input.Id.Value],ct):null;
+        if(input.Id.HasValue&&person==null)return NotFound();
+        if(person==null){person=new MmPerson();db.People.Add(person);}
+        if(string.IsNullOrEmpty(person.PasswordHash)&&string.IsNullOrEmpty(input.Password))
+            return BadRequest(new{error="An initial password is required."});
+        if(!string.IsNullOrEmpty(input.Password))
+            person.PasswordHash=Hasher.HashPassword(person,input.Password);
+        person.Name=input.Name.Trim();person.Username=username;person.HourlyRate=input.HourlyRate;
+        try{await db.SaveChangesAsync(ct);}catch(DbUpdateException){return Conflict(new{error="Worker could not be saved."});}
+        return Ok(new{id=person.Id.ToString()});
+    }
+    [HttpPost("settings/overtime")]
+    public async Task<IActionResult> UpdateOvertime([FromBody] RateInput input,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!actor.IsManpowerAdmin)return Forbid();
+        if(input.Multiplier is not (1m or 1.5m or 2m))
+            return BadRequest(new{error="Overtime multiplier must be 1, 1.5 or 2."});
+        var policy=await db.Settings.FindAsync([1],ct);
+        if(policy==null){policy=new MmSettings();db.Settings.Add(policy);}
+        policy.OvertimeMultiplier=input.Multiplier;
+        await db.SaveChangesAsync(ct);return Ok(new{multiplier=policy.OvertimeMultiplier});
+    }
+
 }
