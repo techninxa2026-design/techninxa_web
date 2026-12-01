@@ -318,3 +318,31 @@
 @media(prefers-reduced-motion:reduce){
   .mm-section-tabs [role="tab"],.mm-group-choice{transition:none!important}
 }
+
+/* Contextual create actions for Teams and Public Notices. */
+.mm-crm-commandbar{
+  display:flex;align-items:center;justify-content:space-between;gap:18px;
+  flex-wrap:wrap;padding:20px 24px;margin:0 0 15px;
+  background:#fff;border:1px solid var(--mm-crm-border);
+  border-radius:17px;box-shadow:0 8px 26px rgba(13,42,60,.045);
+}
+.mm-crm-commandbar>div{min-width:0;flex:1 1 250px}
+.mm-crm-commandbar .mm-eyebrow{margin:0 0 5px}
+.mm-crm-commandbar h2{
+  margin:0 0 5px;color:#17374d;letter-spacing:-.035em;font-size:22px;
+}
+.mm-crm-commandbar p:last-child{
+  color:#708598;font-size:12px;line-height:1.55;margin:0;
+}
+.mm-crm-commandbar .mm-button{min-height:43px}
+.mm-crm-editor{border-color:#dbe7f0!important;background:#fff!important}
+.mm-crm-editor>summary{
+  padding:8px 0!important;color:#1c4158!important;font-size:14px;
+}
+.mm-crm-editor:not([open]){padding:12px 20px!important}
+.mm-crm-editor[open]{padding:22px!important}
+@media(max-width:540px){
+  .mm-crm-commandbar{padding:17px;gap:12px}
+  .mm-crm-commandbar h2{font-size:20px}
+  .mm-crm-commandbar .mm-button{width:100%}
+}
