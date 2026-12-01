@@ -83,8 +83,8 @@
   // controls are restored naturally on a fresh navigation or validation error.
   for (const form of document.querySelectorAll('.mm-chat-compose, .mm-form')) {
     if (form.id === 'mm-attendance-form' || form.classList.contains('mm-create-form')) continue;
-    form.addEventListener('submit', () => {
-      if (!form.checkValidity() || form.dataset.mmSubmitting === 'true') return;
+    form.addEventListener('submit', event => {
+      if (event.defaultPrevented || !form.checkValidity() || form.dataset.mmSubmitting === 'true') return;
       form.dataset.mmSubmitting = 'true';
       const submit = form.querySelector('button[type="submit"],button:not([type])');
       if (submit) {
