@@ -4,7 +4,7 @@ The manpower portal is at /manpower within the existing ASP.NET Core 10 MVC webs
 
 ## Windows local setup
 
-Requirements: .NET 10 SDK, SQL Server Express/Developer and Tesseract OCR installed with its English language data, with tesseract.exe available on PATH. Set a database connection in a terminal; do not commit passwords.
+Requirements: .NET 10 SDK, SQL Server Express/Developer and Tesseract OCR and ImageMagick installed with their executables on PATH, including Tesseract English language data, with tesseract.exe available on PATH. Set a database connection in a terminal; do not commit passwords.
 
 ```powershell
 git fetch origin
