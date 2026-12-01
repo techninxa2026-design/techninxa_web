@@ -53,20 +53,24 @@
  @if(tab=="home"){
   <section class="mm-hero"><p class="mm-eyebrow">HELLO, @username.ToUpperInvariant()</p><h2>People in sync.<br/>Work in motion.</h2><p>Teams, field conversations, site records and work permits in one connected workspace.</p></section>
   <div class="mm-metrics">
-    <div class="mm-stat"><span>♧</span><b>@Model.Teams.Count</b><small>My teams</small></div>
-    <div class="mm-stat"><span>☷</span><b>@Model.Groups.Count</b><small>Groups</small></div>
-    <div class="mm-stat"><span>!</span><b>@Model.Complaints.Count(c=>c.Status!="Resolved")</b><small>Open issues</small></div>
-    <div class="mm-stat"><span>◈</span><b>@Model.Notices.Count</b><small>Work notices</small></div>
+    <div class="mm-stat"><span class="mm-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5"/></svg></span><b>@Model.Teams.Count</b><small>My teams</small></div>
+    <div class="mm-stat"><span class="mm-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 5h16v12H8l-4 3V5Z"/><path d="M8 9h8M8 13h5"/></svg></span><b>@Model.Groups.Count</b><small>Groups</small></div>
+    <div class="mm-stat"><span class="mm-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m12 3 10 18H2L12 3Z"/><path d="M12 9v5M12 18h.01"/></svg></span><b>@Model.Complaints.Count(c=>c.Status!="Resolved")</b><small>Open issues</small></div>
+    <div class="mm-stat"><span class="mm-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 12V7a3 3 0 0 1 3-3h12v12H7a3 3 0 0 1-3-4Z"/><path d="M8 10h8M8 13h5"/></svg></span><b>@Model.Notices.Count</b><small>Work notices</small></div>
   </div>
   @if(Model.HasEngineerRole&&Model.Pending.Any()){
     <a class="mm-warning" href="/manpower?tab=approvals"><span>⚠</span><div><b>ACTION REQUIRED — @Model.Pending.Count() attendance approval(s) pending</b><small>Review your assigned groups, permits and hours</small></div><b>›</b></a>
   }
   <h3 class="mm-heading">Quick operations</h3>
-  <div class="mm-grid">
-   <a class="mm-tile mm-accent" href="/manpower?tab=groups"><b>Group workspace</b><small>Chat · Attendance · Issues</small></a>
-   <a class="mm-tile" href="/manpower?tab=notices"><b>Public notices</b><small>Companies · Sites · Work dates</small></a>
-   @if(Model.Admin){<a class="mm-tile" href="/manpower?tab=accounts"><b>Monthly accounts</b><small>Hours · Overtime · Gross wages</small></a>}
-   @if(Model.Admin){<a class="mm-tile" href="/manpower?tab=records"><b>Attendance archive</b><small>Daily reports · Work Permit evidence</small></a>}
+  <div class="mm-grid mm-quick-grid">
+   <a class="mm-tile mm-accent" href="/manpower?tab=groups"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 5h16v12H8l-4 3V5Z"/><path d="M8 9h8M8 13h5"/></svg></span><b>Group workspace</b><small>Chat · Attendance · Issues</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
+   <a class="mm-tile" href="/manpower?tab=notices"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 12V7a3 3 0 0 1 3-3h12v12H7a3 3 0 0 1-3-4Z"/><path d="M8 10h8M8 13h5"/></svg></span><b>Public notices</b><small>Companies · Sites · Work dates</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
+   @if(Model.Admin){
+   <a class="mm-tile" href="/manpower?tab=teams"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5"/></svg></span><b>Manage teams</b><small>Members · Site assignments</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
+   <a class="mm-tile" href="/manpower?tab=users"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0M19 3v4M17 5h4"/></svg></span><b>Users &amp; roles</b><small>Accounts · Access control</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
+   <a class="mm-tile" href="/manpower?tab=accounts"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M7 15h4"/></svg></span><b>Monthly accounts</b><small>Hours · Overtime · Gross wages</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
+   <a class="mm-tile" href="/manpower?tab=records"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 3h9l5 5v13H6V3Z"/><path d="M15 3v6h5M9 13h8M9 17h6"/></svg></span><b>Attendance archive</b><small>Daily reports · Work Permit evidence</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
+   }
   </div>
   <h3 class="mm-heading">Latest attendance activity</h3>
   @if(!Model.Attendance.Any(a=>!a.IsSuperseded)){<div class="mm-empty-state">No attendance records yet. New verified reports will appear here after publication.</div>}
