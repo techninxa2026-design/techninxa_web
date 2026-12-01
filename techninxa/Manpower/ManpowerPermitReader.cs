@@ -53,12 +53,12 @@ public sealed class ManpowerPermitReader(IConfiguration config, IWebHostEnvironm
                 if(columns.Length<12)continue;
                 if(!int.TryParse(columns[0],out var level) ||
                    !int.TryParse(columns[6],out var left) ||
-                   !int.TryParse(columns[7],out var top) ||
+                   !int.TryParse(columns[7],out var tokenTop) ||
                    !int.TryParse(columns[8],out var width) ||
                    !int.TryParse(columns[9],out var height) ||
                    !float.TryParse(columns[10],NumberStyles.Float,CultureInfo.InvariantCulture,out var confidence))
                     continue;
-                tokens.Add(new Token(columns[11].Trim(),level,left,top,width,height,confidence));
+                tokens.Add(new Token(columns[11].Trim(),level,left,tokenTop,width,height,confidence));
             }
             var page=tokens.FirstOrDefault(x=>x.Level==1);
             if(page is null || page.Width<750 || page.Height<1000 || page.Width>=page.Height)
