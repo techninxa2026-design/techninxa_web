@@ -416,4 +416,204 @@ public sealed partial class ManpowerApiController(
         await db.SaveChangesAsync(ct);return Ok(new{multiplier=policy.OvertimeMultiplier});
     }
 
+    public sealed record AttendanceMemberInput(Guid PersonId,bool Present,decimal Hours);
+    [HttpPost("attendance/scan")]
+    [EnableRateLimiting("public-write")]
+    [RequestSizeLimit(22*1024*1024)]
+    public async Task<IActionResult> ScanPermit([FromForm] Guid groupId,
+        [FromForm] IFormFile? permit,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!Supervisor(actor,groupId))return Forbid();
+        if(permit==null)return BadRequest(new{error="A Work Permit image is required."});
+        ManpowerPermitReader.Scan? scan=null;
+        try{
+            scan=await reader.ReadAndStoreAsync(permit,ct);
+            return Ok(new{code=scan.Code,valid=true,
+                instructions="Verify the five printed digits before publishing."});
+        }catch(InvalidOperationException e){return BadRequest(new{error=e.Message});}
+        finally{if(scan!=null)reader.Remove(scan.PrivateFileName);}
+    }
+    [HttpPost("attendance/publish")]
+    [EnableRateLimiting("public-write")]
+    [RequestSizeLimit(22*1024*1024)]
+    public async Task<IActionResult> PublishAttendance(
+        [FromForm] Guid groupId,[FromForm] DateTime workDate,
+        [FromForm] string? confirmedCode,[FromForm] string? linesJson,
+        [FromForm] IFormFile? permit,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!Supervisor(actor,groupId))return Forbid();
+        if(workDate==default||workDate.Date>DateTime.Today.AddDays(14))
+            return BadRequest(new{error="Invalid work date."});
+        if(permit==null||string.IsNullOrWhiteSpace(linesJson))
+            return BadRequest(new{error="A Work Permit and attendance rows are required."});
+        List<AttendanceMemberInput>? lines;
+        try{lines=JsonSerializer.Deserialize<List<AttendanceMemberInput>>(linesJson,InputJson);}
+        catch(JsonException){return BadRequest(new{error="Invalid attendance JSON."});}
+        if(lines==null||lines.Count==0||lines.Select(x=>x.PersonId).Distinct().Count()!=lines.Count)
+            return BadRequest(new{error="Each assigned worker must have one attendance row."});
+        if(lines.Any(x=>x.Hours<0||x.Hours>24 || x.Hours*2!=decimal.Truncate(x.Hours*2) ||
+            (!x.Present && x.Hours!=0)))
+            return BadRequest(new{error="Hours must be 0–24 in half-hour increments. Absent workers have 0 hours."});
+        var group=await db.Groups.AsNoTracking().SingleOrDefaultAsync(g=>g.Id==groupId&&!g.IsArchived,ct);
+        if(group==null)return NotFound();
+        var assignments=await db.Assignments.AsNoTracking().Where(a=>a.GroupId==groupId).ToListAsync(ct);
+        if(assignments.Count==0||assignments.Count!=lines.Count ||
+            assignments.Any(a=>!lines.Any(l=>l.PersonId==a.PersonId)))
+            return BadRequest(new{error="Attendance must include all currently assigned group members."});
+        var people=await db.People.AsNoTracking().Where(p=>assignments.Select(a=>a.PersonId).Contains(p.Id)&&p.IsActive)
+            .ToDictionaryAsync(p=>p.Id,ct);
+        if(people.Count!=assignments.Count)return BadRequest(new{error="Group contains inactive workers."});
+        ManpowerPermitReader.Scan? scan=null;
+        try{
+            scan=await reader.ReadAndStoreAsync(permit,ct);
+            if(scan.Code!=confirmedCode?.Trim()){
+                reader.Remove(scan.PrivateFileName);
+                return BadRequest(new{error="The confirmed five-digit code does not match OCR."});
+            }
+            await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
+            var previous=await db.Attendance.Where(a=>a.GroupId==groupId&&a.WorkDate==workDate.Date&&!a.IsSuperseded)
+                .ToListAsync(ct);
+            foreach(var old in previous)old.IsSuperseded=true;
+            var setting=await db.Settings.FindAsync([1],ct);
+            var record=new MmAttendance{GroupId=groupId,GroupName=group.Name,PublishedById=actor.Id,
+                PublisherName=actor.Name,WorkDate=workDate.Date,PermitCode=scan.Code,
+                PermitPhotoPath=scan.PrivateFileName,ScannedAtUtc=scan.ScannedAtUtc,
+                OvertimeMultiplier=setting?.OvertimeMultiplier??1m};
+            db.Attendance.Add(record);
+            foreach(var line in lines){
+                var worker=people[line.PersonId];
+                db.AttendanceLines.Add(new MmAttendanceLine{AttendanceId=record.Id,
+                    PersonId=worker.Id,PersonName=worker.Name,Present=line.Present,
+                    Hours=line.Present?line.Hours:0,RateSnapshot=worker.HourlyRate});
+            }
+            db.Events.Add(new MmEvent{GroupId=groupId,AuthorId=actor.Id,Kind="attendance",
+                ReferenceId=record.Id,Text="Official attendance published - PTW "+scan.Code});
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return Ok(new{id=record.Id.ToString(),permitCode=record.PermitCode,
+                approvalStatus="pending",message="Attendance published to SQL Server."});
+        }catch(Exception ex) when(ex is InvalidOperationException or DbUpdateException or IOException){
+            if(scan!=null)reader.Remove(scan.PrivateFileName);
+            logger.LogWarning(ex,"Manpower API attendance publish failed");
+            return BadRequest(new{error="Attendance publication failed. Check the permit and assigned workers."});
+        }
+    }
+    [HttpPost("attendance/{id:guid}/approve")]
+    public async Task<IActionResult> ApproveAttendance(Guid id,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        var report=await db.Attendance.FindAsync([id],ct);
+        if(report==null)return NotFound();
+        if(report.PublishedById==actor.Id || report.IsSuperseded || !Engineer(actor,report.GroupId))
+            return Forbid();
+        await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
+        await db.Entry(report).ReloadAsync(ct);
+        if(report.IsSuperseded)return Conflict(new{error="A newer attendance report requires fresh approval."});
+        if(await db.Approvals.AnyAsync(a=>a.AttendanceId==id&&a.EngineerId==actor.Id,ct))
+            return Conflict(new{error="You already approved this attendance."});
+        var approval=new MmApproval{AttendanceId=id,EngineerId=actor.Id,EngineerName=actor.Name};
+        db.Approvals.Add(approval);
+        try{await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);}
+        catch(DbUpdateException){return Conflict(new{error="Approval already exists."});}
+        return Ok(new{engineerId=actor.Id.ToString(),engineerName=actor.Name,
+            approvedAt=Iso(approval.ApprovedAtUtc)});
+    }
+    [HttpGet("attendance/{id:guid}/permit")]
+    public async Task<IActionResult> PermitImage(Guid id,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        var report=await db.Attendance.AsNoTracking().SingleOrDefaultAsync(a=>a.Id==id,ct);
+        if(report==null)return NotFound();
+        if(!Member(actor,report.GroupId))return Forbid();
+        if(string.IsNullOrWhiteSpace(report.PermitPhotoPath))return NotFound();
+        var path=reader.Resolve(report.PermitPhotoPath);
+        if(!System.IO.File.Exists(path))return NotFound();
+        Response.Headers.CacheControl="private, no-store";
+        return PhysicalFile(path,Path.GetExtension(path).ToLowerInvariant() switch{
+            ".png"=>"image/png",".webp"=>"image/webp",_=>"image/jpeg"});
+    }
+    [HttpGet("groups/{id:guid}/image")]
+    public async Task<IActionResult> GroupImage(Guid id,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!Member(actor,id))return Forbid();
+        var g=await db.Groups.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==id,ct);
+        if(g?.ImagePath==null||!Regex.IsMatch(g.ImagePath,@"^[a-f0-9]{32}\.(png|jpg|webp)$"))
+            return NotFound();
+        var path=Path.Combine(reader.EvidenceRoot,"groups",g.ImagePath);
+        if(!System.IO.File.Exists(path))return NotFound();
+        Response.Headers.CacheControl="private, no-store";
+        return PhysicalFile(path,Path.GetExtension(path).ToLowerInvariant() switch{
+            ".png"=>"image/png",".webp"=>"image/webp",_=>"image/jpeg"});
+    }
+    [HttpPost("groups/{id:guid}/image")]
+    [RequestSizeLimit(8*1024*1024)]
+    public async Task<IActionResult> UploadGroupImage(Guid id,[FromForm] IFormFile? image,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!actor.IsManpowerAdmin)return Forbid();
+        var group=await db.Groups.FindAsync([id],ct);
+        if(group==null||group.IsArchived)return NotFound();
+        if(image==null || image.Length<=0 || image.Length>5*1024*1024)
+            return BadRequest(new{error="Image required, up to 5 MB."});
+        var reason=Techninxa.Services.ManagedUploads.ImageError(image);
+        if(reason!=null)return BadRequest(new{error="Upload a valid JPG, PNG or WEBP image."});
+        var ext=image.ContentType switch{
+            "image/jpeg"=>".jpg","image/png"=>".png","image/webp"=>".webp",_=>""};
+        if(ext=="")return BadRequest(new{error="Unsupported image type."});
+        var dir=Path.Combine(reader.EvidenceRoot,"groups");Directory.CreateDirectory(dir);
+        var fileName=Guid.NewGuid().ToString("N")+ext;
+        var path=Path.Combine(dir,fileName);
+        try{
+            await using(var output=System.IO.File.Create(path)) await image.CopyToAsync(output,ct);
+            group.ImagePath=fileName;await db.SaveChangesAsync(ct);
+            return Ok(new{imageUrl=$"/api/v1/manpower/groups/{id}/image"});
+        }catch{
+            if(System.IO.File.Exists(path))System.IO.File.Delete(path);
+            throw;
+        }
+    }
+    [HttpGet("payroll")]
+    public async Task<IActionResult> Payroll([FromQuery] string month,[FromQuery] Guid? groupId,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!actor.IsManpowerAdmin)return Forbid();
+        if(!DateTime.TryParseExact(month,"yyyy-MM",CultureInfo.InvariantCulture,
+            DateTimeStyles.None,out var selected))
+            return BadRequest(new{error="Month must be yyyy-MM."});
+        var reports=await db.Attendance.AsNoTracking().Where(a=>!a.IsSuperseded &&
+            a.WorkDate.Year==selected.Year&&a.WorkDate.Month==selected.Month&&
+            (groupId==null||a.GroupId==groupId)).ToListAsync(ct);
+        var ids=reports.Select(r=>r.Id).ToHashSet();
+        var lines=await db.AttendanceLines.AsNoTracking()
+            .Where(l=>ids.Contains(l.AttendanceId)).ToListAsync(ct);
+        var workers=await db.People.AsNoTracking().ToDictionaryAsync(p=>p.Id,ct);
+        var reportLookup=reports.ToDictionary(r=>r.Id);
+        var details=lines.Select(line=>{
+            reportLookup.TryGetValue(line.AttendanceId,out var report);
+            workers.TryGetValue(line.PersonId,out var worker);
+            var hrs=line.Present?line.Hours:0m;
+            var regular=Math.Min(hrs,8m);var overtime=Math.Max(hrs-8m,0m);
+            var rate=line.RateSnapshot??worker?.HourlyRate;
+            var regularPay=decimal.Round(regular*(rate??0m),2);
+            var overtimePay=decimal.Round(overtime*(rate??0m)*(report?.OvertimeMultiplier??1m),2);
+            return new {workerId=line.PersonId.ToString(),line.PersonName,
+                groupId=report?.GroupId.ToString(),date=report==null?"":Day(report.WorkDate),
+                attendanceId=line.AttendanceId.ToString(),present=line.Present,
+                regularHours=regular,overtimeHours=overtime,rate,
+                missingRate=rate==null&&hrs>0,
+                regularPay,overtimePay,gross=regularPay+overtimePay};
+        }).ToList();
+        var workersSummary=details.GroupBy(x=>new{x.workerId,x.PersonName})
+            .Select(g=>new{g.Key.workerId,g.Key.PersonName,
+                regularHours=g.Sum(x=>x.regularHours),overtimeHours=g.Sum(x=>x.overtimeHours),
+                regularPay=g.Sum(x=>x.regularPay),overtimePay=g.Sum(x=>x.overtimePay),
+                gross=g.Sum(x=>x.gross),missingRate=g.Any(x=>x.missingRate)}).ToList();
+        return Ok(new{month,groupId=groupId?.ToString(),
+            totalGross=details.Sum(d=>d.gross),workers=workersSummary,lines=details,
+            note="Estimated gross wages. Not a payslip or proof of payment."});
+    }
+
 }
