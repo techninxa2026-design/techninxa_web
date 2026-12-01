@@ -4,6 +4,7 @@ Runs against disposable GitHub CI SQL data only. Do not run on production:
 this test registers a worker account in the target database.
 """
 import os
+import json
 import struct
 import zlib
 from pathlib import Path
@@ -228,6 +229,53 @@ def verify_admin_journeys(page):
         print("PASS admin end-user journeys",width,flush=True)
 
 
+def verify_role_journeys(browser):
+    fixture_path=Path("/tmp/cy-manpower-browser-personas.json")
+    fixture=json.loads(fixture_path.read_text(encoding="utf-8"))
+    group=fixture["groupId"]
+    for item in fixture["accounts"]:
+        role=item["role"]
+        ctx=browser.new_context(extra_http_headers={"X-Forwarded-Proto":"https"})
+        try:
+            page=ctx.new_page()
+            page.set_viewport_size({"width":390,"height":820})
+            login=page.goto(BASE+"/manpower/login")
+            assert login.status==200
+            page.locator('input[name="username"]').fill(item["username"])
+            page.locator('input[name="password"]').fill(fixture["password"])
+            page.locator('button[type="submit"]').click()
+            page.wait_for_url("**/manpower")
+            assert role.lower() in page.locator(".mm-user small").inner_text().lower(),(
+                role,"Incorrect visible role label")
+            assert page.locator('nav.mm-menu a[href*="tab=users"]').count()==0
+            assert page.locator('nav.mm-menu a[href*="tab=accounts"]').count()==0
+            assert page.locator('nav.mm-menu a[href*="tab=records"]').count()==0
+            assert page.evaluate(
+                "document.documentElement.scrollWidth <= innerWidth+1"),(role,"home overflow")
+
+            groups=page.goto(BASE+"/manpower?tab=groups&groupId="+group)
+            assert groups.status==200
+            assert page.locator(".mm-chat-compose input[name=text]").is_visible()
+            assert "QA Browser" in page.content() or "API test deployment" in page.content()
+            can_publish=page.locator(".mm-publish-panel").count()>0
+            can_complain=page.locator('form[action="/manpower/groups/complaint"]').count()>0
+            if role=="supervisor":
+                assert can_publish and not can_complain, "Supervisor actions missing or misassigned"
+            elif role=="engineer":
+                assert can_complain and not can_publish, "Engineer actions missing or misassigned"
+                assert page.locator('nav.mm-menu a[href*="tab=approvals"]').count()==1
+            else:
+                assert not can_publish and not can_complain, "Member gained privileged actions"
+                assert page.locator('nav.mm-menu a[href*="tab=approvals"]').count()==0
+
+            notice=page.goto(BASE+"/manpower?tab=notices")
+            assert notice.status==200
+            may_publish_notice=page.locator('form[action="/manpower/notices/save"]').count()>0
+            assert may_publish_notice==(role=="supervisor"),(role,"work notice permission")
+            print("PASS signed-in role browser",role,flush=True)
+        finally:ctx.close()
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome")
     try:
@@ -261,5 +309,7 @@ with sync_playwright() as pw:
         verify(page, "admin", ADMIN_TABS)
         verify_admin_journeys(page)
         admin.close()
+
+        verify_role_journeys(browser)
     finally:
         browser.close()
