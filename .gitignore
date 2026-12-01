@@ -7,3 +7,6 @@
 !.env.example
 **/appsettings.*.local.json
 **/*.user
+
+# Private workforce photos and temporary scans
+techninxa/data/
