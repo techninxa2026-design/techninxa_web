@@ -14,7 +14,7 @@ OUT = Path("/tmp/cy-previews")
 OUT.mkdir(parents=True, exist_ok=True)
 WIDTHS = (360, 390, 768, 820, 1024, 1440)
 WORKER_TABS = ("home", "groups", "teams", "notices", "profile")
-ADMIN_TABS = ("home", "groups", "teams", "notices", "accounts", "records", "profile")
+ADMIN_TABS = ("home", "groups", "teams", "notices", "accounts", "records", "users", "profile")
 
 
 def verify(page, role, tabs):
@@ -34,6 +34,10 @@ def verify(page, role, tabs):
                 assert page.locator(".mm-menu").evaluate(
                     "node => getComputedStyle(node).position === 'fixed'"
                 ), (role, tab, width, "missing bottom mobile navigation")
+            if role == "admin" and tab == "users":
+                assert page.locator(".mm-users-directory").count() == 1
+                assert page.locator("[data-mm-users-search]").is_visible()
+                assert page.locator(".mm-user-card").count() >= 1
             if tab == "groups":
                 assert page.locator(".mm-groups-overview").is_visible()
                 if role == "admin":
