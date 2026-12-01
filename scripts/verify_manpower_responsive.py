@@ -83,9 +83,51 @@ def verify(page, role, tabs):
         print("PASS", role, width, ",".join(tabs), flush=True)
 
 
+def verify_auth(page):
+    for width in WIDTHS:
+        page.set_viewport_size({"width":width,"height":900})
+        for route in ("login","register"):
+            response = page.goto(BASE+"/manpower/"+route,wait_until="domcontentloaded")
+            assert response is not None and response.status == 200, (route,width)
+            assert page.locator(".mm-auth-layout").is_visible()
+            assert page.locator(".mm-auth-form").is_visible()
+            assert page.evaluate(
+                "document.documentElement.scrollWidth <= window.innerWidth + 1"
+            ), (route,width,"authentication horizontal overflow")
+            assert page.evaluate(
+                "getComputedStyle(document.body).fontFamily.includes('DM Sans')"
+            ), (route,width,"typography theme not applied")
+            assert page.locator(".mm-auth-form input[name=username]").is_visible()
+            assert page.locator(".mm-auth-form input[name=password]").is_visible()
+            password = page.locator(".mm-auth-form input[name=password]")
+            toggle = page.locator("[data-mm-password-toggle]")
+            assert password.get_attribute("type") == "password"
+            toggle.click()
+            assert password.get_attribute("type") == "text"
+            assert toggle.get_attribute("aria-pressed") == "true"
+            toggle.click()
+            assert password.get_attribute("type") == "password"
+            if route == "register":
+                assert page.locator('input[name="name"]').is_visible()
+                assert page.locator('input[name="role"]').count() == 3
+                assert page.locator('input[name="role"]:checked').input_value() == "member"
+                page.locator('input[name="role"][value="engineer"]').check()
+                assert page.locator('input[name="role"]:checked').input_value() == "engineer"
+                assert page.locator(".mm-role-choice").count() == 3
+            assert page.locator('button[type="submit"]').is_visible()
+            if width in (360,768,1440):
+                page.screenshot(path=str(OUT/f"manpower-{route}-{width}.png"),
+                    full_page=True,animations="disabled")
+        print("PASS auth", width, flush=True)
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome")
     try:
+        auth = browser.new_context(extra_http_headers={"X-Forwarded-Proto":"https"})
+        verify_auth(auth.new_page())
+        auth.close()
+
         worker = browser.new_context(extra_http_headers={"X-Forwarded-Proto": "https"})
         page = worker.new_page()
         response = page.goto(BASE + "/manpower/register")
