@@ -225,7 +225,7 @@ public sealed partial class ManpowerApiController(
     public sealed record ComplaintStatusInput(string Status);
     public sealed record NoticeInput(string Company,string Location,DateTime Date,
         string ReportingTime,string? Instructions,List<Guid> MemberIds);
-    public sealed record WorkerInput(Guid? Id,string Name,string Username,string? Password,decimal? HourlyRate);
+    public sealed record WorkerInput(Guid? Id,string Name,string Username,string? Password,decimal? HourlyRate,string? RequestedRole=null);
     public sealed record RateInput(decimal Multiplier);
 
     [HttpPost("teams")]
@@ -445,6 +445,7 @@ public sealed partial class ManpowerApiController(
             foreach(var session in activeSessions)session.RevokedAtUtc=DateTime.UtcNow;
         }
         person.Name=input.Name.Trim();person.Username=username;person.HourlyRate=input.HourlyRate;
+        if(input.RequestedRole!=null)person.RequestedRole=input.RequestedRole;
         try{await db.SaveChangesAsync(ct);}catch(DbUpdateException){return Conflict(new{error="Worker could not be saved."});}
         return Ok(new{id=person.Id.ToString()});
     }
