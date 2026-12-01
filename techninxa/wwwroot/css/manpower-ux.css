@@ -191,3 +191,25 @@ body:not(.mm-print-body){-webkit-font-smoothing:antialiased;text-rendering:optim
 @media(prefers-reduced-motion:reduce){
  .mm-menu a,.mm-group-choice,.mm-picker-option{transition:none}
 }
+
+/* Mobile-first task cards use the same visual grammar as the Flutter dashboard. */
+.mm-stat-icon{display:grid!important;place-items:center;width:40px;height:40px;border:1px solid #f6d8c8;border-radius:12px;background:#fff0e8;color:#e85724;font-size:0!important}
+.mm-stat-icon svg{width:21px;height:21px}
+.mm-quick-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:13px}
+.mm-quick-grid .mm-tile{position:relative;min-height:152px;align-content:start;justify-content:start;padding:20px 21px;gap:10px}
+.mm-tile-icon{display:grid;place-items:center;width:42px;height:42px;border:1px solid #f6c6b3;border-radius:12px;background:#fff1eb;color:#e75220}
+.mm-tile-icon svg{width:22px;height:22px}
+.mm-quick-grid .mm-tile.mm-accent .mm-tile-icon{background:#ffffff28;border-color:#ffffff65;color:#fff}
+.mm-quick-grid .mm-tile b{font-size:15px;line-height:1.3;letter-spacing:-.02em;padding-right:13px}
+.mm-quick-grid .mm-tile small{font-size:11px;line-height:1.5;padding-right:15px}
+.mm-tile-corner{position:absolute;right:18px;top:18px;color:#94a7b6;font-size:19px;line-height:1}
+.mm-quick-grid .mm-tile.mm-accent .mm-tile-corner{color:#ffe3d8}
+@media(max-width:480px){
+ .mm-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .mm-quick-grid .mm-tile{padding:15px;min-height:148px;gap:9px}
+ .mm-tile-icon{width:36px;height:36px;border-radius:10px}
+ .mm-tile-icon svg{width:19px;height:19px}
+ .mm-quick-grid .mm-tile b{font-size:12px}
+ .mm-quick-grid .mm-tile small{font-size:10px}
+ .mm-tile-corner{right:13px;top:13px;font-size:16px}
+}
