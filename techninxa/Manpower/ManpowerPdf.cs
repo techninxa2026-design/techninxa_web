@@ -73,6 +73,7 @@ public sealed class ManpowerPdf(ApplicationDbContext db,ManpowerOcr ocr,IConfigu
         public Printer(string heading,string date){_heading=heading;_date=date;NewPage();}
         private void NewPage()
         {
+            _g?.Dispose();
             _page=_pdf.AddPage();_page.Size=PdfSharp.PageSize.A4;
             _g=XGraphics.FromPdfPage(_page);
             _g.DrawRectangle(new XSolidBrush(Navy),0,0,_page.Width.Point,71);
@@ -144,6 +145,7 @@ public sealed class ManpowerPdf(ApplicationDbContext db,ManpowerOcr ocr,IConfigu
         }
         public byte[] Save()
         {
+            _g.Dispose();
             foreach(var page in _pdf.Pages)
             {
                 using var footer=XGraphics.FromPdfPage(page,XGraphicsPdfPageOptions.Append);
