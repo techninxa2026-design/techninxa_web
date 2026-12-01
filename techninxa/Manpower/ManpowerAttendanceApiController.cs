@@ -70,7 +70,7 @@ public sealed class ManpowerAttendanceApiController(ApplicationDbContext db,Manp
             db.MmAttendanceItems.AddRange(form.Members.Select(x=>new MmAttendanceItem{
                 AttendanceId=report.Id,UserId=x.UserId,NameSnapshot=rates[x.UserId].Name,
                 Present=x.Present,Hours=x.Present?x.Hours:0m,
-                HourlyRateSnapshot=rates[x.UserId].HourlyRate
+                HourlyRateSnapshot=rates[x.UserId].HourlyRate??0m
             }));
             ManpowerAccess.Audit(db,Id,"AttendancePublished","Attendance",report.Id,
                 "PTW "+proof.Code+" / "+form.Date);
