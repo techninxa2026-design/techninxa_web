@@ -7,10 +7,10 @@
    <p>Manage workers who registered on Android or the website. Approve requested roles by adding them to an actual team and group. Admin access cannot be requested during registration.</p>
   </section>
   <div class="mm-metrics mm-user-stats">
-   <div class="mm-stat"><span>♙</span><b>@Model.People.Count</b><small>Total users</small></div>
-   <div class="mm-stat"><span>✓</span><b>@Model.People.Count(p=>p.IsActive)</b><small>Active accounts</small></div>
-   <div class="mm-stat"><span>⌕</span><b>@Model.People.Count(p=>p.IsActive && !Model.Assignments.Any(a=>a.PersonId==p.Id) && !p.IsManpowerAdmin)</b><small>Waiting for group assignment</small></div>
-   <div class="mm-stat"><span>♜</span><b>@Model.People.Count(p=>p.IsManpowerAdmin&&p.IsActive)</b><small>Manpower admins</small></div>
+   <div class="mm-stat"><span>♙</span><b>@Model.People.Count(p=>p.DeletedAtUtc==null)</b><small>Total users</small></div>
+   <div class="mm-stat"><span>✓</span><b>@Model.People.Count(p=>p.IsActive&&p.DeletedAtUtc==null)</b><small>Active accounts</small></div>
+   <div class="mm-stat"><span>⌕</span><b>@Model.People.Count(p=>p.IsActive && p.DeletedAtUtc==null && !Model.Assignments.Any(a=>a.PersonId==p.Id) && !p.IsManpowerAdmin)</b><small>Waiting for group assignment</small></div>
+   <div class="mm-stat"><span>♜</span><b>@Model.People.Count(p=>p.IsManpowerAdmin&&p.IsActive&&p.DeletedAtUtc==null)</b><small>Manpower admins</small></div>
   </div>
   <section class="mm-card mm-user-creator">
    <div class="mm-user-create-heading">
@@ -36,7 +36,7 @@
   }
   <label class="mm-users-search">Find users<input type="search" data-mm-users-search placeholder="Search by name, username or requested role" autocomplete="off"/></label>
   <div class="mm-users-directory" data-mm-users-directory>
-  @foreach(var p in Model.People){
+  @foreach(var p in Model.People.Where(p=>p.DeletedAtUtc==null)){
    var assigned=Model.Assignments.Where(a=>a.PersonId==p.Id&&Model.Groups.Any(g=>g.Id==a.GroupId)).ToList();
    var protectedAdmin=p.IsManpowerAdmin&&!Model.SiteAdmin&&p.Id!=Model.UserId;
    <article class="mm-card mm-user-card" data-mm-user-card data-mm-user-search="@p.Name @p.Username @p.RequestedRole">
