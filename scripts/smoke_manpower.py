@@ -184,7 +184,7 @@ daily=get(admin,"/manpower/print/daily?date="+DATE)
 assert "16385" in daily and "mm-approved" in daily and "QA Engineer" in daily
 monthly=get(admin,"/manpower/print/monthly?month="+DATE[:7])
 assert "QA Supervisor" in monthly and "QA Engineer" in monthly
-assert "2700.00" in monthly, "8h+9h at 300/hr expected 5,100 BDT gross"
+assert "2,700.00" in monthly, "8h+9h at 300/hr expected 5,100 BDT gross"
 assert "APPROVED" in monthly
 request(outsider[3],"/manpower/attendance/"+report_id.group(1)+"/permit",(403,))
 # A corrected report for the same group/date supersedes payroll and starts fresh approval.
@@ -199,8 +199,8 @@ records=get(admin,"/manpower?tab=records")
 assert "Superseded" in records
 assert "NOT YET APPROVED" in records
 monthly=get(admin,"/manpower/print/monthly?month="+DATE[:7])
-assert "2400.00" in monthly
-assert "2700.00" not in monthly, "corrected hours must replace the previous payroll effective row"
+assert "2,400.00" in monthly
+assert "2,700.00" not in monthly, "corrected hours must replace the previous payroll effective row"
 new_inbox=get(eng[3],"/manpower?tab=approvals")
 new_report=re.search(r'name="reportId" type="hidden" value="([^"]+)"',new_inbox)
 assert new_report and new_report.group(1)!=report_id.group(1)
