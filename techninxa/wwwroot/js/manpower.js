@@ -442,7 +442,7 @@ try{
 switch(name){
 case'nav':await navigate(el.dataset.tab);break;
 case'auth-switch':S.register=!S.register;render();break;
-case'logout':await post('auth/logout',{});S.user=null;S.boot=null;S.groupId=null;S.room=null;render();break;
+case'logout':await post('auth/logout',{});window.location.assign('/manpower');return;
 case'group-open':await loadGroup(id);break;
 case'group-back':S.groupId=null;S.room=null;S.groupTab='chat';render();break;
 case'group-tab':S.groupTab=el.dataset.tab;render();break;
@@ -558,7 +558,8 @@ case'auth':{
  if(register&&password!==form.elements.confirm.value)throw Error('Passwords do not match.');
  await post(register?'auth/register':'auth/login',register?
  {name:v(form.elements.name),username,password}:{username,password});
- S.register=false;await refresh();S.tab='home';render();await connect();break;}
+ // Refresh authenticated antiforgery cookie/request token after identity changes.
+ window.location.assign('/manpower');return;}
 case'team':{
  const members=[...form.querySelectorAll('input[name="members"]:checked')].map(x=>Number(x.value));
  await post('teams',{id:form.dataset.id?Number(form.dataset.id):null,
