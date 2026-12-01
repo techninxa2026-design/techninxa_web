@@ -289,11 +289,15 @@
    <details class="mm-card" open><summary>+ Create team</summary>
     <form action="/manpower/teams/save" method="post" class="mm-form">@Html.AntiForgeryToken()
      <label>Team name<input name="name" required maxlength="140"/></label><label>Description<textarea name="description" maxlength="1000"></textarea></label>
-     <fieldset><legend>Select registered workers (multiple)</legend><div class="mm-checkboxes">
-      @foreach(var p in Model.People.Where(p=>p.DeletedAtUtc==null)){<label class="mm-check"><input type="checkbox" name="members" value="@p.Id"/> @p.Name</label>}
-     </div></fieldset><button class="mm-button">Create team</button></form>
+     <fieldset class="mm-member-picker" data-mm-member-picker><legend>Select registered workers</legend>
+      <div class="mm-picker-toolbar"><label class="mm-picker-search">Search workers<input type="search" data-mm-picker-search placeholder="Type a worker's name"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
+      <div class="mm-checkboxes mm-picker-options">
+       @foreach(var p in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null)){<label class="mm-check mm-picker-option"><input type="checkbox" name="members" value="@p.Id"/><span>@p.Name</span></label>}
+      </div>
+     </fieldset><button class="mm-button">Create team</button></form>
    </details>
   }
+  @if(!Model.Teams.Any()){<div class="mm-empty-state mm-empty-help"><b>No teams available</b><p>@(Model.Admin?"Create a team, choose workers and assign them to a group.":"Your administrator will add you to a team before workspaces become available.")</p></div>}
   <div class="mm-grid">
    @foreach(var team in Model.Teams){
     <article class="mm-card"><div class="mm-row"><h3>@team.Name</h3><span class="mm-pill">@Model.TeamMembers.Count(m=>m.TeamId==team.Id) members</span></div><p>@team.Description</p>
@@ -303,7 +307,10 @@
        <form action="/manpower/teams/save" method="post" class="mm-form">@Html.AntiForgeryToken()
         <input type="hidden" name="id" value="@team.Id"/><label>Name<input name="name" value="@team.Name" required/></label>
         <label>Description<textarea name="description">@team.Description</textarea></label>
-        <div class="mm-checkboxes">@foreach(var person in Model.People.Where(p=>p.DeletedAtUtc==null)){<label class="mm-check"><input type="checkbox" name="members" value="@person.Id" checked="@Model.TeamMembers.Any(m=>m.TeamId==team.Id&&m.PersonId==person.Id)"/> @person.Name</label>}</div>
+        <fieldset class="mm-member-picker" data-mm-member-picker><legend>Team membership</legend>
+        <div class="mm-picker-toolbar"><label class="mm-picker-search">Find worker<input type="search" data-mm-picker-search placeholder="Search by name"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite"></span></div>
+        <div class="mm-checkboxes mm-picker-options">@foreach(var person in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null)){<label class="mm-check mm-picker-option"><input type="checkbox" name="members" value="@person.Id" checked="@Model.TeamMembers.Any(m=>m.TeamId==team.Id&&m.PersonId==person.Id)"/><span>@person.Name</span></label>}</div>
+       </fieldset>
         <button class="mm-button">Save changes</button></form>
        <form action="/manpower/teams/delete" method="post" onsubmit="return confirm('Delete team? Group assignments are not affected.')">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@team.Id"/><button class="mm-button secondary">Delete team</button></form>
       </details>
@@ -319,12 +326,16 @@
      <div class="mm-two"><label>Company name<input name="company" maxlength="160" required/></label><label>Work location<input name="location" maxlength="250" required/></label></div>
      <div class="mm-two"><label>Work date<input type="date" name="workDate" required value="@DateTime.Today.ToString("yyyy-MM-dd")"/></label><label>Reporting time<input type="time" name="reportingTime" required value="08:00"/></label></div>
      <label>Instructions<textarea name="instructions" rows="2" maxlength="1500"></textarea></label>
-     <fieldset><legend>Select members from all teams</legend><div class="mm-checkboxes">
-      @foreach(var person in Model.People.Where(x=>workerIds.Contains(x.Id))){<label class="mm-check"><input type="checkbox" name="members" value="@person.Id"/> @person.Name</label>}
-     </div></fieldset><button class="mm-button">Publish official work notice</button>
+     <fieldset class="mm-member-picker" data-mm-member-picker data-mm-require-member><legend>Select members from all teams</legend>
+      <div class="mm-picker-toolbar"><label class="mm-picker-search">Find team member<input type="search" data-mm-picker-search placeholder="Name or username"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
+      <div class="mm-checkboxes mm-picker-options">
+       @foreach(var person in Model.People.Where(x=>x.IsActive&&x.DeletedAtUtc==null&&workerIds.Contains(x.Id))){<label class="mm-check mm-picker-option"><input type="checkbox" name="members" value="@person.Id"/><span>@person.Name</span></label>}
+      </div><p class="mm-picker-feedback" data-mm-picker-feedback>Choose at least one team member before publishing.</p>
+     </fieldset><button class="mm-button">Publish official work notice</button>
     </form>
    </details>
   }
+  @if(!Model.Notices.Any()){<div class="mm-empty-state mm-empty-help"><b>No work notices yet</b><p>Company reporting instructions and shift assignments will appear here once published.</p></div>}
   <div class="mm-grid">@foreach(var notice in Model.Notices){
     <article class="mm-card mm-worknotice"><p class="mm-eyebrow">PUBLIC WORK NOTICE</p><h3>@notice.Company</h3>
      <p>⌖ @notice.Location</p><div class="mm-metrics-inline"><span>@notice.WorkDate.ToString("dd MMM yyyy")</span><span>@notice.ReportingTime</span><span>@Model.NoticeMembers.Count(x=>x.NoticeId==notice.Id) assigned</span></div>
@@ -363,6 +374,7 @@
    <label>Group (optional)<select name="groupId"><option value="">All groups</option>@foreach(var g in Model.Groups){<option value="@g.Id">@g.Name</option>}</select></label>
    <button class="mm-button">Print / Save as PDF</button>
   </form>
+  @if(!Model.Records.Any()){<div class="mm-empty-state mm-empty-help"><b>No matching attendance records</b><p>Try another permit code, worker name, date or group.</p></div>}
   @foreach(var a in Model.Records.Take(250)){
    <article class="mm-card"><div class="mm-row"><h3>@a.WorkDate.ToString("dd MMM yyyy") — @a.GroupName</h3><span class="mm-pill @(a.IsSuperseded?"red":"green")">@(a.IsSuperseded?"Superseded":"Current")</span></div>
     <p>PTW <b>@a.PermitCode</b> · Published by @a.PublisherName · <a href="/manpower/attendance/@a.Id/permit" target="_blank" rel="noopener">View photo</a></p>
@@ -407,11 +419,12 @@
    <span><b>@Model.Payroll.Sum(p=>p.RegularHours)</b> Regular hours</span>
    <span><b>@Model.Payroll.Sum(p=>p.OvertimeHours)</b> OT hours</span></div>
   <a class="mm-button mm-inline" href="/manpower/print/monthly?month=@Model.MonthKey@(Model.SelectedGroupId==null?"":"&groupId="+Model.SelectedGroupId)">Print / Save monthly payroll PDF ↗</a>
-  <div class="mm-table-scroll mm-card"><table><thead><tr><th>Worker</th><th>Hourly rate</th><th>Regular hours</th><th>OT hours</th><th>Regular pay</th><th>Overtime pay</th><th>Gross</th></tr></thead><tbody>
+  <div class="mm-table-scroll mm-card" role="region" aria-label="Monthly payroll table" tabindex="0"><table><thead><tr><th>Worker</th><th>Hourly rate</th><th>Regular hours</th><th>OT hours</th><th>Regular pay</th><th>Overtime pay</th><th>Gross</th></tr></thead><tbody>
    @foreach(var w in Model.Payroll){<tr><td><b>@w.Person.Name</b><small>@w.Person.Username</small>@if(w.MissingRate){<strong class="mm-red-text">MISSING RATE</strong>}</td>
     <td>@(w.Person.HourlyRate?.ToString("N2")??"Not set")</td><td>@w.RegularHours</td><td>@w.OvertimeHours</td><td>@money(w.RegularPay)</td><td>@money(w.OvertimePay)</td><td><b>@money(w.Gross)</b></td></tr>}
    </tbody></table></div>
   <h3 class="mm-heading">Worker rates &amp; accounts</h3>
+  <p class="mm-section-description">Adjust hourly rates here; manage activation and permissions from <a href="/manpower?tab=users">Users &amp; roles</a>.</p>
   <div class="mm-grid">@foreach(var p in Model.People){<details class="mm-card"><summary>@p.Name · @(p.HourlyRate?.ToString("N2")??"No rate") BDT/hour</summary>
     <form action="/manpower/workers/save" method="post" class="mm-form">@Html.AntiForgeryToken()
      <input type="hidden" name="id" value="@p.Id"/><label>Name<input name="name" value="@p.Name" required/></label>
