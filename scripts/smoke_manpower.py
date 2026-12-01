@@ -206,6 +206,50 @@ new_report=re.search(r'name="reportId" type="hidden" value="([^"]+)"',new_inbox)
 assert new_report and new_report.group(1)!=report_id.group(1)
 request(eng[3],"/manpower/attendance/approve",(302,),{
     "reportId":new_report.group(1),TOKEN:token(new_inbox)})
+# Real mobile API shares the SQL state and rejects forged/outsider permissions.
+def api(method, path, payload=None, bearer=None, expected=200):
+    headers={"Content-Type":"application/json"}
+    if bearer: headers["Authorization"]="Bearer "+bearer
+    req=urllib.request.Request(BASE+"/api/v1/manpower"+path,
+        data=None if payload is None else json.dumps(payload).encode(),
+        headers=headers,method=method)
+    try: resp=urllib.request.urlopen(req,timeout=40)
+    except urllib.error.HTTPError as e: resp=e
+    with resp: data=resp.read()
+    assert resp.status==expected,(method,path,resp.status,expected,data[:350])
+    return json.loads(data) if data else {}
+
+assert api("GET","/bootstrap",expected=401)=={}
+worker_login=api("POST","/auth/login",
+    {"username":sup[2],"password":"SmokePassword#2026"})
+sup_token=worker_login["token"]
+assert len(sup_token)>30
+worker_boot=api("GET","/bootstrap",bearer=sup_token)
+assert any(g["id"]==group_id for g in worker_boot["groups"])
+assert worker_boot["user"]["isAdmin"] is False
+assert api("POST","/teams",{"name":"Unauthorized team","description":"", "memberIds":[]},
+    bearer=sup_token,expected=403)=={}
+outsider_token=api("POST","/auth/login",
+    {"username":outsider[2],"password":"SmokePassword#2026"})["token"]
+assert all(g["id"]!=group_id for g in api("GET","/bootstrap",bearer=outsider_token)["groups"])
+assert api("POST","/auth/login",{"username":sup[2],"password":"wrong"},
+    expected=401)["error"]
+# Corporate admin alone can promote a registered person to mobile Manpower Admin.
+html=get(admin,"/manpower?tab=accounts")
+request(admin,"/manpower/accounts/admin-role",(302,),{
+    "id":member_id,"enabled":"true",TOKEN:token(html)})
+admin_login=api("POST","/auth/login",
+    {"username":member[2],"password":"SmokePassword#2026"})
+admin_token=admin_login["token"]
+assert admin_login["user"]["isAdmin"] is True
+assert any(g["id"]==group_id for g in api("GET","/bootstrap",bearer=admin_token)["groups"])
+html=get(admin,"/manpower?tab=accounts")
+request(admin,"/manpower/accounts/admin-role",(302,),{
+    "id":member_id,"enabled":"false",TOKEN:token(html)})
+assert api("GET","/auth/me",bearer=admin_token,expected=401)=={}
+assert api("POST","/auth/logout",bearer=sup_token,expected=204)=={}
+assert api("GET","/auth/me",bearer=sup_token,expected=401)=={}
+
 # Group archive does not erase the official financial/permit archive.
 request(admin,"/manpower/groups/archive",(302,),{
     "id":group_id,TOKEN:token(get(admin,"/manpower?tab=groups&groupId="+group_id))})
