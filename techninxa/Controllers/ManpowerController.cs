@@ -13,7 +13,7 @@ namespace techninxa.Controllers;
 [Route("manpower")]
 [AutoValidateAntiforgeryToken]
 [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
-public sealed class ManpowerController(ManpowerDbContext db,ManpowerPermitReader reader,ILogger<ManpowerController> logger):Controller
+public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPermitReader reader,ILogger<ManpowerController> logger):Controller
 {
     private static readonly PasswordHasher<MmPerson> Hasher=new();
     private bool Admin => HttpContext.Session.GetString("AdminLoggedIn")=="true";
@@ -260,4 +260,128 @@ public sealed class ManpowerController(ManpowerDbContext db,ManpowerPermitReader
         setting.OvertimeMultiplier=multiplier;
         await db.SaveChangesAsync();return Back("accounts");
     }
+
+    [HttpPost("attendance/publish")]
+    [RequestSizeLimit(22*1024*1024)]
+    public async Task<IActionResult> Publish(Guid groupId,DateTime workDate,IFormFile? permit,
+        string? confirmedCode,CancellationToken cancellationToken) {
+        if(!Supervisor(groupId))return Denied();
+        if(workDate==default||workDate.Date>DateTime.Today.AddDays(14))
+            return BadRequest("Invalid work date.");
+        var group=await db.Groups.SingleOrDefaultAsync(g=>g.Id==groupId&&!g.IsArchived,cancellationToken);
+        if(group==null)return NotFound();
+        var assignments=await db.Assignments.Where(a=>a.GroupId==groupId).ToListAsync(cancellationToken);
+        if(assignments.Count==0)return BadRequest("Assign group members before publishing attendance.");
+        if(permit==null)return BadRequest("A clear Work Permit scan is mandatory.");
+        ManpowerPermitReader.Scan? scan=null;
+        try {
+            scan=await reader.ReadAndStoreAsync(permit,cancellationToken);
+            if(scan.Code!=confirmedCode?.Trim()) {
+                reader.Remove(scan.PrivateFileName);
+                return BadRequest("Confirm the exact printed permit number detected from the photo.");
+            }
+            // A Serializable transaction protects report replacement and approval resets.
+            await using var transaction=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,cancellationToken);
+            var previous=await db.Attendance.Where(a=>a.GroupId==groupId&&a.WorkDate==workDate.Date&&!a.IsSuperseded)
+                .ToListAsync(cancellationToken);
+            foreach(var old in previous)old.IsSuperseded=true;
+            var policy=await db.Settings.FindAsync([1],cancellationToken);
+            var report=new MmAttendance{GroupId=groupId,GroupName=group.Name,PublishedById=UserId,
+                PublisherName=ActorName,WorkDate=workDate.Date,PermitCode=scan.Code,
+                PermitPhotoPath=scan.PrivateFileName,ScannedAtUtc=scan.ScannedAtUtc,
+                OvertimeMultiplier=policy?.OvertimeMultiplier??1m};
+            db.Attendance.Add(report);
+            var people=await db.People.Where(p=>assignments.Select(a=>a.PersonId).Contains(p.Id)).ToDictionaryAsync(p=>p.Id,cancellationToken);
+            foreach(var a in assignments) {
+                if(!people.TryGetValue(a.PersonId,out var person))
+                    throw new InvalidOperationException("Group member is missing.");
+                var isPresent=Request.Form.ContainsKey("present_"+person.Id.ToString("N"));
+                var hoursText=Request.Form["hours_"+person.Id.ToString("N")].ToString();
+                if(!decimal.TryParse(hoursText,NumberStyles.Number,CultureInfo.InvariantCulture,out var hours) ||
+                    hours<0||hours>24)throw new InvalidOperationException("Every member needs hours between 0 and 24.");
+                if(!isPresent)hours=0;
+                db.AttendanceLines.Add(new MmAttendanceLine{AttendanceId=report.Id,PersonId=person.Id,
+                    PersonName=person.Name,Present=isPresent,Hours=hours,RateSnapshot=person.HourlyRate});
+            }
+            db.Events.Add(new MmEvent{GroupId=groupId,AuthorId=UserId,Kind="attendance",ReferenceId=report.Id,
+                Text="Official attendance published - PTW "+scan.Code});
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            TempData["Success"]="Attendance published with verified Work Permit "+scan.Code+".";
+            return Back("groups",groupId);
+        }catch(Exception ex) when(ex is InvalidOperationException or DbUpdateException or IOException) {
+            if(scan!=null)reader.Remove(scan.PrivateFileName);
+            logger.LogWarning(ex,"Manpower attendance publication failed");
+            TempData["Error"]=ex.Message;
+            return Back("groups",groupId);
+        }
+    }
+    [HttpPost("attendance/approve")]
+    public async Task<IActionResult> Approve(Guid reportId) {
+        var report=await db.Attendance.FindAsync(reportId);
+        if(report==null)return NotFound();
+        if(Admin||UserId==null||report.IsSuperseded||report.PublishedById==UserId||
+           !await db.Assignments.AnyAsync(a=>a.GroupId==report.GroupId&&a.PersonId==UserId&&a.Role=="engineer"))
+            return Denied();
+        await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        if(await db.Approvals.AnyAsync(a=>a.AttendanceId==reportId&&a.EngineerId==UserId))
+            return Conflict("You have already approved this attendance.");
+        db.Approvals.Add(new MmApproval{AttendanceId=reportId,EngineerId=UserId.Value,EngineerName=ActorName});
+        try{await db.SaveChangesAsync();await tx.CommitAsync();}
+        catch(DbUpdateException){return Conflict("This approval has already been recorded.");}
+        TempData["Success"]="Attendance approved. Your name now appears on the official notice.";
+        return Back("approvals");
+    }
+    [HttpGet("attendance/{id:guid}/permit")]
+    public async Task<IActionResult> Permit(Guid id){
+        var report=await db.Attendance.FindAsync(id);
+        if(report==null)return NotFound();
+        if(!Member(report.GroupId))return Denied();
+        if(string.IsNullOrWhiteSpace(report.PermitPhotoPath))return NotFound();
+        var file=reader.Resolve(report.PermitPhotoPath);
+        if(!System.IO.File.Exists(file))return NotFound("Permit attachment unavailable.");
+        Response.Headers.CacheControl="private, no-store";
+        return PhysicalFile(file,report.PermitPhotoPath.EndsWith(".png",StringComparison.OrdinalIgnoreCase)?"image/png":
+            report.PermitPhotoPath.EndsWith(".webp",StringComparison.OrdinalIgnoreCase)?"image/webp":"image/jpeg");
+    }
+    [HttpGet("groups/{id:guid}/image")]
+    public async Task<IActionResult> GroupImage(Guid id) {
+        var group=await db.Groups.FindAsync(id);
+        if(group==null||!Member(id)||string.IsNullOrWhiteSpace(group.ImagePath))return NotFound();
+        if(!System.Text.RegularExpressions.Regex.IsMatch(group.ImagePath,@"^[a-f0-9]{32}\.(jpg|png|webp)$"))return NotFound();
+        var file=Path.Combine(reader.EvidenceRoot,"groups",group.ImagePath);
+        if(!System.IO.File.Exists(file))return NotFound();
+        return PhysicalFile(file,group.ImagePath.EndsWith(".png")?"image/png":
+            group.ImagePath.EndsWith(".webp")?"image/webp":"image/jpeg");
+    }
+    [HttpGet("groups/{id:guid}/events")]
+    public async Task<IActionResult> Events(Guid id,DateTime? since){
+        if(!Member(id))return Denied();
+        var result=await db.Events.Where(e=>e.GroupId==id&&(since==null||e.CreatedAtUtc>since))
+            .OrderBy(e=>e.CreatedAtUtc).Take(300).ToListAsync();
+        var names=await db.People.Where(p=>result.Where(e=>e.AuthorId.HasValue).Select(e=>e.AuthorId!.Value)
+            .Contains(p.Id)).ToDictionaryAsync(p=>p.Id,p=>p.Name);
+        return Json(result.Select(e=>new{e.Id,e.Kind,e.Text,e.ReferenceId,e.CreatedAtUtc,
+            Author=e.AuthorId!=null&&names.TryGetValue(e.AuthorId.Value,out var name)?name:"Cytech Admin"}));
+    }
+
+    [HttpGet("print/daily")]
+    public async Task<IActionResult> PrintDaily(DateTime date,Guid? groupId){
+        if(!Admin)return Denied();
+        var page=await LoadPage("records",groupId,date,null,null);
+        page.Attendance=page.Attendance.Where(a=>a.WorkDate==date.Date&&!a.IsSuperseded&&
+            (groupId==null||a.GroupId==groupId)).ToList();
+        page.Lines=page.Lines.Where(l=>page.Attendance.Any(a=>a.Id==l.AttendanceId)).ToList();
+        page.Approvals=page.Approvals.Where(a=>page.Attendance.Any(b=>b.Id==a.AttendanceId)).ToList();
+        return View("DailyPrint",page);
+    }
+    [HttpGet("print/monthly")]
+    public async Task<IActionResult> PrintMonthly(string month,Guid? groupId){
+        if(!Admin)return Denied();
+        if(!DateTime.TryParseExact(month,"yyyy-MM",CultureInfo.InvariantCulture,DateTimeStyles.None,out var parsed))
+            return BadRequest("Month must be yyyy-MM.");
+        var page=await LoadPage("accounts",groupId,null,null,month);
+        return View("MonthlyPrint",page);
+    }
+
 }
