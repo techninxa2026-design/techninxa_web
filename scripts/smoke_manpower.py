@@ -112,7 +112,7 @@ response,_=request(admin,"/Home/Login",(302,),{
     "Username":"qa@example.test","Password":os.environ["SMOKE_ADMIN_PASSWORD"],TOKEN:token(login)})
 assert response.headers["Location"].endswith("/Dashboard")
 html=get(admin,"/manpower")
-assert "Accounts & payroll" in html
+assert "Accounts &amp; payroll" in html
 for name,role,username,_ in accounts:
     # Newly registered workers have no rate; admin sets the rate.
     html=get(admin,"/manpower?tab=accounts")
