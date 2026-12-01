@@ -52,6 +52,7 @@ jobs:
           python scripts/smoke_release.py
       - name: Verify Cytech Manpower end-to-end workflows
         run: |
+          python -m pip -q install pillow==11.3.0
           MANPOWER_SMOKE_PASSWORD="$SMOKE_ADMIN_PASSWORD" python scripts/smoke_manpower.py
       - name: Check responsive public layouts
         run: |
