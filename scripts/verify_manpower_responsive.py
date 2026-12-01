@@ -46,6 +46,14 @@ def verify(page, role, tabs):
                 create.click()
                 assert page.locator("#mm-create-user").is_visible()
                 assert create.get_attribute("aria-expanded") == "true"
+                password = page.locator("#mm-create-worker-password")
+                reveal = page.locator('[data-mm-reveal-password]')
+                assert password.get_attribute("type") == "password"
+                reveal.click()
+                assert password.get_attribute("type") == "text"
+                assert reveal.get_attribute("aria-pressed") == "true"
+                reveal.click()
+                assert password.get_attribute("type") == "password"
                 create.click()
                 assert not page.locator("#mm-create-user").is_visible()
                 edit = page.locator('[data-mm-panel-target^="mm-edit-"]').first
