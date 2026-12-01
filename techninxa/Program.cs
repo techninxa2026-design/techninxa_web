@@ -122,6 +122,16 @@ app.Use(async (context, next) =>
 app.UseRouting();
 app.UseSession();
 app.UseAuthentication();
+// The manpower portal uses its own cookie while the corporate site keeps the CompanyChat scheme.
+// Attach the independently authenticated workforce identity without changing legacy defaults.
+app.Use(async (context, next) =>
+{
+    var manpower = await context.AuthenticateAsync("Manpower");
+    if (manpower.Succeeded && manpower.Principal is not null)
+        context.User = new System.Security.Claims.ClaimsPrincipal(
+            context.User.Identities.Concat(manpower.Principal.Identities));
+    await next();
+});
 // Chat attachments are not public website assets.
 app.Use(async (context, next) =>
 {
