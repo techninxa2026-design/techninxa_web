@@ -20,13 +20,14 @@
    <div class="mm-user-create-panel" id="mm-create-user" data-mm-panel hidden>
     <form action="/manpower/workers/save" method="post" class="mm-form mm-user-create-form">@Html.AntiForgeryToken()
     <input type="hidden" name="returnTab" value="users"/>
-    <label>Full name<input name="name" required minlength="2" maxlength="120"/></label>
-    <label>Username<input name="username" required minlength="3" maxlength="80" autocomplete="off"/></label>
-    <label>Initial password<input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"/></label>
+    <label>Full name<input name="name" placeholder="e.g. Ayesha Rahman" autocomplete="name" required minlength="2" maxlength="120"/></label>
+    <label>Username or email<input name="username" placeholder="Username or work email" required minlength="3" maxlength="80" autocapitalize="none" autocomplete="off" spellcheck="false"/></label>
+    <label>Initial password<span class="mm-password-entry"><input id="mm-create-worker-password" name="password" type="password" placeholder="At least 8 characters" autocomplete="new-password" required minlength="8" maxlength="128"/><button type="button" class="mm-password-reveal" data-mm-reveal-password aria-controls="mm-create-worker-password" aria-pressed="false" aria-label="Show password">Show</button></span></label>
     <label>Requested role<select name="requestedRole" required>
      <option value="member">Member</option><option value="supervisor">Supervisor</option><option value="engineer">Engineer</option>
     </select></label>
-    <label>Hourly rate (BDT)<input name="hourlyRate" type="number" min="0" max="1000000" step="0.01"/></label>
+    <label>Hourly rate (BDT) · optional<input name="hourlyRate" type="number" min="0" max="1000000" step="0.01" placeholder="e.g. 300.00"/></label>
+     <p class="mm-form-hint">A requested role does not authorize attendance, approvals or payroll. First assign the user to a team and group.</p>
     <button class="mm-button">Create worker</button>
     </form>
    </div>
@@ -89,9 +90,9 @@
          <option value="supervisor" selected="@(p.RequestedRole=="supervisor")">Supervisor</option>
          <option value="engineer" selected="@(p.RequestedRole=="engineer")">Engineer</option>
         </select></label>
-        <label>Hourly rate (BDT)<input name="hourlyRate" type="number" min="0" max="1000000" step="0.01" value="@p.HourlyRate?.ToString(CultureInfo.InvariantCulture)"/></label>
+        <label>Hourly rate (BDT)<input name="hourlyRate" type="number" min="0" max="1000000" step="0.01" value="@p.HourlyRate?.ToString(CultureInfo.InvariantCulture)" placeholder="Not set"/></label>
        </div>
-       <label>Reset password (optional)<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128"/></label>
+       <label>Reset password (optional)<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Leave blank to keep the current password"/></label>
        <label class="mm-check"><input type="checkbox" name="active" value="true" checked="@p.IsActive"/> Account enabled (disabling prevents login)</label>
        <button class="mm-button" type="submit">Save user settings</button>
       </form>
