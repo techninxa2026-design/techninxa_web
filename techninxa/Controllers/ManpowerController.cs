@@ -20,7 +20,7 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
     private Guid? UserId => Guid.TryParse(User.Identities.FirstOrDefault(i=>i.AuthenticationType=="Manpower"&&i.IsAuthenticated)?
         .FindFirst(ClaimTypes.NameIdentifier)?.Value,out var id)?id:null;
     private bool SignedIn => Admin||UserId!=null;
-    private string ActorName => Admin?"Cytech Administrator":User.Identity?.Name??"Member";
+    private string ActorName => Admin?"Cytech Administrator":User.Identities.FirstOrDefault(i=>i.AuthenticationType=="Manpower"&&i.IsAuthenticated)?.Name??"Member";
     public override void OnActionExecuting(ActionExecutingContext context) {
         var action=context.RouteData.Values["action"]?.ToString();
         if(!Admin&&!User.Identities.Any(i=>i.AuthenticationType=="Manpower"&&i.IsAuthenticated) &&
