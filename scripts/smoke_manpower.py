@@ -118,6 +118,7 @@ admin = Session()
 assert admin.request("GET", "/manpower/api/session")["signedIn"] is False
 assert admin.login(ADMIN_USER, "incorrect-password", expected=401)
 admin.login(ADMIN_USER, ADMIN_PASSWORD)
+assert admin.request("GET", "/manpower/api/session")["signedIn"] is True
 boot = admin.request("GET", "/manpower/api/bootstrap")
 assert boot["isAdmin"] is True and boot["user"]["username"] == ADMIN_USER
 
