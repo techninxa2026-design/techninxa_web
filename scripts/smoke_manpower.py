@@ -348,16 +348,6 @@ api("POST",f"/attendance/{published['id']}/approve",bearer=eng_token,expected=40
 ledger=api("GET",f"/payroll?month={DATE[:7]}&groupId={api_group}",bearer=admin_token)
 assert ledger["totalGross"]==5250,(ledger["totalGross"],"Expected 16 regular hours at 300 plus 1 overtime hour at 1.5x")
 api("GET",f"/payroll?month={DATE[:7]}",bearer=sup_token,expected=403)
-# Deleted users cannot revoke themselves, another user, or an administrator.
-api("DELETE",f"/users/{api_new}",bearer=sup_token,expected=403)
-api("DELETE",f"/users/{member_id}",bearer=admin_token,expected=403)
-archived=api("DELETE",f"/users/{api_new}",bearer=admin_token)
-assert archived["archived"] is True
-api("GET","/auth/me",bearer=new_token,expected=401)
-assert all(p["id"]!=api_new for p in api("GET","/users",bearer=admin_token)["users"])
-assert next(p for p in api("GET","/bootstrap",bearer=admin_token)["people"] if p["id"]==api_new)["isDeleted"] is True
-api("DELETE",f"/users/{api_new}",bearer=admin_token,expected=404)
-
 req=urllib.request.Request(BASE+f"/api/v1/manpower/attendance/{published['id']}/permit",
     headers={"Authorization":"Bearer "+eng_token})
 with urllib.request.urlopen(req,timeout=30) as result:
@@ -377,6 +367,17 @@ api("POST",f"/users/{api_new}/manage",{
     "name":"Self Service","username":"api_created_"+random,
     "requestedRole":"supervisor","active":True,"hourlyRate":250
 },bearer=new_token,expected=403)
+
+# Deleted users cannot revoke themselves, another user, or an administrator.
+api("DELETE",f"/users/{api_new}",bearer=sup_token,expected=403)
+api("DELETE",f"/users/{member_id}",bearer=admin_token,expected=403)
+archived=api("DELETE",f"/users/{api_new}",bearer=admin_token)
+assert archived["archived"] is True
+api("GET","/auth/me",bearer=new_token,expected=401)
+assert all(p["id"]!=api_new for p in api("GET","/users",bearer=admin_token)["users"])
+assert next(p for p in api("GET","/bootstrap",bearer=admin_token)["people"] if p["id"]==api_new)["isDeleted"] is True
+api("DELETE",f"/users/{api_new}",bearer=admin_token,expected=404)
+
 
 html=get(admin,"/manpower?tab=accounts")
 request(admin,"/manpower/accounts/admin-role",(302,),{
