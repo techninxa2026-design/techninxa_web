@@ -69,8 +69,7 @@ public sealed class ManpowerPage {
     public string MonthKey=>Month.ToString("yyyy-MM",CultureInfo.InvariantCulture);
     public List<PayrollWorker> Payroll {
         get {
-            var workers=People.Where(p=>!p.Username.Equals("admin",StringComparison.OrdinalIgnoreCase))
-                .Select(p=>new PayrollWorker{Person=p}).ToDictionary(p=>p.Person.Id);
+            var workers=People.Select(p=>new PayrollWorker{Person=p}).ToDictionary(p=>p.Person.Id);
             foreach(var report in Attendance.Where(a=>!a.IsSuperseded&&a.WorkDate.Year==Month.Year&&
                 a.WorkDate.Month==Month.Month&&(SelectedGroupId==null||SelectedGroupId==a.GroupId))) {
                 foreach(var line in Members(report)){
