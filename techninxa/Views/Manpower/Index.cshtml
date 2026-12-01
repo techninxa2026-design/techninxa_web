@@ -12,7 +12,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="theme-color" content="#081B2F"/><title>Cytech Manpower · Workforce Operations</title>
-<link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/></head>
+<link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/></head>
 <body>
 <div class="mm-shell">
 <aside class="mm-side">
@@ -37,7 +37,7 @@
  <form id="mm-global-antiforgery" hidden aria-hidden="true">@Html.AntiForgeryToken()</form>
  <header class="mm-top">
   <div><p class="mm-eyebrow">CYTECH / OPERATIONS</p><h1>@(tab switch {"groups"=>"Group workspaces","notices"=>"Public notices","teams"=>"Team management","accounts"=>"Accounts & payroll","records"=>"Attendance records","approvals"=>"Engineering approvals","profile"=>"My profile",_=>"Workspace overview"})</h1></div>
-  <div class="mm-user"><span class="mm-avatar">@((username.Length>0?username[..1]:"C").ToUpperInvariant())</span><span><b>@username</b><small>@(Model.Admin?"Administrator":Model.HasEngineerRole?"Engineering / Member":"Team member")</small></span></div>
+  <div class="mm-user" title="@username"><span class="mm-avatar">@((username.Length>0?username[..1]:"C").ToUpperInvariant())</span><span><b>@username</b><small>@(Model.Admin?"Administrator":Model.HasEngineerRole?"Engineering / Member":"Team member")</small></span></div>
  </header>
  @if(TempData["Error"] is string err){<div role="alert" class="mm-alert error">@err</div>}
  @if(TempData["Success"] is string ok){<div role="status" class="mm-alert success">@ok</div>}
@@ -71,16 +71,64 @@
   }</div>
  }
  @if(tab=="groups"){
+  <section class="mm-groups-overview" aria-label="Group workspace summary">
+   <div class="mm-groups-overview-intro">
+    <p class="mm-eyebrow">GROUP MANAGEMENT</p>
+    <h2>Every project team, connected.</h2>
+    <p>Create workspaces for your sites, organize people, and keep attendance, field communication and engineering issues together.</p>
+   </div>
+   <div class="mm-groups-highlights" aria-label="Workspace totals">
+    <div><strong>@Model.Groups.Count</strong><span>Active groups</span></div>
+    <div><strong>@Model.Assignments.Select(a=>a.PersonId).Distinct().Count()</strong><span>Assigned workers</span></div>
+    <div><strong>@Model.Attendance.Count(a=>!a.IsSuperseded)</strong><span>Current reports</span></div>
+   </div>
+  </section>
   @if(Model.Admin){
-   <details class="mm-card mm-management"><summary><b>+ Create / edit group</b><span>Group name, description and optional cover image</span></summary>
-    <form action="/manpower/groups/save" method="post" enctype="multipart/form-data" class="mm-form">@Html.AntiForgeryToken()
-     <label>Group name<input name="name" required maxlength="140"/></label>
-     <label>Description<textarea name="description" rows="2" maxlength="1000"></textarea></label>
-     <label>Optional group image<input type="file" name="image" accept="image/png,image/jpeg,image/webp"/></label>
-     <button class="mm-button">Save group</button>
-    </form>
-   </details>
+   <div class="mm-group-admin-tools @(selected==null?"mm-first-group":"")">
+    <details class="mm-card mm-management mm-group-create" id="mm-create-group" open="@(selected==null)">
+     <summary>
+      <span class="mm-create-icon" aria-hidden="true">+</span>
+      <span class="mm-create-summary-copy"><b>Create a group workspace</b><small>Group name, description and optional cover image</small></span>
+      <span class="mm-create-chevron" aria-hidden="true">⌄</span>
+     </summary>
+     <div class="mm-create-body">
+      <p class="mm-form-intro">Groups keep your team's messages, Work Permits and attendance together. You can assign registered workers after creation.</p>
+      <form action="/manpower/groups/save" method="post" enctype="multipart/form-data" class="mm-form mm-create-form">
+       @Html.AntiForgeryToken()
+       <label>Group name <span class="mm-field-hint">Required · max 140 characters</span>
+        <input name="name" placeholder="e.g. Site Alpha — Electrical Team" required maxlength="140" autocomplete="off"/>
+       </label>
+       <label>Description <span class="mm-field-hint">Optional · what is this group for?</span>
+        <textarea name="description" rows="3" maxlength="1000" placeholder="Add a short description of the project or location"></textarea>
+       </label>
+       <label class="mm-file-field">Group cover image <span class="mm-field-hint">Optional · JPG, PNG or WEBP · max 5 MB</span>
+        <input type="file" name="image" accept="image/png,image/jpeg,image/webp" data-mm-cover-input/>
+       </label>
+       <div class="mm-group-image-preview" data-mm-cover-preview hidden><img alt="Selected group cover preview" data-mm-cover-image/><span data-mm-cover-name></span></div>
+       <output class="mm-upload-hint" data-mm-cover-message aria-live="polite"></output>
+       <div class="mm-create-actions">
+        <p><strong>Next step</strong> — assign teammates with Supervisor, Engineer or Member roles.</p>
+        <button class="mm-button" type="submit"><span aria-hidden="true">+</span> Create workspace</button>
+       </div>
+      </form>
+     </div>
+    </details>
+    @if(selected==null){
+     <aside class="mm-onboarding-card" aria-label="Workspace setup guide">
+      <div class="mm-onboarding-top"><span class="mm-onboarding-symbol" aria-hidden="true">☷</span><span class="mm-pill">GET STARTED</span></div>
+      <h3>Your first group starts here</h3>
+      <p>Connect the people who work together. Each group becomes a home for live collaboration and verified records.</p>
+      <ol class="mm-onboarding-steps">
+       <li><span class="mm-step-number">01</span><span><b>Create a group</b><small>Give your site or project a name.</small></span></li>
+       <li><span class="mm-step-number">02</span><span><b>Assign your crew</b><small>Add registered team workers and their roles.</small></span></li>
+       <li><span class="mm-step-number">03</span><span><b>Start work</b><small>Chat, notices and verified attendance.</small></span></li>
+      </ol>
+      <a class="mm-onboarding-link" href="/manpower?tab=teams">Manage workforce teams <span aria-hidden="true">↗</span></a>
+     </aside>
+    }
+   </div>
   }
+  @if(selected!=null){
   <div class="mm-group-layout"><div class="mm-group-list">
     @foreach(var g in Model.Groups){
       <a class="mm-group-choice @(g.Id==selected?.Id?"active":"")" href="/manpower?tab=groups&amp;groupId=@g.Id">
@@ -90,7 +138,7 @@
     }
    </div>
    <section class="mm-group-detail">
-   @if(selected==null){<div class="mm-empty-state">No groups are assigned to this account yet. Ask your administrator to assign you to a team and group.</div>}
+   @if(selected==null){<div class="mm-empty-state">No active groups are available for this account.</div>}
    else{
     <div class="mm-card mm-group-header"><div class="mm-row">
       @if(!string.IsNullOrWhiteSpace(selected.ImagePath)){<img class="mm-cover" src="/manpower/groups/@selected.Id/image" alt="@selected.Name cover"/>}
@@ -212,6 +260,14 @@
     </section>
    }
    </section></div>
+  } else if(!Model.Admin){
+   <section class="mm-workspace-empty-member">
+    <span class="mm-empty-glyph" aria-hidden="true">☷</span>
+    <h2>No groups assigned yet</h2>
+    <p>Your group workspaces will appear here when an administrator assigns you to a team and group.</p>
+    <a class="mm-button secondary" href="/manpower?tab=profile">View account profile</a>
+   </section>
+  }
  }
  @if(tab=="teams"){
   @if(Model.Admin){
@@ -364,5 +420,5 @@
   </section>
  }
 </main></div>
-<script src="/js/manpower.js" defer></script>
+<script src="/js/manpower.js" defer></script><script src="/js/manpower-workspace.js" defer></script>
 </body></html>
