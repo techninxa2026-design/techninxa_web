@@ -9,10 +9,12 @@ using Microsoft.Extensions.FileProviders;
 using Techninxa;
 using Techninxa.Hubs;
 using Techninxa.Services;
+using Techninxa.Manpower;
 
 var migrateOnly = args.Contains("--migrate");
 var resetAdmin = args.Contains("--reset-admin");
-var builder = WebApplication.CreateBuilder(args.Where(x => x is not ("--migrate" or "--reset-admin")).ToArray());
+var bootstrapManpower = args.Contains("--bootstrap-manpower");
+var builder = WebApplication.CreateBuilder(args.Where(x => x is not ("--migrate" or "--reset-admin" or "--bootstrap-manpower")).ToArray());
 var connection = builder.Configuration.GetConnectionString("DefaultConnection");
 if (string.IsNullOrWhiteSpace(connection))
     throw new InvalidOperationException("Set ConnectionStrings__DefaultConnection.");
@@ -28,10 +30,39 @@ builder.Services.AddAuthentication("CompanyChat").AddCookie("CompanyChat", optio
     options.Events.OnRedirectToLogin = context => { context.Response.StatusCode = 401; return Task.CompletedTask; };
     options.Events.OnRedirectToAccessDenied = context => { context.Response.StatusCode = 403; return Task.CompletedTask; };
 });
+builder.Services.AddAuthentication().AddCookie("Manpower", options =>
+{
+    options.Cookie.Name = ".Cytech.Manpower";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Configuration.GetValue<bool>("ReverseProxy:EdgeTerminatesHttps")
+        ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+    options.LoginPath = "/manpower/login";
+    options.AccessDeniedPath = "/manpower/login";
+    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+    options.SlidingExpiration = true;
+    options.Events.OnRedirectToLogin = context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/manpower/api"))
+            context.Response.StatusCode = 401;
+        else context.Response.Redirect("/manpower/login");
+        return Task.CompletedTask;
+    };
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/manpower/api"))
+            context.Response.StatusCode = 403;
+        else context.Response.Redirect("/manpower/login");
+        return Task.CompletedTask;
+    };
+});
 builder.Services.AddAuthorization();
 builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(connection));
 builder.Services.AddScoped<ProductCatalogue>();
 builder.Services.AddScoped<ManagedUploads>();
+builder.Services.AddSingleton<ManpowerOcr>();
+builder.Services.AddSingleton<ManpowerScanCache>();
+builder.Services.AddScoped<ManpowerPdf>();
 builder.Services.AddDistributedMemoryCache();
 var edge = builder.Configuration.GetValue<bool>("ReverseProxy:EdgeTerminatesHttps");
 builder.Services.AddSession(options =>
@@ -78,15 +109,17 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 var app = builder.Build();
-if (migrateOnly || resetAdmin)
+if (migrateOnly || resetAdmin || bootstrapManpower)
 {
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    if (migrateOnly)
+    if (migrateOnly || bootstrapManpower)
         await db.Database.MigrateAsync();
 
     if (await AdminCredentials.BootstrapAsync(db, app.Configuration, required: resetAdmin))
         Console.WriteLine("Admin credentials saved. Sign in at /AdminAccess.");
+    if (bootstrapManpower) { await ManpowerBootstrap.CreateAdminAsync(db, app.Configuration);
+        Console.WriteLine("Manpower admin configured. Sign in at /manpower."); }
     return;
 }
 if (edge) app.UseForwardedHeaders();
@@ -146,6 +179,7 @@ app.MapGet("/health/ready", async (ApplicationDbContext db, CancellationToken ct
 });
 app.MapStaticAssets();
 app.MapHub<CompanyChatHub>("/companyChatHub");
+app.MapHub<ManpowerHub>("/manpowerHub");
 app.MapControllerRoute("it-iot-services", "it-iot-services", new { controller = "Home", action = "Index" }).WithStaticAssets();
 app.MapControllerRoute("default", "{controller=SitePages}/{action=Home}/{id?}").WithStaticAssets();
 app.Run();
