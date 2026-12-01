@@ -97,7 +97,7 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
     private async Task<ManpowerPage> LoadPage(string tab,Guid? groupId,DateTime? date,string? query,string? month) {
         var p=new ManpowerPage{Admin=Admin,SiteAdmin=SiteAdmin,UserId=UserId,Tab=(tab??"home").ToLowerInvariant(),SelectedGroupId=groupId,
             Date=(date??DateTime.Today).Date,Search=query??""};
-        p.People=Admin?await db.People.Where(x=>x.DeletedAtUtc==null).OrderBy(x=>x.Name).ToListAsync():
+        p.People=Admin?await db.People.OrderBy(x=>x.Name).ToListAsync():
             await db.People.Where(x=>x.IsActive&&x.DeletedAtUtc==null).OrderBy(x=>x.Name).ToListAsync();
         p.TeamMembers=await db.TeamMembers.ToListAsync();
         p.Teams=Admin?await db.Teams.OrderBy(x=>x.Name).ToListAsync():
