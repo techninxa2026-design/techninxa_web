@@ -198,15 +198,22 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
         await db.SaveChangesAsync();return Back("groups");
     }
     [HttpPost("groups/assign")]
-    public async Task<IActionResult> Assign(Guid groupId,Guid personId,string role,DateTime assignedOn) {
+    public async Task<IActionResult> Assign(Guid groupId,Guid? personId,Guid[]? personIds,string role,DateTime assignedOn) {
         if(!Admin)return Denied();
         if(!new[]{"supervisor","engineer","member"}.Contains(role))return BadRequest("Invalid group role.");
         if(!await db.Groups.AnyAsync(g=>g.Id==groupId&&!g.IsArchived))return NotFound();
-        if(!await db.TeamMembers.AnyAsync(t=>t.PersonId==personId))return BadRequest("Worker must first belong to a team.");
-        var existing=await db.Assignments.SingleOrDefaultAsync(a=>a.GroupId==groupId&&a.PersonId==personId);
-        if(existing==null)db.Assignments.Add(new MmAssignment{GroupId=groupId,PersonId=personId,
-            Role=role,AssignedOn=assignedOn.Date});
-        else {existing.Role=role;existing.AssignedOn=assignedOn.Date;}
+        var ids=(personIds??[]).Concat(personId.HasValue?new[]{personId.Value}:Array.Empty<Guid>())
+            .Distinct().ToArray();
+        if(ids.Length==0)return BadRequest("Choose at least one team member.");
+        if(await db.TeamMembers.Where(t=>ids.Contains(t.PersonId)).Select(t=>t.PersonId)
+            .Distinct().CountAsync()!=ids.Length)return BadRequest("Every assigned member must first belong to a team.");
+        var current=await db.Assignments.Where(a=>a.GroupId==groupId&&ids.Contains(a.PersonId)).ToListAsync();
+        foreach(var id in ids){
+            var existing=current.FirstOrDefault(a=>a.PersonId==id);
+            if(existing==null)db.Assignments.Add(new MmAssignment{GroupId=groupId,PersonId=id,
+                Role=role,AssignedOn=assignedOn.Date});
+            else{existing.Role=role;existing.AssignedOn=assignedOn.Date;}
+        }
         await db.SaveChangesAsync();return Back("groups",groupId);
     }
     [HttpPost("groups/unassign")]
