@@ -141,7 +141,7 @@ def sample_permit_photo():
     def chunk(tag, payload):
         content = tag + payload
         return struct.pack(">I", len(payload)) + content + struct.pack(">I", zlib.crc32(content))
-    return (b"\\x89PNG\\r\\n\\x1a\\n"
+    return (b"\x89PNG\r\n\x1a\n"
             + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
             + chunk(b"IDAT", compressed) + chunk(b"IEND", b""))
 
