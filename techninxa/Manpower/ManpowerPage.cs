@@ -1,0 +1,111 @@
+using System.Globalization;
+
+namespace Techninxa.Manpower;
+
+public sealed class ManpowerPage {
+    public bool Admin { get; set; }
+    public Guid? UserId { get; set; }
+    public string Tab { get; set; } = "home";
+    public Guid? SelectedGroupId { get; set; }
+    public DateTime Date { get; set; } = DateTime.Today;
+    public DateTime Month { get; set; } = DateTime.Today;
+    public string Search { get; set; } = "";
+    public MmSettings Policy { get; set; } = new();
+    public List<MmPerson> People { get; set; } = [];
+    public List<MmTeam> Teams { get; set; } = [];
+    public List<MmTeamMember> TeamMembers { get; set; } = [];
+    public List<MmGroup> Groups { get; set; } = [];
+    public List<MmAssignment> Assignments { get; set; } = [];
+    public List<MmEvent> Events { get; set; } = [];
+    public List<MmAttendance> Attendance { get; set; } = [];
+    public List<MmAttendanceLine> Lines { get; set; } = [];
+    public List<MmApproval> Approvals { get; set; } = [];
+    public List<MmComplaint> Complaints { get; set; } = [];
+    public List<MmWorkNotice> Notices { get; set; } = [];
+    public List<MmWorkNoticeMember> NoticeMembers { get; set; } = [];
+    public string Name(Guid? id)=>id==null?"Cytech Administrator":People.FirstOrDefault(x=>x.Id==id)?.Name??"Archived member";
+    public string Role(Guid group)=>Admin?"admin":Assignments.FirstOrDefault(a=>a.GroupId==group&&a.PersonId==UserId)?.Role??"";
+    public bool CanPublish(Guid group)=>Admin||Role(group)=="supervisor";
+    public bool CanComplain(Guid group)=>!Admin&&Role(group)=="engineer";
+    public bool CanWorkNotice=>Admin||Assignments.Any(a=>a.PersonId==UserId&&a.Role=="supervisor");
+    public bool HasEngineerRole=>!Admin&&Assignments.Any(a=>a.PersonId==UserId&&a.Role=="engineer"&&
+        Groups.Any(g=>g.Id==a.GroupId));
+    public bool CanApprove(MmAttendance a)=>!Admin&&!a.IsSuperseded&&a.PublishedById!=UserId&&
+        Groups.Any(g=>g.Id==a.GroupId)&&
+        Assignments.Any(x=>x.GroupId==a.GroupId&&x.PersonId==UserId&&x.Role=="engineer")&&
+        !Approvals.Any(x=>x.AttendanceId==a.Id&&x.EngineerId==UserId);
+    public IEnumerable<MmAttendance> Pending=>Attendance.Where(CanApprove)
+        .OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc);
+    public IEnumerable<MmAttendance> Approved=>Attendance.Where(a=>Approvals.Any(x=>x.AttendanceId==a.Id&&x.EngineerId==UserId))
+        .OrderByDescending(a=>a.WorkDate);
+    public IEnumerable<MmAttendanceLine> Members(MmAttendance report)=>Lines.Where(x=>x.AttendanceId==report.Id);
+    public IEnumerable<MmApproval> Engineers(MmAttendance report)=>Approvals.Where(x=>x.AttendanceId==report.Id)
+        .OrderBy(x=>x.ApprovedAtUtc);
+    public IEnumerable<MmAttendance> GroupReports(Guid id)=>Attendance.Where(a=>a.GroupId==id)
+        .OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc);
+    public IEnumerable<MmEvent> GroupEvents(Guid id)=>Events.Where(a=>a.GroupId==id)
+        .OrderBy(a=>a.CreatedAtUtc);
+    public IEnumerable<MmComplaint> GroupComplaints(Guid id)=>Complaints.Where(a=>a.GroupId==id)
+        .OrderByDescending(a=>a.CreatedAtUtc);
+    public IEnumerable<MmAssignment> GroupMembers(Guid id)=>Assignments.Where(a=>a.GroupId==id)
+        .OrderBy(a=>a.Role).ThenBy(a=>Name(a.PersonId));
+    public IEnumerable<MmPerson> AllTeamWorkers=>People.Where(p=>!Admin||TeamMembers.Any(t=>t.PersonId==p.Id));
+    public IEnumerable<MmAttendance> DailyReports=>Attendance.Where(a=>!a.IsSuperseded&&a.WorkDate==Date.Date&&
+        (SelectedGroupId==null||a.GroupId==SelectedGroupId));
+    public IEnumerable<MmAttendance> Records {
+        get{
+            var q=Search.Trim();
+            return Attendance.Where(a=>
+                (SelectedGroupId==null||a.GroupId==SelectedGroupId)&&
+                (string.IsNullOrWhiteSpace(q)||a.PermitCode.Contains(q,StringComparison.OrdinalIgnoreCase)||
+                a.GroupName.Contains(q,StringComparison.OrdinalIgnoreCase)||
+                a.WorkDate.ToString("yyyy-MM-dd").Contains(q,StringComparison.OrdinalIgnoreCase)||
+                a.PublisherName.Contains(q,StringComparison.OrdinalIgnoreCase)||
+                Members(a).Any(l=>l.PersonName.Contains(q,StringComparison.OrdinalIgnoreCase))))
+                .OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc);
+        }
+    }
+    public string MonthKey=>Month.ToString("yyyy-MM",CultureInfo.InvariantCulture);
+    public List<PayrollWorker> Payroll {
+        get {
+            var workers=People.Where(p=>!p.Username.Equals("admin",StringComparison.OrdinalIgnoreCase))
+                .Select(p=>new PayrollWorker{Person=p}).ToDictionary(p=>p.Person.Id);
+            foreach(var report in Attendance.Where(a=>!a.IsSuperseded&&a.WorkDate.Year==Month.Year&&
+                a.WorkDate.Month==Month.Month&&(SelectedGroupId==null||SelectedGroupId==a.GroupId))) {
+                foreach(var line in Members(report)){
+                    if(!workers.TryGetValue(line.PersonId,out var w))continue;
+                    var hrs=line.Present?line.Hours:0m;
+                    var reg=Math.Min(hrs,8m);var ot=Math.Max(0m,hrs-8m);
+                    var rate=line.RateSnapshot??w.Person.HourlyRate;
+                    if(rate is null && hrs>0)w.MissingRate=true;
+                    w.Rows.Add(new PayrollRow{Attendance=report,Line=line,Rate=rate,
+                        RegularHours=reg,OvertimeHours=ot,
+                        RegularPay=decimal.Round(reg*(rate??0m),2),
+                        OvertimePay=decimal.Round(ot*(rate??0m)*report.OvertimeMultiplier,2)});
+                }
+            }
+            return workers.Values.OrderByDescending(x=>x.Gross).ThenBy(x=>x.Person.Name).ToList();
+        }
+    }
+}
+public sealed class PayrollRow {
+    public MmAttendance Attendance {get;set;}=new();
+    public MmAttendanceLine Line {get;set;}=new();
+    public decimal? Rate {get;set;}
+    public decimal RegularHours {get;set;}
+    public decimal OvertimeHours {get;set;}
+    public decimal RegularPay {get;set;}
+    public decimal OvertimePay {get;set;}
+    public decimal Gross=>RegularPay+OvertimePay;
+}
+public sealed class PayrollWorker {
+    public MmPerson Person {get;set;}=new();
+    public List<PayrollRow> Rows {get;set;}=[];
+    public bool MissingRate {get;set;}
+    public decimal RegularHours=>Rows.Sum(r=>r.RegularHours);
+    public decimal OvertimeHours=>Rows.Sum(r=>r.OvertimeHours);
+    public decimal RegularPay=>Rows.Sum(r=>r.RegularPay);
+    public decimal OvertimePay=>Rows.Sum(r=>r.OvertimePay);
+    public decimal Gross=>RegularPay+OvertimePay;
+    public int Days=>Rows.Count(r=>r.Line.Hours>=8m);
+}

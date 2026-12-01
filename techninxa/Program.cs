@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication;
 using System.Net;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using System.Threading.RateLimiting;
@@ -9,6 +10,7 @@ using Microsoft.Extensions.FileProviders;
 using Techninxa;
 using Techninxa.Hubs;
 using Techninxa.Services;
+using Techninxa.Manpower;
 
 var migrateOnly = args.Contains("--migrate");
 var resetAdmin = args.Contains("--reset-admin");
@@ -28,8 +30,20 @@ builder.Services.AddAuthentication("CompanyChat").AddCookie("CompanyChat", optio
     options.Events.OnRedirectToLogin = context => { context.Response.StatusCode = 401; return Task.CompletedTask; };
     options.Events.OnRedirectToAccessDenied = context => { context.Response.StatusCode = 403; return Task.CompletedTask; };
 });
+builder.Services.AddAuthentication().AddCookie("Manpower", options =>
+{
+    options.Cookie.Name = ".Cytech.Manpower";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Configuration.GetValue<bool>("ReverseProxy:EdgeTerminatesHttps") ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+    options.SlidingExpiration = true;
+});
 builder.Services.AddAuthorization();
 builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(connection));
+builder.Services.AddDbContext<ManpowerDbContext>(options => options.UseSqlServer(connection,
+    sql => sql.MigrationsHistoryTable("__ManpowerMigrationsHistory")));
+builder.Services.AddScoped<ManpowerPermitReader>();
 builder.Services.AddScoped<ProductCatalogue>();
 builder.Services.AddScoped<ManagedUploads>();
 builder.Services.AddDistributedMemoryCache();
@@ -83,7 +97,10 @@ if (migrateOnly || resetAdmin)
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     if (migrateOnly)
+    {
         await db.Database.MigrateAsync();
+        await scope.ServiceProvider.GetRequiredService<ManpowerDbContext>().Database.MigrateAsync();
+    }
 
     if (await AdminCredentials.BootstrapAsync(db, app.Configuration, required: resetAdmin))
         Console.WriteLine("Admin credentials saved. Sign in at /AdminAccess.");
@@ -106,6 +123,16 @@ app.Use(async (context, next) =>
 app.UseRouting();
 app.UseSession();
 app.UseAuthentication();
+// The manpower portal uses its own cookie while the corporate site keeps the CompanyChat scheme.
+// Attach the independently authenticated workforce identity without changing legacy defaults.
+app.Use(async (context, next) =>
+{
+    var manpower = await context.AuthenticateAsync("Manpower");
+    if (manpower.Succeeded && manpower.Principal is not null)
+        context.User = new System.Security.Claims.ClaimsPrincipal(
+            context.User.Identities.Concat(manpower.Principal.Identities));
+    await next();
+});
 // Chat attachments are not public website assets.
 app.Use(async (context, next) =>
 {

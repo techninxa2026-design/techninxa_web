@@ -7,3 +7,6 @@
 !.env.example
 **/appsettings.*.local.json
 **/*.user
+
+# Local/manpower private documents
+**/App_Data/

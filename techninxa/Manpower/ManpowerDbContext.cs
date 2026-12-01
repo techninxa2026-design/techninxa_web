@@ -1,0 +1,162 @@
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+using Microsoft.EntityFrameworkCore;
+
+namespace Techninxa.Manpower;
+
+[Table("MmPeople")]
+public sealed class MmPerson {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    [MaxLength(120)] public string Name { get; set; } = "";
+    [MaxLength(80)] public string Username { get; set; } = "";
+    [MaxLength(300)] public string PasswordHash { get; set; } = "";
+    [Column(TypeName="decimal(18,2)")] public decimal? HourlyRate { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+[Table("MmTeams")]
+public sealed class MmTeam {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    [MaxLength(140)] public string Name { get; set; } = "";
+    [MaxLength(1000)] public string Description { get; set; } = "";
+}
+[Table("MmTeamMembers")]
+public sealed class MmTeamMember {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TeamId { get; set; }
+    public Guid PersonId { get; set; }
+}
+[Table("MmGroups")]
+public sealed class MmGroup {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    [MaxLength(140)] public string Name { get; set; } = "";
+    [MaxLength(1000)] public string Description { get; set; } = "";
+    [MaxLength(300)] public string? ImagePath { get; set; }
+    public bool IsArchived { get; set; }
+}
+[Table("MmAssignments")]
+public sealed class MmAssignment {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid GroupId { get; set; }
+    public Guid PersonId { get; set; }
+    [MaxLength(20)] public string Role { get; set; } = "member";
+    public DateTime AssignedOn { get; set; } = DateTime.UtcNow.Date;
+}
+[Table("MmEvents")]
+public sealed class MmEvent {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid GroupId { get; set; }
+    public Guid? AuthorId { get; set; }
+    [MaxLength(25)] public string Kind { get; set; } = "chat";
+    [MaxLength(3000)] public string Text { get; set; } = "";
+    public Guid? ReferenceId { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+[Table("MmAttendance")]
+public sealed class MmAttendance {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid GroupId { get; set; }
+    [MaxLength(140)] public string GroupName { get; set; } = "";
+    public Guid? PublishedById { get; set; }
+    [MaxLength(120)] public string PublisherName { get; set; } = "";
+    public DateTime WorkDate { get; set; }
+    public DateTime PublishedAtUtc { get; set; } = DateTime.UtcNow;
+    [MaxLength(5)] public string PermitCode { get; set; } = "";
+    [MaxLength(300)] public string PermitPhotoPath { get; set; } = "";
+    public DateTime ScannedAtUtc { get; set; }
+    [Column(TypeName="decimal(4,2)")] public decimal OvertimeMultiplier { get; set; } = 1m;
+    public bool IsSuperseded { get; set; }
+}
+[Table("MmAttendanceLines")]
+public sealed class MmAttendanceLine {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid AttendanceId { get; set; }
+    public Guid PersonId { get; set; }
+    [MaxLength(120)] public string PersonName { get; set; } = "";
+    public bool Present { get; set; }
+    [Column(TypeName="decimal(5,2)")] public decimal Hours { get; set; }
+    [Column(TypeName="decimal(18,2)")] public decimal? RateSnapshot { get; set; }
+    [NotMapped] public decimal RegularHours => Math.Min(Hours,8m);
+    [NotMapped] public decimal OvertimeHours => Math.Max(0m,Hours-8m);
+}
+[Table("MmApprovals")]
+public sealed class MmApproval {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid AttendanceId { get; set; }
+    public Guid EngineerId { get; set; }
+    [MaxLength(120)] public string EngineerName { get; set; } = "";
+    public DateTime ApprovedAtUtc { get; set; } = DateTime.UtcNow;
+}
+[Table("MmComplaints")]
+public sealed class MmComplaint {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid GroupId { get; set; }
+    public Guid AuthorId { get; set; }
+    [MaxLength(3000)] public string Text { get; set; } = "";
+    [MaxLength(30)] public string Status { get; set; } = "Open";
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+[Table("MmWorkNotices")]
+public sealed class MmWorkNotice {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid? AuthorId { get; set; }
+    [MaxLength(120)] public string AuthorName { get; set; } = "";
+    [MaxLength(160)] public string Company { get; set; } = "";
+    [MaxLength(250)] public string Location { get; set; } = "";
+    public DateTime WorkDate { get; set; }
+    [MaxLength(20)] public string ReportingTime { get; set; } = "";
+    [MaxLength(1500)] public string Instructions { get; set; } = "";
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+[Table("MmWorkNoticeMembers")]
+public sealed class MmWorkNoticeMember {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid NoticeId { get; set; }
+    public Guid PersonId { get; set; }
+}
+[Table("MmSettings")]
+public sealed class MmSettings {
+    [Key] public int Id { get; set; } = 1;
+    [Column(TypeName="decimal(4,2)")] public decimal OvertimeMultiplier { get; set; } = 1m;
+}
+
+public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> options):DbContext(options) {
+    public DbSet<MmPerson> People => Set<MmPerson>();
+    public DbSet<MmTeam> Teams => Set<MmTeam>();
+    public DbSet<MmTeamMember> TeamMembers => Set<MmTeamMember>();
+    public DbSet<MmGroup> Groups => Set<MmGroup>();
+    public DbSet<MmAssignment> Assignments => Set<MmAssignment>();
+    public DbSet<MmEvent> Events => Set<MmEvent>();
+    public DbSet<MmAttendance> Attendance => Set<MmAttendance>();
+    public DbSet<MmAttendanceLine> AttendanceLines => Set<MmAttendanceLine>();
+    public DbSet<MmApproval> Approvals => Set<MmApproval>();
+    public DbSet<MmComplaint> Complaints => Set<MmComplaint>();
+    public DbSet<MmWorkNotice> WorkNotices => Set<MmWorkNotice>();
+    public DbSet<MmWorkNoticeMember> WorkNoticeMembers => Set<MmWorkNoticeMember>();
+    public DbSet<MmSettings> Settings => Set<MmSettings>();
+    protected override void OnModelCreating(ModelBuilder b) {
+        // Explicit relationships ensure EF inserts parents before their children.
+        // All deletes are restricted: historical payroll and permit evidence are never cascaded.
+        b.Entity<MmTeamMember>().HasOne<MmTeam>().WithMany().HasForeignKey(x=>x.TeamId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmTeamMember>().HasOne<MmPerson>().WithMany().HasForeignKey(x=>x.PersonId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmAssignment>().HasOne<MmGroup>().WithMany().HasForeignKey(x=>x.GroupId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmAssignment>().HasOne<MmPerson>().WithMany().HasForeignKey(x=>x.PersonId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmAttendanceLine>().HasOne<MmAttendance>().WithMany().HasForeignKey(x=>x.AttendanceId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmApproval>().HasOne<MmAttendance>().WithMany().HasForeignKey(x=>x.AttendanceId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmWorkNoticeMember>().HasOne<MmWorkNotice>().WithMany().HasForeignKey(x=>x.NoticeId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmPerson>().HasIndex(x=>x.Username).IsUnique();
+        b.Entity<MmTeamMember>().HasIndex(x=>new{x.TeamId,x.PersonId}).IsUnique();
+        b.Entity<MmAssignment>().HasIndex(x=>new{x.GroupId,x.PersonId}).IsUnique();
+        b.Entity<MmWorkNoticeMember>().HasIndex(x=>new{x.NoticeId,x.PersonId}).IsUnique();
+        b.Entity<MmApproval>().HasIndex(x=>new{x.AttendanceId,x.EngineerId}).IsUnique();
+        b.Entity<MmAttendance>().HasIndex(x=>new{x.GroupId,x.WorkDate,x.PublishedAtUtc});
+        b.Entity<MmAttendanceLine>().HasIndex(x=>new{x.AttendanceId,x.PersonId}).IsUnique();
+    }
+}
