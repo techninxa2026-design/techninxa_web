@@ -77,6 +77,7 @@ public sealed class ManpowerAdminApiController(ApplicationDbContext db,ManpowerO
         await db.SaveChangesAsync(ct);
         var old=await db.MmTeamUsers.Where(x=>x.TeamId==team.Id).ToListAsync(ct);
         db.MmTeamUsers.RemoveRange(old);
+        await db.SaveChangesAsync(ct); // preserve unique-key order inside transaction
         db.MmTeamUsers.AddRange(form.MemberIds.Select(x=>new MmTeamUser{TeamId=team.Id,UserId=x}));
         ManpowerAccess.Audit(db,Id,"TeamSaved","Team",team.Id);
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
@@ -147,6 +148,7 @@ public sealed class ManpowerAdminApiController(ApplicationDbContext db,ManpowerO
         await using var tx=await db.Database.BeginTransactionAsync(ct);
         var old=await db.MmGroupUsers.Where(x=>x.GroupId==groupId).ToListAsync(ct);
         db.MmGroupUsers.RemoveRange(old);
+        await db.SaveChangesAsync(ct); // remove prior assignments before inserting updates
         db.MmGroupUsers.AddRange(members.Select(x=>new MmGroupUser
         {GroupId=groupId,UserId=x.UserId,Role=x.Role,AssignedOn=x.AssignedOn}));
         ManpowerAccess.Audit(db,Id,"GroupAssignmentsChanged","Group",groupId,
