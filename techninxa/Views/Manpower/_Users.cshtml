@@ -41,7 +41,7 @@
        <span class="mm-pill @(p.IsActive?"green":"red")">@(p.IsActive?"Active":"Disabled")</span>
        <span class="mm-pill">Requested: @ManpowerRoles.Label(p.RequestedRole)</span>
        @if(p.IsManpowerAdmin){<span class="mm-pill green">Manpower Admin</span>}
-       @else if(assigned.Count==0){<span class="mm-pill red">Awaiting assignment</span>}
+       else if(assigned.Count==0){<span class="mm-pill red">Awaiting assignment</span>}
        else{<span class="mm-pill green">@assigned.Count approved group(s)</span>}
       </div>
      </div>
