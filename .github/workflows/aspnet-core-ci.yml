@@ -110,6 +110,8 @@ jobs:
                   page.wait_for_function("el => !el.classList.contains('is-entering')", arg=row.element_handle())
               browser.close()
           PY
+      - name: Validate Manpower responsive layouts for worker and admin
+        run: /tmp/cy-layout/bin/python scripts/verify_manpower_responsive.py
       - uses: actions/upload-artifact@v4
         with:
           name: cytech-layout-previews
