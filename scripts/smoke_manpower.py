@@ -113,6 +113,11 @@ response,_=request(admin,"/Home/Login",(302,),{
 assert response.headers["Location"].endswith("/Dashboard")
 html=get(admin,"/manpower")
 assert "Accounts &amp; payroll" in html
+first_group_page=get(admin,"/manpower?tab=groups")
+assert "mm-groups-overview" in first_group_page
+assert "mm-onboarding-card" in first_group_page
+assert "Create a group workspace" in first_group_page
+
 for name,role,username,_ in accounts:
     # Newly registered workers have no rate; admin sets the rate.
     html=get(admin,"/manpower?tab=accounts")
