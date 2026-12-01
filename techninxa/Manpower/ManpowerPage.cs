@@ -4,6 +4,7 @@ namespace Techninxa.Manpower;
 
 public sealed class ManpowerPage {
     public bool Admin { get; set; }
+    public bool SiteAdmin { get; set; }
     public Guid? UserId { get; set; }
     public string Tab { get; set; } = "home";
     public Guid? SelectedGroupId { get; set; }
