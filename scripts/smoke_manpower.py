@@ -243,6 +243,80 @@ admin_login=api("POST","/auth/login",
 admin_token=admin_login["token"]
 assert admin_login["user"]["isAdmin"] is True
 assert any(g["id"]==group_id for g in api("GET","/bootstrap",bearer=admin_token)["groups"])
+# API write coverage: every operation persists in the same SQL database as MVC.
+api_team=api("POST","/teams",{"name":"API integration crew","description":"API test",
+    "memberIds":[sup_id,eng_id]},bearer=admin_token)["id"]
+api_group=api("POST","/groups",{"name":"API test deployment","description":"Android/web shared"},
+    bearer=admin_token)["id"]
+for person_id,role in ((sup_id,"supervisor"),(eng_id,"engineer")):
+    api("POST","/groups/assign",{"groupId":api_group,"personIds":[person_id],
+        "role":role,"assignedOn":DATE},bearer=admin_token)
+assert any(g["id"]==api_group for g in api("GET","/bootstrap",bearer=sup_token)["groups"])
+assert any(t["id"]==api_team for t in api("GET","/bootstrap",bearer=sup_token)["teams"])
+chat=api("POST",f"/groups/{api_group}/messages",{"text":"Message from mobile"},
+    bearer=sup_token)
+assert chat["id"]
+assert any(e["text"]=="Message from mobile" for e in
+    api("GET",f"/groups/{api_group}/events",bearer=sup_token))
+eng_token=api("POST","/auth/login",{"username":eng[2],
+    "password":"SmokePassword#2026"})["token"]
+complaint=api("POST",f"/groups/{api_group}/complaints",
+    {"text":"Site safety equipment check"},bearer=eng_token)["id"]
+api("POST",f"/groups/{api_group}/complaints/{complaint}/status",
+    {"status":"Under Review"},bearer=admin_token)
+notice=api("POST","/notices",{"company":"API Work Ltd","location":"Plant 7",
+    "date":DATE,"reportingTime":"08:30","instructions":"Safety check",
+    "memberIds":[sup_id,eng_id]},bearer=admin_token)
+assert notice["id"]
+assert any(n["id"]==notice["id"] for n in
+    api("GET","/bootstrap",bearer=eng_token)["workNotices"])
+api("POST","/settings/overtime",{"multiplier":1.5},bearer=admin_token)
+api_new=api("POST","/workers",{"name":"API Created Worker",
+    "username":"api_created_"+random,"password":"StrongPassword123!",
+    "hourlyRate":250},bearer=admin_token)["id"]
+assert api_new
+api("POST","/auth/login",{"username":"api_created_"+random,
+    "password":"StrongPassword123!"})
+def api_multipart(path,fields,token_,expected=200):
+    boundary="cytech-api-"+uuid4().hex
+    buf=b""
+    for key,value in fields.items():
+        buf+=(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{key}\"\r\n\r\n{value}\r\n").encode()
+    buf+=(f"--{boundary}\r\nContent-Disposition: form-data; name=\"permit\"; filename=\"permit.jpg\"\r\n"
+          "Content-Type: image/jpeg\r\n\r\n").encode()+image+b"\r\n"
+    buf+=f"--{boundary}--\r\n".encode()
+    req=urllib.request.Request(BASE+"/api/v1/manpower"+path,data=buf,
+        headers={"Authorization":"Bearer "+token_,
+            "Content-Type":"multipart/form-data; boundary="+boundary},method="POST")
+    try: res=urllib.request.urlopen(req,timeout=60)
+    except urllib.error.HTTPError as e: res=e
+    with res: body=res.read()
+    assert res.status==expected,(path,res.status,expected,body[:300])
+    return json.loads(body) if body else {}
+
+scan=api_multipart("/attendance/scan",{"groupId":api_group},sup_token)
+assert scan["code"]=="16385"
+members=[
+    {"personId":sup_id,"present":True,"hours":8},
+    {"personId":eng_id,"present":True,"hours":9}
+]
+published=api_multipart("/attendance/publish",{
+    "groupId":api_group,"workDate":DATE,"confirmedCode":"16385",
+    "linesJson":json.dumps(members)},sup_token)
+assert published["permitCode"]=="16385"
+api("POST",f"/attendance/{published['id']}/approve",bearer=sup_token,expected=403)
+approval=api("POST",f"/attendance/{published['id']}/approve",bearer=eng_token)
+assert approval["engineerName"]=="QA Engineer"
+api("POST",f"/attendance/{published['id']}/approve",bearer=eng_token,expected=409)
+ledger=api("GET",f"/payroll?month={DATE[:7]}&groupId={api_group}",bearer=admin_token)
+assert ledger["totalGross"]==6450,(ledger["totalGross"],"Expected 8h×300 + 9h×300×1.5 OT")
+api("GET",f"/payroll?month={DATE[:7]}",bearer=sup_token,expected=403)
+req=urllib.request.Request(BASE+f"/api/v1/manpower/attendance/{published['id']}/permit",
+    headers={"Authorization":"Bearer "+eng_token})
+with urllib.request.urlopen(req,timeout=30) as result:
+    assert result.status==200 and result.headers["Content-Type"].startswith("image/")
+    assert len(result.read())>30000
+
 html=get(admin,"/manpower?tab=accounts")
 request(admin,"/manpower/accounts/admin-role",(302,),{
     "id":member_id,"enabled":"false",TOKEN:token(html)})
