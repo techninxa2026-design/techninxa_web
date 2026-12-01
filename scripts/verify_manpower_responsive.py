@@ -34,6 +34,18 @@ def verify(page, role, tabs):
                 assert page.locator(".mm-menu").evaluate(
                     "node => getComputedStyle(node).position === 'fixed'"
                 ), (role, tab, width, "missing bottom mobile navigation")
+            if tab == "groups":
+                assert page.locator(".mm-groups-overview").is_visible()
+                if role == "admin":
+                    creator = page.locator("#mm-create-group")
+                    assert creator.count() == 1
+                    creator.evaluate("el => el.open = true")
+                    assert page.locator(".mm-create-form input[name='name']").is_visible()
+                    if width == 1440:
+                        assert creator.evaluate(
+                            "el => el.getBoundingClientRect().width < "
+                            "document.querySelector('.mm-content').getBoundingClientRect().width * 0.85"
+                        )
             if tab in ("home", "accounts", "groups") and width in (360, 768, 1440):
                 page.screenshot(path=str(OUT / f"manpower-{role}-{tab}-{width}.png"),
                                 full_page=True, animations="disabled")
