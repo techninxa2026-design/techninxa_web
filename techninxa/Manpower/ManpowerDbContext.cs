@@ -13,6 +13,7 @@ public sealed class MmPerson {
     [Column(TypeName="decimal(18,2)")] public decimal? HourlyRate { get; set; }
     public bool IsActive { get; set; } = true;
     public bool IsManpowerAdmin { get; set; } = false;
+    [MaxLength(20)] public string RequestedRole { get; set; } = ManpowerRoles.Member;
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 }
 [Table("MmApiSessions")]
