@@ -81,8 +81,14 @@ class Session:
         return json.loads(payload)
 
     def login(self, username, password, expected=200):
-        return self.post("/manpower/api/auth/login",
+        result=self.post("/manpower/api/auth/login",
                          {"username": username, "password": password}, expected)
+        if expected==200:
+            page=self.request("GET","/manpower",parse=False).decode()
+            token=re.search(r'name="__RequestVerificationToken"[^>]*value="([^"]+)"',page)
+            assert token,"Missing authenticated antiforgery token"
+            self.csrf=token.group(1)
+        return result
 
 
 def make_work_permit():
