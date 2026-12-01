@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Techninxa;
-using Techninxa.Manpower;
 
 namespace techninxa.Migrations;
 
@@ -14,7 +13,6 @@ internal class ApplicationDbContextModelSnapshot : ModelSnapshot
 	{
 		modelBuilder.HasAnnotation("ProductVersion", (object)"10.0.12").HasAnnotation("Relational:MaxIdentifierLength", (object)128);
 		SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder, 1L, 1);
-        ManpowerSchema.Configure(modelBuilder);
 		modelBuilder.Entity("Techninxa.Models.CatalogueProduct", b =>
 		{
 			b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int").UseIdentityColumn();
