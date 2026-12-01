@@ -18,6 +18,8 @@ jobs:
           dotnet-version: '10.0.x'
       - run: python scripts/verify_catalogue_media.py
       - run: python scripts/verify_it_iot_media.py
+      - name: Validate manpower client JavaScript syntax
+        run: node --check techninxa/wwwroot/js/manpower.js
       - run: dotnet restore techninxa.sln
       - run: dotnet build techninxa.sln -c Release --no-restore
       - run: dotnet publish techninxa/techninxa.csproj -c Release --no-restore -o /tmp/publish
