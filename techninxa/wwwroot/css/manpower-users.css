@@ -8,6 +8,7 @@
 .mm-user-overline{display:block;text-transform:uppercase;letter-spacing:1.7px;color:#f05420;font-size:10px;font-weight:850}
 .mm-user-action{display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;border:1px solid #d2deea;border-radius:12px;color:#183c59;background:#fff;min-height:42px;padding:10px 15px;font-size:12px;line-height:1.25;font-weight:800;cursor:pointer;box-shadow:0 1px 2px #0a23340a;transition:background .18s,border-color .18s,box-shadow .18s,transform .18s}
 .mm-user-action:hover:not(:disabled){background:#eaf3fa;border-color:#a6c2d6;box-shadow:0 5px 12px #142d4210;transform:translateY(-1px)}
+.mm-user-action.mm-user-selected{background:#eaf4fc;border-color:#82b2d4;color:#104f76;box-shadow:inset 0 0 0 1px #c4ddeb}
 .mm-user-action:focus-visible{outline:3px solid #f69e76;outline-offset:2px}
 .mm-user-action:disabled{opacity:.5;cursor:not-allowed}
 .mm-user-primary{background:#f45019;color:#fff;border-color:#f45019;min-width:154px}
