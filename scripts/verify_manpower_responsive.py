@@ -1,0 +1,72 @@
+"""Browser regression checks for the live-shaped Manpower web layouts.
+
+Runs against disposable GitHub CI SQL data only. Do not run on production:
+this test registers a worker account in the target database.
+"""
+import os
+from pathlib import Path
+from uuid import uuid4
+
+from playwright.sync_api import sync_playwright
+
+BASE = "http://127.0.0.1:" + os.environ.get("WEB_PORT", "8105")
+OUT = Path("/tmp/cy-previews")
+OUT.mkdir(parents=True, exist_ok=True)
+WIDTHS = (360, 390, 768, 820, 1024, 1440)
+WORKER_TABS = ("home", "groups", "teams", "notices", "profile")
+ADMIN_TABS = ("home", "groups", "teams", "notices", "accounts", "records", "profile")
+
+
+def verify(page, role, tabs):
+    for width in WIDTHS:
+        page.set_viewport_size({"width": width, "height": 900})
+        for tab in tabs:
+            response = page.goto(BASE + "/manpower?tab=" + tab, wait_until="domcontentloaded")
+            assert response is not None and response.status == 200, (
+                role, tab, width, None if response is None else response.status
+            )
+            assert page.locator(".mm-shell").count() == 1, (role, tab, width)
+            assert page.evaluate(
+                "document.documentElement.scrollWidth <= window.innerWidth + 1"
+            ), (role, tab, width, "horizontal overflow")
+            assert page.locator(".mm-top h1").is_visible(), (role, tab, width)
+            if width <= 820:
+                assert page.locator(".mm-menu").evaluate(
+                    "node => getComputedStyle(node).position === 'fixed'"
+                ), (role, tab, width, "missing bottom mobile navigation")
+            if tab in ("home", "accounts", "groups") and width in (360, 768, 1440):
+                page.screenshot(path=str(OUT / f"manpower-{role}-{tab}-{width}.png"),
+                                full_page=True, animations="disabled")
+        print("PASS", role, width, ",".join(tabs), flush=True)
+
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(channel="chrome")
+    try:
+        worker = browser.new_context(extra_http_headers={"X-Forwarded-Proto": "https"})
+        page = worker.new_page()
+        response = page.goto(BASE + "/manpower/register")
+        assert response is not None and response.status == 200
+        username = "ux_" + uuid4().hex[:12]
+        page.locator('input[name="name"]').fill("Responsive QA Worker")
+        page.locator('input[name="username"]').fill(username)
+        page.locator('input[name="password"]').fill("ResponsiveTest!2026")
+        page.locator('button[type="submit"]').click()
+        page.wait_for_url("**/manpower")
+        verify(page, "worker", WORKER_TABS)
+        worker.close()
+
+        password = os.environ.get("SMOKE_ADMIN_PASSWORD")
+        assert password, "SMOKE_ADMIN_PASSWORD must be present in isolated CI."
+        admin = browser.new_context(extra_http_headers={"X-Forwarded-Proto": "https"})
+        page = admin.new_page()
+        response = page.goto(BASE + "/AdminAccess")
+        assert response is not None and response.status == 200
+        page.locator('input[name="Username"]').fill("qa@example.test")
+        page.locator('input[name="Password"]').fill(password)
+        page.locator('button[type="submit"]').click()
+        page.wait_for_url("**/Dashboard")
+        verify(page, "admin", ADMIN_TABS)
+        admin.close()
+    finally:
+        browser.close()
