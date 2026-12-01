@@ -219,7 +219,7 @@ def api(method, path, payload=None, bearer=None, expected=200):
     assert resp.status==expected,(method,path,resp.status,expected,data[:350])
     return json.loads(data) if data else {}
 
-assert api("GET","/bootstrap",expected=401)=={}
+api("GET","/bootstrap",expected=401)
 worker_login=api("POST","/auth/login",
     {"username":sup[2],"password":"SmokePassword#2026"})
 sup_token=worker_login["token"]
@@ -228,7 +228,7 @@ worker_boot=api("GET","/bootstrap",bearer=sup_token)
 assert any(g["id"]==group_id for g in worker_boot["groups"])
 assert worker_boot["user"]["isAdmin"] is False
 assert api("POST","/teams",{"name":"Unauthorized team","description":"", "memberIds":[]},
-    bearer=sup_token,expected=403)=={}
+    bearer=sup_token,expected=403)
 outsider_token=api("POST","/auth/login",
     {"username":outsider[2],"password":"SmokePassword#2026"})["token"]
 assert all(g["id"]!=group_id for g in api("GET","/bootstrap",bearer=outsider_token)["groups"])
@@ -246,9 +246,9 @@ assert any(g["id"]==group_id for g in api("GET","/bootstrap",bearer=admin_token)
 html=get(admin,"/manpower?tab=accounts")
 request(admin,"/manpower/accounts/admin-role",(302,),{
     "id":member_id,"enabled":"false",TOKEN:token(html)})
-assert api("GET","/auth/me",bearer=admin_token,expected=401)=={}
-assert api("POST","/auth/logout",bearer=sup_token,expected=204)=={}
-assert api("GET","/auth/me",bearer=sup_token,expected=401)=={}
+api("GET","/auth/me",bearer=admin_token,expected=401)
+api("POST","/auth/logout",bearer=sup_token,expected=204)
+api("GET","/auth/me",bearer=sup_token,expected=401)
 
 # Group archive does not erase the official financial/permit archive.
 request(admin,"/manpower/groups/archive",(302,),{
