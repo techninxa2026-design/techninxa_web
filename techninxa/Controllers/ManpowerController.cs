@@ -261,6 +261,20 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
         await db.SaveChangesAsync();return Back("accounts");
     }
 
+    [HttpPost("attendance/scan")]
+    [RequestSizeLimit(22*1024*1024)]
+    public async Task<IActionResult> ScanPreview(Guid groupId,IFormFile? permit,CancellationToken ct){
+        if(!Supervisor(groupId))return Denied();
+        if(permit==null)return BadRequest(new{error="Choose a Work Permit photo first."});
+        ManpowerPermitReader.Scan? scan=null;
+        try{
+            scan=await reader.ReadAndStoreAsync(permit,ct);
+            return Json(new{code=scan.Code,valid=true,
+                instructions="Check the five-digit code against the printed document before publishing."});
+        }catch(InvalidOperationException e){return BadRequest(new{error=e.Message});}
+        finally{if(scan!=null)reader.Remove(scan.PrivateFileName);}
+    }
+
     [HttpPost("attendance/publish")]
     [RequestSizeLimit(22*1024*1024)]
     public async Task<IActionResult> Publish(Guid groupId,DateTime workDate,IFormFile? permit,
