@@ -222,7 +222,7 @@
   };
   const go = step => {
     currentStep = Math.min(2, Math.max(0, step));
-    form.dataset.mmWizardStep = String(currentStep);
+    form.dataset.mmCurrentStep = String(currentStep);
     steps.forEach((section, index) => { section.hidden = index !== currentStep; });
     progress.forEach((item, index) => {
       item.classList.toggle('is-current', index === currentStep);
