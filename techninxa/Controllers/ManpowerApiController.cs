@@ -300,6 +300,43 @@ public sealed partial class ManpowerApiController(
         }
         await db.SaveChangesAsync(ct);return Ok(new{message="Group roles saved."});
     }
+    public sealed record GroupAssignmentRow(Guid PersonId,string Role,DateTime AssignedOn);
+    public sealed record GroupAssignmentsInput(List<GroupAssignmentRow> Members);
+
+    // Atomic group-role replacement: Android's multi-role editor must not persist a
+    // half-updated group if mobile network connectivity drops during submission.
+    [HttpPut("groups/{groupId:guid}/assignments")]
+    public async Task<IActionResult> ReplaceAssignments(Guid groupId,
+        [FromBody] GroupAssignmentsInput input,CancellationToken ct)
+    {
+        var actor=await Current(ct);if(actor==null)return Unauthorized();
+        if(!actor.IsManpowerAdmin)return Forbid();
+        if(!await db.Groups.AnyAsync(g=>g.Id==groupId&&!g.IsArchived,ct))return NotFound();
+        var rows=input.Members??[];
+        if(rows.Count>500||rows.Select(m=>m.PersonId).Distinct().Count()!=rows.Count ||
+           rows.Any(m=>m.Role is not ("supervisor" or "engineer" or "member")||
+               m.PersonId==Guid.Empty||m.AssignedOn==default))
+            return BadRequest(new{error="Invalid or duplicate role assignment."});
+        var ids=rows.Select(m=>m.PersonId).ToHashSet();
+        if(await db.People.CountAsync(p=>ids.Contains(p.Id)&&p.IsActive,ct)!=ids.Count||
+           await db.TeamMembers.Where(t=>ids.Contains(t.PersonId)).Select(t=>t.PersonId)
+               .Distinct().CountAsync(ct)!=ids.Count)
+            return BadRequest(new{error="Every assigned member must belong to a team and remain active."});
+        await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
+        var current=await db.Assignments.Where(a=>a.GroupId==groupId).ToListAsync(ct);
+        foreach(var obsolete in current.Where(a=>!ids.Contains(a.PersonId)))
+            db.Assignments.Remove(obsolete);
+        foreach(var row in rows){
+            var existing=current.FirstOrDefault(a=>a.PersonId==row.PersonId);
+            if(existing==null)db.Assignments.Add(new MmAssignment{
+                GroupId=groupId,PersonId=row.PersonId,Role=row.Role,AssignedOn=row.AssignedOn.Date});
+            else{existing.Role=row.Role;existing.AssignedOn=row.AssignedOn.Date;}
+        }
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return Ok(new{message="Assignments saved.",memberCount=rows.Count});
+    }
+
     [HttpDelete("groups/{groupId:guid}/members/{personId:guid}")]
     public async Task<IActionResult> Unassign(Guid groupId,Guid personId,CancellationToken ct)
     {
