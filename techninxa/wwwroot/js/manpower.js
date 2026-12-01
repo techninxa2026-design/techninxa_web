@@ -146,4 +146,117 @@ function profilePage(){return `<div class="mp-card" style="max-width:550px;margi
 <p>Teams: ${S.boot.teams.length} • Groups: ${S.boot.groups.length}</p>
 <button class="mp-button danger" data-action="logout">Sign out</button></div>`;}
 
+
+function groupPage(){
+const g=group(S.groupId),room=S.room||{messages:[],attendance:[],complaints:[],members:[]};
+if(!g)return empty('Group unavailable','This group may have been archived.');
+const tabs=[['chat','Chat'],['attendance','Notices'],['issues','Issues'],['people','People']];
+return `<section class="mp-hero"><div class="mp-cardrow" style="align-items:flex-start">
+${groupCover(g)}<div class="mp-grow"><div class="mp-eyebrow">LIVE GROUP WORKSPACE</div><h2 style="margin:8px 0">${h(g.name)}</h2>
+<p>${h(g.description)} • ${room.members.length} members</p></div></div>
+<div class="mp-actions" style="margin-top:19px">${badge(g.myRole.toUpperCase(),'orange')}
+${S.boot.isAdmin?`<button class="mp-button secondary sm" data-action="group-edit" data-id="${g.id}">Edit</button>
+<button class="mp-button secondary sm" data-action="group-assign" data-id="${g.id}">+ Assign members</button>
+<button class="mp-button ghost sm" data-action="group-delete" data-id="${g.id}">Archive group</button>`:''}
+${S.boot.isAdmin||g.myRole==='supervisor'?`<button class="mp-button sm" data-action="attendance-new" data-id="${g.id}">+ Publish attendance</button>`:''}
+</div></section>
+<div class="mp-tabs">${tabs.map(([k,n])=>`<button data-action="group-tab" data-tab="${k}" class="${S.groupTab===k?'is-active':''}">${n}
+${k==='attendance'&&room.attendance.length?badge(room.attendance.length):''}</button>`).join('')}</div>
+<div class="mp-pane">${S.groupTab==='chat'?groupChat(room,g):
+ S.groupTab==='attendance'?groupAttendance(room,g):
+ S.groupTab==='issues'?groupIssues(room,g):groupPeople(room,g)}</div>`;}
+function groupChat(room,g){return `<div class="mp-card">
+<div class="mp-eyebrow">GROUP CONVERSATION</div><h4>Talk with assigned workers, supervisors and engineers</h4>
+<div class="mp-chat" id="mp-chat-scroll">
+${room.messages.map(m=>`<div class="mp-message ${m.authorId===S.user.id?'mine':''}">
+<strong>${h(m.author||u(m.authorId).name)}</strong><div>${h(m.body)}</div><small>${fmt(m.createdAt)}</small></div>`).join('')||empty('Start the conversation','Messages are visible only to group members.')}</div>
+<form class="mp-chatinput" data-form="chat"><input name="text" maxlength="2000" placeholder="Message your team…" aria-label="Message" required>
+<button class="mp-button" type="submit">Send ↗</button></form></div>
+${room.attendance.slice(0,2).length?heading('Latest attendance notices'):''}
+<div class="mp-list">${room.attendance.slice(0,2).map(attendanceCard).join('')}</div>`;}
+function approvalBox(a){const approved=a.approvals||[],pending=a.pendingEngineers||[],yes=approved.length>0;
+return `<div class="mp-approval ${yes?'approved':''}">
+<strong>${yes?'✓ ENGINEER APPROVED':'◷ AWAITING ENGINEER APPROVAL'}</strong>
+${approved.length?`<div style="margin-top:6px">${approved.map(p=>h(p.engineerName)+' • '+fmt(p.approvedAt)).join('<br>')}</div>`:''}
+${pending.length?`<div style="margin-top:6px">Pending: ${pending.map(x=>h(x.name)).join(', ')}</div>`:''}
+</div>`;}
+function attendanceCard(a){return `<article class="mp-notice"><div class="mp-cardrow">
+<div class="mp-cover">◉</div><div class="mp-grow"><div class="mp-eyebrow">OFFICIAL ATTENDANCE NOTICE</div>
+<h4 style="margin:2px 0">${h(a.date)}</h4><p>${h(a.groupName)} · PTW ${h(a.permitCode||'Legacy')}</p></div>
+${a.current?badge('CURRENT','orange'):badge('SUPERSEDED')}</div>
+<div class="mp-grid two"><div class="mp-card" style="background:#e5f7eb"><span class="mp-stat" style="color:#138457">${a.present}</span><div class="mp-statline" style="color:#138457">PRESENT</div></div>
+<div class="mp-card" style="background:#ffeaea"><span class="mp-stat" style="color:#b91c1c">${a.absent}</span><div class="mp-statline" style="color:#b91c1c">ABSENT</div></div></div>
+<div class="mp-chips">${badge(hh(a.totalHours)+' hours')}${badge(hh(a.overtimeHours)+'h overtime','orange')}</div>
+${approvalBox(a)}<button class="mp-button secondary sm" data-action="record-open" data-id="${a.id}">View attendance / review →</button>
+</article>`;}
+function groupAttendance(room,g){return `<div class="mp-actions" style="margin-bottom:12px">
+${S.boot.isAdmin||g.myRole==='supervisor'?`<button class="mp-button" data-action="attendance-new" data-id="${g.id}">+ Publish official attendance</button>`:''}</div>
+<div class="mp-list">${room.attendance.length?room.attendance.map(attendanceCard).join(''):
+empty('No attendance notices','Supervisors publish a dated notice with a verified Work Permit.')}</div>`;}
+function groupIssues(room,g){return `<div class="mp-actions" style="margin-bottom:12px">
+${g.myRole==='engineer'&&!S.boot.isAdmin?`<button class="mp-button" data-action="complaint-new">+ Report issue</button>`:''}</div>
+<div class="mp-list">${room.complaints.length?room.complaints.map(c=>`<div class="mp-card">
+<div class="mp-cardrow"><div class="mp-cover">⚠</div><div class="mp-grow"><h4>${h(c.author||u(c.authorId).name)}</h4>
+<p>${fmt(c.createdAt)}</p></div>${badge(c.status,c.status==='Resolved'?'green':c.status==='Open'?'red':'orange')}</div>
+<p style="margin-top:11px;color:#152c3c">${h(c.body)}</p>
+${S.boot.isAdmin||g.myRole==='supervisor'?`<div class="mp-actions">
+${['Open','Under Review','Resolved'].map(status=>`<button class="mp-button sm ${c.status===status?'':'secondary'}"
+ data-action="complaint-status" data-id="${c.id}" data-status="${status}">${status}</button>`).join('')}</div>`:''}</div>`).join(''):
+empty('No issues','Engineers can submit a complaint for supervisors to review.')}</div>`;}
+function groupPeople(room,g){return `${heading('Assigned group members',badge(room.members.length+' WORKERS'))}
+<div class="mp-list">${room.members.map(m=>`<div class="mp-card mp-cardrow">${avatar(m.name)}
+<div class="mp-grow"><h4>${h(m.name)}</h4><p>Assigned ${h(m.assignedOn)}</p></div>
+${badge(m.role.toUpperCase(),m.role==='supervisor'?'orange':m.role==='engineer'?'blue':'')}</div>`).join('')||empty('No assignments','Admin can assign registered team members with dates and roles.')}</div>`;}
+function openDialog(title,body,footer=''){const old=document.querySelector('.mp-dialog');if(old)old.close();
+const d=document.createElement('dialog');d.className='mp-dialog';d.innerHTML=`<div class="mp-dialogheader">
+<div><div class="mp-eyebrow">CYTECH / WORKSPACE</div><h3>${h(title)}</h3></div>
+<button class="mp-pageback" data-action="dialog-close" aria-label="Close">✕</button></div>
+<div class="mp-dialogbody">${body}</div>${footer?`<div class="mp-dialogfooter">${footer}</div>`:''}`;
+document.body.append(d);d.showModal();d.addEventListener('close',()=>{S.scan=null;d.remove();});return d;}
+function openTeamEditor(id){const t=team(id);openDialog(t?'Edit team':'Create team',`<form class="mp-form" data-form="team" data-id="${t?.id||''}">
+<label class="mp-field">Team name<input name="name" required maxlength="150" value="${h(t?.name||'')}"></label>
+<label class="mp-field">Description<textarea name="description" maxlength="700">${h(t?.description||'')}</textarea></label>
+<div class="mp-label">Select registered workers</div><div class="mp-memberselect">
+${S.boot.people.filter(x=>!x.isAdmin).map(p=>`<label class="mp-member">
+<input type="checkbox" name="members" value="${p.id}" ${t?.members.includes(p.id)?'checked':''}>
+${avatar(p.name)}<span><strong>${h(p.name)}</strong><br>@${h(p.username)}</span></label>`).join('')}</div>
+<button class="mp-button block" type="submit">${t?'SAVE TEAM':'CREATE TEAM'}</button></form>`);}
+function openGroupEditor(id){const g=group(id);openDialog(g?'Edit group':'Create group',`<form class="mp-form" data-form="group" data-id="${g?.id||''}">
+<label class="mp-field">Group name<input name="name" required maxlength="150" value="${h(g?.name||'')}"></label>
+<label class="mp-field">Description<textarea name="description" maxlength="700">${h(g?.description||'')}</textarea></label>
+<label class="mp-field">Optional group image<input type="file" name="image" accept="image/jpeg,image/png,image/webp">
+<span class="mp-formnote">If omitted, a Cytech illustration is displayed.</span></label>
+<button class="mp-button block" type="submit">${g?'SAVE GROUP':'CREATE GROUP'}</button></form>`);}
+function openAssignEditor(id){const g=group(id),selected=new Map(g?.members.map(m=>[m.userId,m])||[]);
+const eligible=[...new Set(S.boot.teams.flatMap(t=>t.members))].map(u).filter(x=>!x.isAdmin);
+openDialog('Assign members / '+g?.name,`<form class="mp-form" data-form="assign" data-id="${id}">
+<p>Choose any registered worker from active teams. A member can be in multiple groups.</p>
+<div class="mp-memberselect">${eligible.map(p=>{const m=selected.get(p.id);return `<label class="mp-member">
+<input type="checkbox" class="mp-user-check" value="${p.id}" ${m?'checked':''}>
+${avatar(p.name)}<span><strong>${h(p.name)}</strong><br>@${h(p.username)}</span>
+<select class="mp-roleSelect" data-role="${p.id}" aria-label="Role of ${h(p.name)}">
+${['member','supervisor','engineer'].map(role=>`<option ${m?.role===role?'selected':''}>${role}</option>`).join('')}</select>
+<input class="mp-day" type="date" data-day="${p.id}" value="${m?.assignedOn||today()}" aria-label="Assignment date"></label>`;}).join('')}</div>
+<button class="mp-button block" type="submit">SAVE ASSIGNMENTS</button></form>`);}
+function openNoticeEditor(){const ids=[...new Set(S.boot.teams.flatMap(x=>x.members))].map(u).filter(x=>!x.isAdmin);
+openDialog('Publish work notice',`<form data-form="work-notice" class="mp-form">
+<div class="mp-card" style="background:var(--mp-navy);color:#fff"><div class="mp-eyebrow">NEW COMPANY ASSIGNMENT</div>
+<h3>Tell workers exactly where to report.</h3></div>
+<label class="mp-field">Company name<input name="company" maxlength="150" required></label>
+<label class="mp-field">Work site / location<input name="location" maxlength="250" required></label>
+<div class="mp-grid two"><label class="mp-field">Reporting date<input type="date" name="date" required value="${today()}"></label>
+<label class="mp-field">Reporting time<input type="time" name="time" required value="08:00"></label></div>
+<label class="mp-field">Instructions<textarea name="instructions" maxlength="1200"></textarea></label>
+<div class="mp-label">Workers from all teams</div>
+<div class="mp-memberselect">${ids.map(p=>`<label class="mp-member"><input type="checkbox" name="members" value="${p.id}">
+${avatar(p.name)}<span>${h(p.name)}<br><small>@${h(p.username)}</small></span></label>`).join('')}</div>
+<button class="mp-button block" type="submit">PUBLISH WORK NOTICE</button></form>`);}
+function openNoticeDetails(id){const n=S.boot.notices.find(x=>x.id===Number(id));if(!n)return;
+openDialog(n.company,`<div class="mp-list">
+<div class="mp-card"><div class="mp-eyebrow">REPORTING DATE AND TIME</div><h4>${h(n.date)} • ${h(n.reportingTime)}</h4>
+<p>Site: ${h(n.location)}</p><p>${h(n.instructions||'No extra instructions')}</p></div>
+${heading('Assigned workers',badge(n.members.length+' MEMBERS'))}
+${n.members.map(id=>`<div class="mp-card mp-cardrow">${avatar(u(id).name)}<div class="mp-grow"><strong>${h(u(id).name)}</strong></div>
+${id===S.user.id?badge('YOU','orange'):''}</div>`).join('')}</div>`);}
+
 })();
