@@ -10,7 +10,7 @@
  <form action="/manpower/register" method="post">@Html.AntiForgeryToken()
   <div asp-validation-summary="All" class="mm-error"></div>
   <label>Full name<input name="name" autocomplete="name" minlength="2" maxlength="120" required/></label>
-  <label>Username<input name="username" autocomplete="username" minlength="3" maxlength="80" pattern="[a-zA-Z0-9._+@-]+" required/></label>
+  <label>Username<input name="username" autocomplete="username" minlength="3" maxlength="80" required/></label>
   <label>Password<input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="128" required/></label>
   <button class="mm-button" type="submit">Create account</button>
  </form><p class="mm-muted">Already registered? <a href="/manpower/login">Sign in</a>.</p>
