@@ -155,6 +155,18 @@ def verify_admin_journeys(page):
         response = page.goto(BASE + "/manpower?tab=groups")
         assert response.status == 200
         assert page.locator(".mm-group-choice").count() > 0
+        assert page.locator('[role="tablist"] [role="tab"]').count()==4
+        assert page.locator('#mm-chat').is_visible()
+        assert not page.locator('#mm-attendance').is_visible()
+        search_groups = page.locator('[data-mm-group-search]')
+        search_groups.fill("no-matching-project-zzzz")
+        assert page.locator('[data-mm-group-choice]:visible').count()==0
+        search_groups.fill("")
+        assert page.locator('[data-mm-group-choice]:visible').count()>0
+        page.locator('#mm-tab-people').click()
+        assert page.locator('#mm-people').is_visible()
+        assert not page.locator('#mm-chat').is_visible()
+        assert page.locator('#mm-tab-people').get_attribute('aria-selected') == 'true'
         assign = page.locator('form[action="/manpower/groups/assign"]').first
         assert assign.count() == 1, "No group assignment editor available"
         assign.locator("xpath=..").evaluate("e=>e.open=true")
@@ -179,11 +191,17 @@ def verify_admin_journeys(page):
         if status.count():
             assert status.first.input_value() in ("Open","Under Review","Resolved")
 
-        # Exercise the actual browser OCR UI with a realistic large PNG, while
-        # intercepting the scanning request: do not create payroll records.
-        panel = page.locator(".mm-publish-panel").first
+        # One workspace panel at a time. Publishing opens a focused guided
+        # dialog; mock only OCR, never submit a payroll/attendance record.
+        page.locator('#mm-tab-attendance').click()
+        assert page.locator('#mm-attendance').is_visible()
+        assert not page.locator('#mm-people').is_visible()
+        panel = page.locator('#mm-attendance-dialog')
         assert panel.count() == 1
-        panel.evaluate("e=>e.open=true")
+        page.locator('#mm-attendance [data-mm-open-attendance]').click()
+        assert panel.is_visible()
+        assert panel.locator('[data-mm-wizard-step="0"]').is_visible()
+        assert not panel.locator('[data-mm-wizard-step="1"]').is_visible()
         file_input = panel.locator('#mm-permit-file')
         publish = panel.locator('#mm-publish-button')
         assert publish.is_disabled()
@@ -206,6 +224,16 @@ def verify_admin_journeys(page):
         assert panel.locator('#mm-confirm-checkbox').is_enabled()
         assert publish.is_disabled()
         panel.locator('#mm-confirm-checkbox').check()
+        assert panel.locator('#mm-attendance-next-0').is_enabled()
+        assert publish.is_disabled(), 'Must review hours and final confirmation'
+        panel.locator('#mm-attendance-next-0').click()
+        assert panel.locator('[data-mm-wizard-step="1"]').is_visible()
+        assert panel.locator('[data-mm-attendance-row]').count()>0
+        panel.locator('[data-mm-wizard-step="1"] [data-mm-wizard-next]').click()
+        assert panel.locator('[data-mm-wizard-step="2"]').is_visible()
+        assert '16385' in panel.locator('#mm-review-summary').inner_text()
+        assert publish.is_disabled()
+        panel.locator('#mm-review-confirm').check()
         assert publish.is_enabled()
         # Changing the photograph invalidates the prior verified code.
         file_input.set_input_files({
@@ -214,7 +242,10 @@ def verify_admin_journeys(page):
         })
         assert publish.is_disabled()
         assert panel.locator('#mm-confirmed-code').input_value() == ""
+        assert publish.is_disabled()
         page.unroute("**/manpower/attendance/scan")
+        panel.locator('[data-mm-close-attendance]').first.click()
+        assert not panel.is_visible()
 
         # Admin creates users in either Users or Accounts with an explicit
         # requested role, not an involuntary Member fallback.
@@ -265,7 +296,7 @@ def verify_role_journeys(browser):
             assert groups.status==200
             assert page.locator(".mm-chat-compose input[name=text]").is_visible()
             assert "QA Browser" in page.content() or "API test deployment" in page.content()
-            can_publish=page.locator(".mm-publish-panel").count()>0
+            can_publish=page.locator("#mm-attendance-dialog").count()>0
             can_complain=page.locator('form[action="/manpower/groups/complaint"]').count()>0
             if role=="supervisor":
                 assert can_publish and not can_complain, "Supervisor actions missing or misassigned"
