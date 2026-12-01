@@ -158,8 +158,10 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
         var users=(members??[]).Distinct().ToArray();
         if(users.Length>0&&await db.People.CountAsync(p=>users.Contains(p.Id)&&p.IsActive)!=users.Length)
             return BadRequest("Team contains unknown or inactive members.");
-        if(id!=null)db.TeamMembers.RemoveRange(db.TeamMembers.Where(x=>x.TeamId==id.Value));
-        foreach(var member in users)db.TeamMembers.Add(new MmTeamMember{TeamId=team.Id,PersonId=member});
+        var current=await db.TeamMembers.Where(x=>x.TeamId==team.Id).ToListAsync();
+        db.TeamMembers.RemoveRange(current.Where(x=>!users.Contains(x.PersonId)));
+        foreach(var member in users.Where(member=>current.All(x=>x.PersonId!=member)))
+            db.TeamMembers.Add(new MmTeamMember{TeamId=team.Id,PersonId=member});
         await db.SaveChangesAsync();TempData["Success"]="Team saved.";return Back("teams");
     }
     [HttpPost("teams/delete")]
