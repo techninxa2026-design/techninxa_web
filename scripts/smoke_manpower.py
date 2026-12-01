@@ -228,6 +228,9 @@ def api(method, path, payload=None, bearer=None, expected=200):
     return json.loads(data) if data else {}
 
 api("GET","/bootstrap",expected=401)
+api("POST","/auth/register",{
+    "name":"Unauthorized Admin","username":"qa_forged_admin_"+random,
+    "password":"SmokePassword#2026","role":"admin"},expected=400)
 worker_login=api("POST","/auth/login",
     {"username":sup[2],"password":"SmokePassword#2026"})
 sup_token=worker_login["token"]
