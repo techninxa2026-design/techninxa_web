@@ -24,6 +24,16 @@ public sealed class ManpowerPage {
     public List<MmComplaint> Complaints { get; set; } = [];
     public List<MmWorkNotice> Notices { get; set; } = [];
     public List<MmWorkNoticeMember> NoticeMembers { get; set; } = [];
+    public List<MmInventoryItem> InventoryItems { get; set; } = [];
+    public List<MmInventoryMovement> InventoryMovements { get; set; } = [];
+    public List<MmInventoryIssueSummary> OpenInventoryIssues { get; set; } = [];
+    public bool InventoryArchivedView { get; set; }
+    public Guid? EditInventoryItemId { get; set; }
+    public string InventorySearch { get; set; } = "";
+    public IEnumerable<MmInventoryItem> ActiveInventoryItems => InventoryItems.Where(item => !item.IsArchived);
+    public MmInventoryItem? InventoryItem(Guid id) => InventoryItems.FirstOrDefault(item => item.Id == id);
+    public long InventoryUnitsOnHand => ActiveInventoryItems.Sum(item => (long)item.QuantityOnHand);
+    public int InventoryOutOfStockCount => ActiveInventoryItems.Count(item => item.QuantityOnHand == 0);
     public string Name(Guid? id)=>id==null?"Cytech Administrator":People.FirstOrDefault(x=>x.Id==id)?.Name??"Archived member";
     public string Role(Guid group)=>Admin?"admin":Assignments.FirstOrDefault(a=>a.GroupId==group&&a.PersonId==UserId)?.Role??"";
     public bool CanPublish(Guid group)=>Admin||Role(group)=="supervisor";
