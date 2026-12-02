@@ -127,9 +127,13 @@ public sealed partial class ManpowerApiController : ControllerBase
         var person=new MmPerson{Name=name,Username=username,RequestedRole=role};
         person.PasswordHash=Hasher.HashPassword(person,request.Password);
         db.People.Add(person);
+        await notifications.EnqueueForAdminsAsync("New account awaiting approval",
+            $"{person.Name} registered as a {ManpowerRoles.Label(person.RequestedRole)}. Review the account and assign a team and group role.",
+            "operations","important",person.Id,person.Name,ct:ct);
         try {await db.SaveChangesAsync(ct);}
         catch(DbUpdateException) {return Conflict(new {error="Username already exists."});}
-        return StatusCode(201,new {id=person.Id.ToString(), message="Account created. Sign in to continue."});
+        return StatusCode(201,new {id=person.Id.ToString(),
+            message="Account request sent. An administrator must assign you to a team and group before you can access workspaces."});
     }
 
     [HttpPost("auth/logout")]
@@ -260,12 +264,29 @@ public sealed partial class ManpowerApiController : ControllerBase
             return BadRequest(new{error="All team members must be active workers."});
         var team=input.Id.HasValue?await db.Teams.FindAsync([input.Id.Value],ct):null;
         if(input.Id.HasValue&&team==null)return NotFound();
+        var created=team==null;
         if(team==null){team=new MmTeam();db.Teams.Add(team);}
         team.Name=input.Name.Trim();team.Description=(input.Description??"").Trim();
         var previous=await db.TeamMembers.Where(m=>m.TeamId==team.Id).ToListAsync(ct);
+        var removedIds=previous.Where(m=>!members.Contains(m.PersonId)).Select(m=>m.PersonId).Distinct().ToArray();
+        var addedIds=members.Where(id=>previous.All(m=>m.PersonId!=id)).ToArray();
         db.TeamMembers.RemoveRange(previous.Where(m=>!members.Contains(m.PersonId)));
-        foreach(var member in members.Where(id=>previous.All(m=>m.PersonId!=id)))
+        foreach(var member in addedIds)
             db.TeamMembers.Add(new MmTeamMember{TeamId=team.Id,PersonId=member});
+        var addedRecipients=addedIds.Where(id=>id!=actor.Id).ToArray();
+        if(addedRecipients.Length>0)
+            await notifications.EnqueueSystemEventAsync("Added to a team",
+                $"You were added to the {team.Name} team.","operations","normal",
+                actor.Id,actor.Name,addedRecipients,ct:ct);
+        var removedRecipients=removedIds.Where(id=>id!=actor.Id).ToArray();
+        if(removedRecipients.Length>0)
+            await notifications.EnqueueSystemEventAsync("Removed from a team",
+                $"You were removed from the {team.Name} team.","operations","important",
+                actor.Id,actor.Name,removedRecipients,ct:ct);
+        if(created)
+            await notifications.EnqueueForAdminsAsync("New team created",
+                $"{actor.Name} created the {team.Name} team.","operations","normal",
+                actor.Id,actor.Name,ct:ct);
         await db.SaveChangesAsync(ct);
         return Ok(new{id=team.Id.ToString(),message="Team saved."});
     }
@@ -275,7 +296,13 @@ public sealed partial class ManpowerApiController : ControllerBase
         var actor=await Current(ct);if(actor==null)return Unauthorized();
         if(!actor.IsManpowerAdmin)return Forbid();
         var team=await db.Teams.FindAsync([id],ct);if(team==null)return NotFound();
+        var members=await db.TeamMembers.Where(m=>m.TeamId==id).Select(m=>m.PersonId).Distinct().ToListAsync(ct);
         db.TeamMembers.RemoveRange(db.TeamMembers.Where(m=>m.TeamId==id));
+        var recipients=members.Where(personId=>personId!=actor.Id)
+            .Concat(await notifications.GetActiveAdminIdsAsync(actor.Id,ct)).Distinct().ToArray();
+        await notifications.EnqueueSystemEventAsync("Team removed",
+            $"The {team.Name} team was removed by {actor.Name}. Contact an administrator if this changes your work access.",
+            "operations","important",actor.Id,actor.Name,recipients,ct:ct);
         db.Teams.Remove(team);await db.SaveChangesAsync(ct);return NoContent();
     }
     [HttpPost("groups")]
@@ -287,9 +314,14 @@ public sealed partial class ManpowerApiController : ControllerBase
            (input.Description??"").Length>1000)return BadRequest(new{error="Invalid group details."});
         var group=input.Id.HasValue?await db.Groups.FindAsync([input.Id.Value],ct):null;
         if(input.Id.HasValue&&group==null)return NotFound();
+        var created=group==null;
         if(group==null){group=new MmGroup();db.Groups.Add(group);}
         if(group.IsArchived)return Conflict(new{error="Archived groups cannot be changed."});
         group.Name=input.Name.Trim();group.Description=(input.Description??"").Trim();
+        if(created)
+            await notifications.EnqueueForAdminsAsync("New group workspace",
+                $"{actor.Name} created the {group.Name} group workspace.","operations","normal",
+                actor.Id,actor.Name,ct:ct);
         await db.SaveChangesAsync(ct);return Ok(new{id=group.Id.ToString(),message="Group saved."});
     }
     [HttpPost("groups/{groupId:guid}/archive")]
@@ -298,7 +330,14 @@ public sealed partial class ManpowerApiController : ControllerBase
         var actor=await Current(ct);if(actor==null)return Unauthorized();
         if(!actor.IsManpowerAdmin)return Forbid();
         var g=await db.Groups.FindAsync([groupId],ct);if(g==null)return NotFound();
-        g.IsArchived=true;await db.SaveChangesAsync(ct);
+        var recipients=await notifications.GetActiveGroupRecipientIdsAsync(groupId,
+            excludingPersonId:actor.Id,ct:ct);
+        recipients.AddRange(await notifications.GetActiveAdminIdsAsync(actor.Id,ct));
+        g.IsArchived=true;
+        await notifications.EnqueueSystemEventAsync("Group archived",
+            $"The {g.Name} workspace was archived by {actor.Name}. Contact an administrator if you still need access to its work records.",
+            "operations","important",actor.Id,actor.Name,recipients,groupId,ct);
+        await db.SaveChangesAsync(ct);
         return Ok(new{message="Group archived; attendance evidence and payroll retained."});
     }
     [HttpPost("groups/assign")]
@@ -308,7 +347,8 @@ public sealed partial class ManpowerApiController : ControllerBase
         if(!actor.IsManpowerAdmin)return Forbid();
         if(input.Role is not ("supervisor" or "engineer" or "member")||
            input.AssignedOn==default)return BadRequest(new{error="Invalid role or date."});
-        if(!await db.Groups.AnyAsync(g=>g.Id==input.GroupId&&!g.IsArchived,ct))return NotFound();
+        var group=await db.Groups.SingleOrDefaultAsync(g=>g.Id==input.GroupId&&!g.IsArchived,ct);
+        if(group is null)return NotFound();
         var ids=(input.PersonIds??[]).Distinct().ToList();
         if(ids.Count==0)return BadRequest(new{error="Select assigned team members."});
         if(await db.People.CountAsync(p=>ids.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null,ct)!=ids.Count ||
@@ -316,12 +356,24 @@ public sealed partial class ManpowerApiController : ControllerBase
                .Distinct().CountAsync(ct)!=ids.Count)
             return BadRequest(new{error="Every assigned worker must belong to a team."});
         var existing=await db.Assignments.Where(a=>a.GroupId==input.GroupId&&ids.Contains(a.PersonId)).ToListAsync(ct);
+        var changedIds=new List<Guid>();
         foreach(var id in ids){
             var row=existing.FirstOrDefault(a=>a.PersonId==id);
             if(row==null)db.Assignments.Add(new MmAssignment{GroupId=input.GroupId,
                 PersonId=id,Role=input.Role,AssignedOn=input.AssignedOn.Date});
-            else{row.Role=input.Role;row.AssignedOn=input.AssignedOn.Date;}
+            else if(row.Role!=input.Role||row.AssignedOn.Date!=input.AssignedOn.Date){
+                row.Role=input.Role;row.AssignedOn=input.AssignedOn.Date;
+            } else continue;
+            if(id!=actor.Id)changedIds.Add(id);
         }
+        if(changedIds.Count>0)
+            await notifications.EnqueueSystemEventAsync("Group access updated",
+                $"Your access to {group.Name} is now {ManpowerRoles.Label(input.Role)}. Open the workspace to see your available tasks.",
+                "operations","important",actor.Id,actor.Name,changedIds,input.GroupId,ct);
+        if(changedIds.Count>0)
+            await notifications.EnqueueForAdminsAsync("Group roles updated",
+                $"{actor.Name} assigned or updated {changedIds.Count} worker(s) in {group.Name} as {ManpowerRoles.Label(input.Role)}.",
+                "operations","normal",actor.Id,actor.Name,input.GroupId,ct);
         await db.SaveChangesAsync(ct);return Ok(new{message="Group roles saved."});
     }
     public sealed record GroupAssignmentRow(Guid PersonId,string Role,DateTime AssignedOn);
@@ -335,7 +387,8 @@ public sealed partial class ManpowerApiController : ControllerBase
     {
         var actor=await Current(ct);if(actor==null)return Unauthorized();
         if(!actor.IsManpowerAdmin)return Forbid();
-        if(!await db.Groups.AnyAsync(g=>g.Id==groupId&&!g.IsArchived,ct))return NotFound();
+        var group=await db.Groups.SingleOrDefaultAsync(g=>g.Id==groupId&&!g.IsArchived,ct);
+        if(group is null)return NotFound();
         var rows=input.Members??[];
         if(rows.Count>500||rows.Select(m=>m.PersonId).Distinct().Count()!=rows.Count ||
            rows.Any(m=>m.Role is not ("supervisor" or "engineer" or "member")||
@@ -348,6 +401,11 @@ public sealed partial class ManpowerApiController : ControllerBase
             return BadRequest(new{error="Every assigned member must belong to a team and remain active."});
         await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
         var current=await db.Assignments.Where(a=>a.GroupId==groupId).ToListAsync(ct);
+        var removedIds=current.Where(a=>!ids.Contains(a.PersonId)).Select(a=>a.PersonId).Distinct().ToArray();
+        var changedRows=rows.Where(row=>{
+            var old=current.FirstOrDefault(a=>a.PersonId==row.PersonId);
+            return old==null||old.Role!=row.Role||old.AssignedOn.Date!=row.AssignedOn.Date;
+        }).ToList();
         foreach(var obsolete in current.Where(a=>!ids.Contains(a.PersonId)))
             db.Assignments.Remove(obsolete);
         foreach(var row in rows){
@@ -356,6 +414,19 @@ public sealed partial class ManpowerApiController : ControllerBase
                 GroupId=groupId,PersonId=row.PersonId,Role=row.Role,AssignedOn=row.AssignedOn.Date});
             else{existing.Role=row.Role;existing.AssignedOn=row.AssignedOn.Date;}
         }
+        foreach(var roleGroup in changedRows.Where(row=>row.PersonId!=actor.Id).GroupBy(row=>row.Role))
+            await notifications.EnqueueSystemEventAsync("Group access updated",
+                $"Your access to {group.Name} is now {ManpowerRoles.Label(roleGroup.Key)}. Open the workspace to see your available tasks.",
+                "operations","important",actor.Id,actor.Name,roleGroup.Select(row=>row.PersonId),groupId,ct);
+        var removedRecipients=removedIds.Where(id=>id!=actor.Id).ToArray();
+        if(removedRecipients.Length>0)
+            await notifications.EnqueueSystemEventAsync("Group access removed",
+                $"Your assignment to {group.Name} has ended. Contact an administrator if you think this is incorrect.",
+                "operations","important",actor.Id,actor.Name,removedRecipients,groupId,ct);
+        if(removedRecipients.Length>0||changedRows.Count>0)
+            await notifications.EnqueueForAdminsAsync("Group assignments updated",
+                $"{actor.Name} updated roles for {changedRows.Count} worker(s) and removed {removedRecipients.Length} assignment(s) in {group.Name}.",
+                "operations","normal",actor.Id,actor.Name,groupId,ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Ok(new{message="Assignments saved.",memberCount=rows.Count});
@@ -368,7 +439,16 @@ public sealed partial class ManpowerApiController : ControllerBase
         if(!actor.IsManpowerAdmin)return Forbid();
         var row=await db.Assignments.SingleOrDefaultAsync(a=>a.GroupId==groupId&&a.PersonId==personId,ct);
         if(row==null)return NotFound();
-        db.Assignments.Remove(row);await db.SaveChangesAsync(ct);return NoContent();
+        var groupName=await db.Groups.Where(g=>g.Id==groupId).Select(g=>g.Name).FirstOrDefaultAsync(ct)??"the group";
+        db.Assignments.Remove(row);
+        if(personId!=actor.Id)
+            await notifications.EnqueueSystemEventAsync("Group access removed",
+                $"Your assignment to {groupName} has ended. Contact an administrator if you think this is incorrect.",
+                "operations","important",actor.Id,actor.Name,[personId],groupId,ct);
+        await notifications.EnqueueForAdminsAsync("Group access removed",
+            $"{actor.Name} removed a worker from {groupName}.","operations","normal",
+            actor.Id,actor.Name,groupId,ct);
+        await db.SaveChangesAsync(ct);return NoContent();
     }
     [HttpPost("groups/{groupId:guid}/messages")]
     [EnableRateLimiting("public-write")]
@@ -406,6 +486,13 @@ public sealed partial class ManpowerApiController : ControllerBase
         db.Complaints.Add(c);
         db.Events.Add(new MmEvent{GroupId=groupId,AuthorId=actor.Id,Kind="complaint",
             ReferenceId=c.Id,Text=c.Text});
+        var groupName=await db.Groups.Where(g=>g.Id==groupId).Select(g=>g.Name).FirstOrDefaultAsync(ct)??"a group";
+        var supervisors=await notifications.GetActiveGroupRecipientIdsAsync(groupId,["supervisor"],actor.Id,ct);
+        var admins=await notifications.GetActiveAdminIdsAsync(actor.Id,ct);
+        var summary=c.Text.Length>220?c.Text[..220]+"…":c.Text;
+        await notifications.EnqueueSystemEventAsync("New issue reported",
+            $"{actor.Name} reported an issue in {groupName}: {summary}","safety","important",
+            actor.Id,actor.Name,supervisors.Concat(admins),groupId,ct);
         await db.SaveChangesAsync(ct);return Ok(new{id=c.Id.ToString()});
     }
     [HttpPost("groups/{groupId:guid}/complaints/{id:guid}/status")]
@@ -418,7 +505,15 @@ public sealed partial class ManpowerApiController : ControllerBase
             return BadRequest(new{error="Invalid complaint status."});
         var c=await db.Complaints.SingleOrDefaultAsync(x=>x.Id==id&&x.GroupId==groupId,ct);
         if(c==null)return NotFound();
-        c.Status=input.Status;await db.SaveChangesAsync(ct);return Ok(new{message="Status updated."});
+        var priorStatus=c.Status;
+        c.Status=input.Status;
+        if(!string.Equals(priorStatus,input.Status,StringComparison.OrdinalIgnoreCase)&&c.AuthorId!=actor.Id){
+            var groupName=await db.Groups.Where(g=>g.Id==groupId).Select(g=>g.Name).FirstOrDefaultAsync(ct)??"your group";
+            await notifications.EnqueueSystemEventAsync("Issue status updated",
+                $"Your issue in {groupName} is now {input.Status}.","operations",
+                input.Status=="Resolved"?"important":"normal",actor.Id,actor.Name,[c.AuthorId],groupId,ct);
+        }
+        await db.SaveChangesAsync(ct);return Ok(new{message="Status updated."});
     }
     [HttpPost("notices")]
     public async Task<IActionResult> CreateNotice([FromBody] NoticeInput input,CancellationToken ct)
@@ -440,6 +535,11 @@ public sealed partial class ManpowerApiController : ControllerBase
             ReportingTime=input.ReportingTime.Trim(),Instructions=(input.Instructions??"").Trim()};
         db.WorkNotices.Add(n);
         foreach(var id in ids)db.WorkNoticeMembers.Add(new MmWorkNoticeMember{NoticeId=n.Id,PersonId=id});
+        var recipients=ids.Where(id=>id!=actor.Id)
+            .Concat(await notifications.GetActiveAdminIdsAsync(actor.Id,ct)).Distinct().ToArray();
+        await notifications.EnqueueSystemEventAsync("New work notice",
+            $"{n.Company} assigned you to {n.Location} on {n.WorkDate:dd MMM yyyy} at {n.ReportingTime}. Open Public notices for the instructions.",
+            "operations","important",actor.Id,actor.Name,recipients,ct:ct);
         await db.SaveChangesAsync(ct);return Ok(new{id=n.Id.ToString()});
     }
     [HttpPost("workers")]
@@ -458,6 +558,12 @@ public sealed partial class ManpowerApiController : ControllerBase
             return Conflict(new{error="Username already exists."});
         var person=input.Id.HasValue?await db.People.FindAsync([input.Id.Value],ct):null;
         if(input.Id.HasValue&&(person==null||person.DeletedAtUtc!=null))return NotFound();
+        var created=person==null;
+        var previousName=person?.Name;
+        var previousUsername=person?.Username;
+        var previousRole=person?.RequestedRole;
+        var previousRate=person?.HourlyRate;
+        var passwordChanged=!string.IsNullOrEmpty(input.Password);
         if(person==null){person=new MmPerson();db.People.Add(person);}
         if(string.IsNullOrEmpty(person.PasswordHash)&&string.IsNullOrEmpty(input.Password))
             return BadRequest(new{error="An initial password is required."});
@@ -470,6 +576,28 @@ public sealed partial class ManpowerApiController : ControllerBase
         person.Name=input.Name.Trim();person.Username=username;person.HourlyRate=input.HourlyRate;
         if(requestedRole!=null)person.RequestedRole=requestedRole;
         try{await db.SaveChangesAsync(ct);}catch(DbUpdateException){return Conflict(new{error="Worker could not be saved."});}
+        var profileChanged=previousName!=person.Name||previousUsername!=person.Username;
+        var accountChanged=created||profileChanged||previousRole!=person.RequestedRole||previousRate!=person.HourlyRate||passwordChanged;
+        if(person.Id!=actor.Id && accountChanged) {
+            var details=new List<string>();
+            if(profileChanged)details.Add("your profile details");
+            if(previousRole!=person.RequestedRole)details.Add("your requested role");
+            if(previousRate!=person.HourlyRate)details.Add("your hourly rate");
+            if(passwordChanged)details.Add("your sign-in credentials");
+            var message=created
+                ? "Your Manpower account was created. An administrator must assign your team and group permissions before you can access workspaces."
+                : $"An administrator updated {string.Join(" and ",details)}. Review your profile and contact an administrator if you need help signing in.";
+            await notifications.PublishSystemEventAsync(created?"Manpower account created":"Account details updated",
+                message,"operations",created?"important":"normal",actor.Id,actor.Name,[person.Id],ct:ct);
+        }
+        if(created)
+            await notifications.PublishToAdminsAsync("Worker account created",
+                $"{actor.Name} created a Manpower account for {person.Name}. Team and group access can be assigned from Users & roles.",
+                "operations","normal",actor.Id,actor.Name,ct:ct);
+        else if(accountChanged)
+            await notifications.PublishToAdminsAsync("Worker account updated",
+                $"{actor.Name} updated account access or payroll details for {person.Name}.","operations","normal",
+                actor.Id,actor.Name,ct:ct);
         return Ok(new{id=person.Id.ToString()});
     }
     public sealed record UserManageInput(string Name,string Username,string RequestedRole,
@@ -519,6 +647,12 @@ public sealed partial class ManpowerApiController : ControllerBase
             return BadRequest(new{error="You cannot deactivate your own admin account."});
         if(await db.People.AnyAsync(p=>p.Username==username&&p.Id!=id,ct))
             return Conflict(new{error="Username already exists."});
+        var previousRequestedRole=person.RequestedRole;
+        var previousName=person.Name;
+        var previousUsername=person.Username;
+        var previousHourlyRate=person.HourlyRate;
+        var wasActive=person.IsActive;
+        var passwordChanged=!string.IsNullOrEmpty(input.Password);
         if(!input.Active || !string.IsNullOrEmpty(input.Password)){
             var sessions=await db.ApiSessions.Where(s=>s.PersonId==id&&s.RevokedAtUtc==null).ToListAsync(ct);
             foreach(var session in sessions)session.RevokedAtUtc=DateTime.UtcNow;
@@ -531,6 +665,25 @@ public sealed partial class ManpowerApiController : ControllerBase
         if(!string.IsNullOrEmpty(input.Password))
             person.PasswordHash=Hasher.HashPassword(person,input.Password);
         await db.SaveChangesAsync(ct);
+        var accountChanges=new List<string>();
+        if(!wasActive&&person.IsActive)accountChanges.Add("restored your account access");
+        if(previousName!=person.Name||previousUsername!=person.Username)accountChanges.Add("updated your profile or login details");
+        if(!string.Equals(previousRequestedRole,person.RequestedRole,StringComparison.OrdinalIgnoreCase))
+            accountChanges.Add($"updated your requested {ManpowerRoles.Label(person.RequestedRole)} role");
+        if(previousHourlyRate!=person.HourlyRate)accountChanges.Add("updated your hourly rate");
+        if(passwordChanged)accountChanges.Add("reset your sign-in credentials");
+        if(person.Id!=actor.Id&&person.IsActive&&accountChanges.Count>0)
+            await notifications.PublishSystemEventAsync("Account details updated",
+                $"An administrator {string.Join(" and ",accountChanges)}. Group permissions still depend on your team assignment.",
+                "operations","normal",actor.Id,actor.Name,[person.Id],ct:ct);
+        if(wasActive&&!person.IsActive)
+            await notifications.PublishToAdminsAsync("Worker account deactivated",
+                $"{person.Name}'s account was deactivated by {actor.Name}.","operations","important",
+                actor.Id,actor.Name,ct:ct);
+        else if(accountChanges.Count>0)
+            await notifications.PublishToAdminsAsync("Worker account updated",
+                $"{actor.Name} {string.Join(" and ",accountChanges)} for {person.Name}.","operations","normal",
+                actor.Id,actor.Name,ct:ct);
         return Ok(new{user=PublicPerson(person,true)});
     }
 
@@ -544,7 +697,11 @@ public sealed partial class ManpowerApiController : ControllerBase
         if(worker==null||worker.DeletedAtUtc!=null)return NotFound();
         if(worker.IsManpowerAdmin||worker.Id==actor.Id)
             return StatusCode(403,new{error="Administrator accounts cannot be deleted."});
+        var archivedName=worker.Name;
         await ManpowerUserArchive.ArchiveAsync(db,worker,ct);
+        await notifications.PublishToAdminsAsync("Worker account removed",
+            $"{actor.Name} removed {archivedName}'s account from active access.","operations","important",
+            actor.Id,actor.Name,ct:ct);
         return Ok(new{id=id.ToString(),archived=true,
             message="User access deleted. Historical payroll and attendance are retained."});
     }
@@ -562,12 +719,25 @@ public sealed partial class ManpowerApiController : ControllerBase
            !await db.Groups.AnyAsync(g=>g.Id==input.GroupId&&!g.IsArchived,ct))
             return BadRequest(new{error="Choose an active user, valid team and group."});
         await using var tx=await db.Database.BeginTransactionAsync(ct);
-        if(!await db.TeamMembers.AnyAsync(t=>t.TeamId==input.TeamId&&t.PersonId==id,ct))
+        var team=await db.Teams.FindAsync([input.TeamId],ct);
+        var group=await db.Groups.FindAsync([input.GroupId],ct);
+        var workerName=await db.People.Where(p=>p.Id==id).Select(p=>p.Name).FirstOrDefaultAsync(ct)??"A worker";
+        var teamMemberExists=await db.TeamMembers.AnyAsync(t=>t.TeamId==input.TeamId&&t.PersonId==id,ct);
+        if(!teamMemberExists)
             db.TeamMembers.Add(new MmTeamMember{PersonId=id,TeamId=input.TeamId});
         var existing=await db.Assignments.SingleOrDefaultAsync(a=>a.PersonId==id&&a.GroupId==input.GroupId,ct);
+        var accessChanged=!teamMemberExists||existing==null||existing.Role!=input.Role;
         if(existing==null)db.Assignments.Add(new MmAssignment{
             PersonId=id,GroupId=input.GroupId,Role=input.Role,AssignedOn=DateTime.UtcNow.Date});
         else {existing.Role=input.Role;existing.AssignedOn=DateTime.UtcNow.Date;}
+        if(accessChanged)
+            await notifications.EnqueueSystemEventAsync("Your account is approved",
+                $"An administrator assigned you to {team?.Name??"a team"} and {group?.Name??"a group"} as {ManpowerRoles.Label(input.Role)}. Your group access is now active.",
+                "operations","important",actor.Id,actor.Name,[id],input.GroupId,ct);
+        if(accessChanged)
+            await notifications.EnqueueForAdminsAsync("Worker access approved",
+                $"{actor.Name} assigned {workerName} to {team?.Name??"a team"} and {group?.Name??"a group"} as {ManpowerRoles.Label(input.Role)}.",
+                "operations","normal",actor.Id,actor.Name,input.GroupId,ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Ok(new{userId=id.ToString(),groupId=input.GroupId.ToString(),role=input.Role});
@@ -581,8 +751,18 @@ public sealed partial class ManpowerApiController : ControllerBase
             return BadRequest(new{error="Overtime multiplier must be 1, 1.5 or 2."});
         var policy=await db.Settings.FindAsync([1],ct);
         if(policy==null){policy=new MmSettings();db.Settings.Add(policy);}
+        var previousMultiplier=policy.OvertimeMultiplier;
         policy.OvertimeMultiplier=input.Multiplier;
-        await db.SaveChangesAsync(ct);return Ok(new{multiplier=policy.OvertimeMultiplier});
+        await db.SaveChangesAsync(ct);
+        if(previousMultiplier!=policy.OvertimeMultiplier) {
+            var actorId=actor.Id;
+            var recipients=await db.People.AsNoTracking().Where(person=>person.IsActive&&
+                person.DeletedAtUtc==null&&person.Id!=actorId).Select(person=>person.Id).ToArrayAsync(ct);
+            await notifications.PublishSystemEventAsync("Overtime policy updated",
+                $"{actor.Name} changed the overtime multiplier to {policy.OvertimeMultiplier.ToString("0.##",CultureInfo.InvariantCulture)}×. The new rate applies to future attendance and payroll calculations.",
+                "operations","important",actor.Id,actor.Name,recipients,ct:ct);
+        }
+        return Ok(new{multiplier=policy.OvertimeMultiplier});
     }
 
     public sealed record AttendanceMemberInput(Guid PersonId,bool Present,decimal Hours);
@@ -659,6 +839,21 @@ public sealed partial class ManpowerApiController : ControllerBase
             }
             db.Events.Add(new MmEvent{GroupId=groupId,AuthorId=actor.Id,Kind="attendance",
                 ReferenceId=record.Id,Text="Official attendance published - PTW "+scan.Code});
+            var adminIds=await notifications.GetActiveAdminIdsAsync(actor.Id,ct);
+            var adminSet=adminIds.ToHashSet();
+            var otherMembers=assignments.Where(a=>a.Role!="engineer"&&a.PersonId!=actor.Id&&!adminSet.Contains(a.PersonId))
+                .Select(a=>a.PersonId).Distinct().ToArray();
+            var engineers=assignments.Where(a=>a.Role=="engineer"&&a.PersonId!=actor.Id&&!adminSet.Contains(a.PersonId))
+                .Select(a=>a.PersonId).Distinct().ToArray();
+            await notifications.EnqueueSystemEventAsync("Attendance published",
+                $"{actor.Name} published attendance for {group.Name} on {workDate:dd MMM yyyy}. Open the group workspace to review it.",
+                "operations","normal",actor.Id,actor.Name,otherMembers,groupId,ct);
+            await notifications.EnqueueSystemEventAsync("Attendance review required",
+                $"Attendance for {group.Name} on {workDate:dd MMM yyyy} is waiting for your engineer review.",
+                "operations","important",actor.Id,actor.Name,engineers,groupId,ct);
+            await notifications.EnqueueForAdminsAsync("Attendance published for review",
+                $"{actor.Name} published attendance for {group.Name} on {workDate:dd MMM yyyy}; assigned engineers can now review it.",
+                "operations","important",actor.Id,actor.Name,groupId,ct);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return Ok(new{id=record.Id.ToString(),permitCode=record.PermitCode,
@@ -684,6 +879,15 @@ public sealed partial class ManpowerApiController : ControllerBase
             return Conflict(new{error="You already approved this attendance."});
         var approval=new MmApproval{AttendanceId=id,EngineerId=actor.Id,EngineerName=actor.Name};
         db.Approvals.Add(approval);
+        var groupName=await db.Groups.Where(g=>g.Id==report.GroupId).Select(g=>g.Name).FirstOrDefaultAsync(ct)??report.GroupName;
+        var approvalRecipients=new List<Guid>();
+        if(report.PublishedById is Guid publisherId)approvalRecipients.Add(publisherId);
+        approvalRecipients.AddRange(await notifications.GetActiveGroupRecipientIdsAsync(
+            report.GroupId,["supervisor"],actor.Id,ct));
+        approvalRecipients.AddRange(await notifications.GetActiveAdminIdsAsync(actor.Id,ct));
+        await notifications.EnqueueSystemEventAsync("Attendance approved",
+            $"{actor.Name} approved attendance for {groupName} on {report.WorkDate:dd MMM yyyy}.",
+            "operations","normal",actor.Id,actor.Name,approvalRecipients,report.GroupId,ct);
         try{await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);}
         catch(DbUpdateException){return Conflict(new{error="Approval already exists."});}
         return Ok(new{engineerId=actor.Id.ToString(),engineerName=actor.Name,

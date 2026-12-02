@@ -31,4 +31,21 @@ Categories are `general`, `operations`, `maintenance`, and `safety`. Priorities 
 
 The server stores one notification and a private recipient/read receipt per worker. Workers can only read or change their own receipts. Only Manpower Admin can send system updates. MVC uses the same service and tables, so messages and read status are shared between the portal and app.
 
+## Automatic role-based activity
+
+Business actions in either MVC or the mobile API add activity notifications to the same database. Each event snapshots active person IDs, so users only see alerts that were routed to their account.
+
+| Event | Recipients |
+| --- | --- |
+| New web or Android registration | Active Manpower Admin accounts; the alert says which role was requested and that team/group assignment is pending. |
+| Admin-created worker account, account approval, team/group membership or role change | The affected worker; other active admins receive an activity alert when an account is created or group access changes. |
+| Hourly rate or overtime policy change | The affected worker for an individual rate change; all active workers and admins for a changed overtime multiplier. |
+| Work notice published | Selected workers and active admins. |
+| Attendance published | Assigned workers, assigned engineers with a review request, and active admins. |
+| Attendance approved by an engineer | The publisher, group supervisors and active admins. |
+| Issue submitted by an engineer | Group supervisors and active admins; status changes go to the issue author. |
+| Team/group changes, account removal and inventory/supplier/stock changes | Affected workers and/or active admins, depending on the action. |
+
+Chat messages stay in the group conversation to avoid turning every chat post into a duplicate system alert. The corporate administrator view aggregates admin activity; worker accounts keep their own delivery and read receipts.
+
 This is an in-app inbox with unread badges. It refreshes while the web page is open and through the Android app's existing foreground sync. OS push delivery is not configured by these routes.

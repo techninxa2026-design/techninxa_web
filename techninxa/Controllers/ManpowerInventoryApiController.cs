@@ -7,6 +7,11 @@ namespace techninxa.Controllers;
 
 public sealed partial class ManpowerApiController
 {
+    private Task<int> PublishInventoryActivityAsync(MmPerson actor,string title,string message,
+        string priority="normal",CancellationToken ct=default) =>
+        notifications.PublishToAdminsAsync(title,message,"operations",priority,
+            actor.Id,actor.Name,ct:ct);
+
     public sealed class InventoryItemInput
     {
         public string Name { get; set; } = "";
@@ -167,6 +172,8 @@ public sealed partial class ManpowerApiController
         try
         {
             var supplier = await inventory.CreateSupplierAsync(input.Name, input.Address, ct);
+            await PublishInventoryActivityAsync(actor,"Supplier added",
+                $"{actor.Name} added {supplier.Name} to the supplier directory.",ct:ct);
             return Created($"/api/v1/manpower/inventory/suppliers/{supplier.Id}", InventorySupplierProfileDto(supplier));
         }
         catch (InventoryRuleException ex) { return InventoryApiError(ex); }
@@ -186,8 +193,10 @@ public sealed partial class ManpowerApiController
         catch (FormatException) { return Conflict(new { error = "Supplier version is invalid. Refresh and try again." }); }
         try
         {
-            return Ok(InventorySupplierProfileDto(await inventory.UpdateSupplierAsync(
-                id, input.Name, input.Address, version, ct)));
+            var supplier=await inventory.UpdateSupplierAsync(id,input.Name,input.Address,version,ct);
+            await PublishInventoryActivityAsync(actor,"Supplier details updated",
+                $"{actor.Name} updated supplier {supplier.Name}.",ct:ct);
+            return Ok(InventorySupplierProfileDto(supplier));
         }
         catch (InventoryRuleException ex) { return InventoryApiError(ex); }
     }
@@ -200,7 +209,11 @@ public sealed partial class ManpowerApiController
         if (!actor.IsManpowerAdmin) return Forbid();
         try
         {
+            var supplierName=await db.InventorySuppliers.AsNoTracking().Where(row=>row.Id==id)
+                .Select(row=>row.Name).FirstOrDefaultAsync(ct)??"Supplier";
             await inventory.DeleteSupplierAsync(id, ct);
+            await PublishInventoryActivityAsync(actor,"Supplier removed",
+                $"{actor.Name} removed supplier {supplierName} from the directory.","important",ct);
             return NoContent();
         }
         catch (InventoryRuleException ex) { return InventoryApiError(ex); }
@@ -275,6 +288,8 @@ public sealed partial class ManpowerApiController
             var item = await inventory.CreateItemAsync(input.Name, input.ShopName, input.ShopAddress,
                 input.InitialQuantity, photoName, cardName, actor.Id, actor.Name, ct,
                 input.UnitPrice, input.SupplierId);
+            await PublishInventoryActivityAsync(actor,"Inventory item added",
+                $"{actor.Name} added {item.Name} to the inventory.",ct:ct);
             photoName = null;
             cardName = null;
             return Created($"/api/v1/manpower/inventory/items/{item.Id}", InventoryItemDto(item));
@@ -323,6 +338,8 @@ public sealed partial class ManpowerApiController
             var updated = await inventory.UpdateItemAsync(id, input.Name, input.ShopName, input.ShopAddress,
                 photoName, cardName, input.RemoveBusinessCard, version, ct,
                 input.UnitPrice, input.SupplierId);
+            await PublishInventoryActivityAsync(actor,"Inventory item updated",
+                $"{actor.Name} updated {updated.Name} in the inventory.",ct:ct);
             if (photoName is not null && photoName != existing.PhotoFileName) inventoryFiles.Delete(existing.PhotoFileName);
             if ((input.RemoveBusinessCard || cardName is not null) && existing.BusinessCardFileName != updated.BusinessCardFileName)
                 inventoryFiles.Delete(existing.BusinessCardFileName);
@@ -358,6 +375,8 @@ public sealed partial class ManpowerApiController
                 inventoryFiles.Delete(result.Item.PhotoFileName);
                 inventoryFiles.Delete(result.Item.BusinessCardFileName);
             }
+            await PublishInventoryActivityAsync(actor,result.Archived?"Inventory item archived":"Inventory item deleted",
+                $"{actor.Name} {(result.Archived?"archived":"deleted")} {result.Item.Name}.","important",ct);
             return Ok(new { id, archived = result.Archived, deleted = !result.Archived,
                 message = result.Archived ? "Item archived; movement history was preserved." : "Item permanently deleted." });
         }
@@ -370,7 +389,12 @@ public sealed partial class ManpowerApiController
         var actor = await Current(ct);
         if (actor is null) return Unauthorized();
         if (!actor.IsManpowerAdmin) return Forbid();
-        try { return Ok(InventoryItemDto(await inventory.SetArchivedAsync(id, false, ct))); }
+        try {
+            var restored=await inventory.SetArchivedAsync(id,false,ct);
+            await PublishInventoryActivityAsync(actor,"Inventory item restored",
+                $"{actor.Name} restored {restored.Name} to the active inventory.",ct:ct);
+            return Ok(InventoryItemDto(restored));
+        }
         catch (InventoryRuleException ex) { return InventoryApiError(ex); }
     }
 
@@ -385,6 +409,9 @@ public sealed partial class ManpowerApiController
         {
             var result = await inventory.ReceiveAsync(id, input.Quantity, input.Reason, input.RequestId,
                 actor.Id, actor.Name, ct);
+            if(!result.Replayed)
+                await PublishInventoryActivityAsync(actor,"Stock received",
+                    $"{actor.Name} received {input.Quantity} unit(s) of {result.Item.Name} into inventory.",ct:ct);
             return Ok(new { item = InventoryItemDto(result.Item), movement = InventoryMovementDto(result.Movement), replayed = result.Replayed });
         }
         catch (InventoryRuleException ex) { return InventoryApiError(ex); }
@@ -401,6 +428,9 @@ public sealed partial class ManpowerApiController
         {
             var result = await inventory.IssueAsync(id, input.Quantity, input.RecipientName, input.Reason,
                 input.RequestId, actor.Id, actor.Name, ct);
+            if(!result.Replayed)
+                await PublishInventoryActivityAsync(actor,"Inventory stock issued",
+                    $"{actor.Name} issued {input.Quantity} unit(s) of {result.Item.Name} to {input.RecipientName.Trim()}.","important",ct);
             return Ok(new { item = InventoryItemDto(result.Item), movement = InventoryMovementDto(result.Movement), replayed = result.Replayed });
         }
         catch (InventoryRuleException ex) { return InventoryApiError(ex); }
@@ -417,6 +447,9 @@ public sealed partial class ManpowerApiController
         {
             var result = await inventory.CorrectIssueAsync(issueId, input.TargetQuantity, input.Reason,
                 input.RequestId, actor.Id, actor.Name, ct);
+            if(!result.Replayed)
+                await PublishInventoryActivityAsync(actor,"Inventory issue corrected",
+                    $"{actor.Name} corrected the issued quantity for {result.Item.Name} to {input.TargetQuantity} unit(s).","important",ct);
             return Ok(new { item = InventoryItemDto(result.Item), movement = InventoryMovementDto(result.Movement), replayed = result.Replayed });
         }
         catch (InventoryRuleException ex) { return InventoryApiError(ex); }
@@ -433,6 +466,9 @@ public sealed partial class ManpowerApiController
         {
             var result = await inventory.SettleIssueAsync(issueId, input.UsedQuantity, input.ReturnedQuantity,
                 input.Reason, input.RequestId, actor.Id, actor.Name, ct);
+            if(!result.Replayed)
+                await PublishInventoryActivityAsync(actor,"Inventory issue settled",
+                    $"{actor.Name} recorded {input.UsedQuantity} used and {input.ReturnedQuantity} returned unit(s) of {result.Item.Name}.",ct:ct);
             return Ok(new { item = InventoryItemDto(result.Item), movement = InventoryMovementDto(result.Movement), replayed = result.Replayed });
         }
         catch (InventoryRuleException ex) { return InventoryApiError(ex); }
