@@ -5,14 +5,14 @@
     var activeWorkers=Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null).OrderBy(p=>p.Name).ToList();
 }
 <section class="mn-intro">
-    <div><p class="mm-eyebrow">WORKFORCE UPDATES</p><h2>Keep every team informed.</h2>
-        <p>Send clear operational updates and read messages delivered to your account.</p></div>
+    <div><p class="mm-eyebrow">ROLE-BASED SYSTEM ACTIVITY</p><h2>Know what is happening.</h2>
+        <p>Account requests, assignments, work notices, attendance, issues, payroll policy and inventory activity go to the people responsible. Administrators can also send announcements.</p></div>
     <div class="mn-intro-stat"><strong>@Model.UnreadNotificationCount</strong><span>Unread updates</span></div>
 </section>
 
 @if(Model.Admin) {
     <details class="mn-compose mm-card" open>
-        <summary><span class="mn-compose-icon" aria-hidden="true">+</span><span><b>Send a system update</b><small>Choose who receives it. The update appears in the web portal and Android app.</small></span><span class="mn-chevron" aria-hidden="true">⌄</span></summary>
+        <summary><span class="mn-compose-icon" aria-hidden="true">+</span><span><b>Send an announcement</b><small>Choose who receives it. The announcement appears in the web portal and Android app.</small></span><span class="mn-chevron" aria-hidden="true">⌄</span></summary>
         <form action="/manpower/notifications/send" method="post" class="mn-form" data-mn-composer>
             @Html.AntiForgeryToken()
             <div class="mn-form-grid">
@@ -58,18 +58,18 @@
                     <small class="mn-selection-count" data-mn-selection-count>0 workers selected</small>
                 </div>
             </fieldset>
-            <div class="mn-form-footer"><p>Notifications are saved to the server and remain available in both clients.</p><button class="mm-button" type="submit">Send update</button></div>
+            <div class="mn-form-footer"><p>Announcements are saved to the server and remain available in both clients.</p><button class="mm-button" type="submit">Send announcement</button></div>
         </form>
     </details>
 }
 
 <section class="mn-section">
-    <div class="mn-section-heading"><div><p class="mm-eyebrow">YOUR INBOX</p><h3>Notifications</h3><p>Updates sent to your account.</p></div>
-        @if(Model.UnreadNotificationCount>0&&Model.UserId is not null){
+    <div class="mn-section-heading"><div><p class="mm-eyebrow">YOUR ACTIVITY INBOX</p><h3>Notifications</h3><p>System events and announcements routed to your role.</p></div>
+        @if(Model.UnreadNotificationCount>0&&(Model.UserId is not null||Model.SiteAdmin)){
             <form action="/manpower/notifications/read-all" method="post">@Html.AntiForgeryToken()<button class="mn-secondary-button" type="submit">Mark all as read</button></form>
         }
     </div>
-    @if(Model.UserId is null) {
+    @if(Model.UserId is null&&!Model.SiteAdmin) {
         <div class="mn-empty mm-card"><span aria-hidden="true">✓</span><b>You are viewing as the corporate administrator</b><p>Messages you send are listed below. Worker delivery and read status are tracked for each recipient.</p></div>
     } else if(Model.NotificationInbox.Count==0) {
         <div class="mn-empty mm-card"><span aria-hidden="true">⌁</span><b>You are all caught up</b><p>New updates for your account will appear here.</p></div>
@@ -96,7 +96,7 @@
     <section class="mn-section mn-sent-section">
         <div class="mn-section-heading"><div><p class="mm-eyebrow">DELIVERY TRACKING</p><h3>Updates you sent</h3><p>See who has read each announcement.</p></div></div>
         @if(Model.SentNotifications.Count==0) {
-            <div class="mn-empty mm-card"><span aria-hidden="true">↗</span><b>No updates sent yet</b><p>Use “Send a system update” when your team needs an operational announcement.</p></div>
+            <div class="mn-empty mm-card"><span aria-hidden="true">↗</span><b>No announcements sent yet</b><p>Use “Send an announcement” when your team needs an operational update.</p></div>
         } else {
             <div class="mn-list">
             @foreach(var item in Model.SentNotifications) {

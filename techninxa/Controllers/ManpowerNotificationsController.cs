@@ -21,20 +21,24 @@ public sealed partial class ManpowerController {
 
     [HttpPost("notifications/read")]
     public async Task<IActionResult> MarkNotificationRead(Guid notificationId,CancellationToken ct) {
-        if(UserId is not Guid personId)return Back("notifications");
-        if(!await notifications.MarkReadAsync(personId,notificationId,ct))return NotFound();
+        if(UserId is Guid personId) {
+            if(!await notifications.MarkReadAsync(personId,notificationId,ct))return NotFound();
+        } else if(SiteAdmin) await notifications.MarkAdminActivityReadAsync(notificationId,ct);
+        else return Back("notifications");
         return Back("notifications");
     }
 
     [HttpPost("notifications/read-all")]
     public async Task<IActionResult> MarkAllNotificationsRead(CancellationToken ct) {
         if(UserId is Guid personId)await notifications.MarkAllReadAsync(personId,ct);
+        else if(SiteAdmin)await notifications.MarkAllAdminActivityReadAsync(ct);
         return Back("notifications");
     }
 
     [HttpGet("notifications/unread-count")]
     public async Task<IActionResult> UnreadNotificationCount(CancellationToken ct) {
-        if(UserId is not Guid personId)return Json(new{count=0});
-        return Json(new{count=await notifications.CountUnreadAsync(personId,ct)});
+        if(UserId is Guid personId)return Json(new{count=await notifications.CountUnreadAsync(personId,ct)});
+        if(SiteAdmin)return Json(new{count=await notifications.CountAdminActivityUnreadAsync(ct)});
+        return Json(new{count=0});
     }
 }

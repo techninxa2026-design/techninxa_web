@@ -39,8 +39,11 @@ public sealed partial class ManpowerController
             {
                 if (newPhoto is null)
                     throw new InventoryRuleException("Add a product photo to create this inventory item.");
-                await inventory.CreateItemAsync(name, shopName, shopAddress, initialQuantity ?? 0,
+                var created = await inventory.CreateItemAsync(name, shopName, shopAddress, initialQuantity ?? 0,
                     newPhoto, newCard, UserId, ActorName, HttpContext.RequestAborted, unitPrice, supplierId);
+                await notifications.PublishToAdminsAsync("Inventory item added",
+                    $"{ActorName} added {created.Name} to the inventory.","operations","normal",
+                    UserId,ActorName,ct:HttpContext.RequestAborted);
                 newPhoto = null;
                 newCard = null;
                 TempData["Success"] = "Inventory item added with its opening stock recorded.";
@@ -59,6 +62,9 @@ public sealed partial class ManpowerController
                 var updated = await inventory.UpdateItemAsync(id.Value, name, shopName, shopAddress,
                     newPhoto, newCard, removeBusinessCard, version, HttpContext.RequestAborted,
                     unitPrice, supplierId);
+                await notifications.PublishToAdminsAsync("Inventory item updated",
+                    $"{ActorName} updated {updated.Name} in the inventory.","operations","normal",
+                    UserId,ActorName,ct:HttpContext.RequestAborted);
                 if (newPhoto is not null && newPhoto != existing.PhotoFileName) inventoryFiles.Delete(existing.PhotoFileName);
                 if ((removeBusinessCard || newCard is not null) && existing.BusinessCardFileName != updated.BusinessCardFileName)
                     inventoryFiles.Delete(existing.BusinessCardFileName);
@@ -92,6 +98,9 @@ public sealed partial class ManpowerController
             if (id is null)
             {
                 var created = await inventory.CreateSupplierAsync(name, address, HttpContext.RequestAborted);
+                await notifications.PublishToAdminsAsync("Supplier added",
+                    $"{ActorName} added {created.Name} to the supplier directory.","operations","normal",
+                    UserId,ActorName,ct:HttpContext.RequestAborted);
                 TempData["Success"] = "Supplier added to the company directory.";
                 return RedirectToAction("Index", new { tab = "suppliers", supplierId = created.Id });
             }
@@ -102,7 +111,10 @@ public sealed partial class ManpowerController
                 try { version = Convert.FromBase64String(rowVersion); }
                 catch (FormatException) { throw new InventoryRuleException("Refresh this supplier before saving changes.", InventoryProblemKind.Conflict); }
             }
-            await inventory.UpdateSupplierAsync(id.Value, name, address, version, HttpContext.RequestAborted);
+            var updated = await inventory.UpdateSupplierAsync(id.Value, name, address, version, HttpContext.RequestAborted);
+            await notifications.PublishToAdminsAsync("Supplier details updated",
+                $"{ActorName} updated supplier {updated.Name}.","operations","normal",
+                UserId,ActorName,ct:HttpContext.RequestAborted);
             TempData["Success"] = "Supplier details updated for all linked products.";
         }
         catch (InventoryRuleException ex) { TempData["Error"] = ex.Message; }
@@ -115,7 +127,12 @@ public sealed partial class ManpowerController
         if (!Admin) return Denied();
         try
         {
+            var supplierName=await db.InventorySuppliers.Where(row=>row.Id==id)
+                .Select(row=>row.Name).FirstOrDefaultAsync(HttpContext.RequestAborted)??"Supplier";
             await inventory.DeleteSupplierAsync(id, HttpContext.RequestAborted);
+            await notifications.PublishToAdminsAsync("Supplier removed",
+                $"{ActorName} removed supplier {supplierName} from the directory.","operations","important",
+                UserId,ActorName,ct:HttpContext.RequestAborted);
             TempData["Success"] = "Supplier removed from the directory.";
         }
         catch (InventoryRuleException ex) { TempData["Error"] = ex.Message; }
@@ -134,6 +151,9 @@ public sealed partial class ManpowerController
                 inventoryFiles.Delete(result.Item.PhotoFileName);
                 inventoryFiles.Delete(result.Item.BusinessCardFileName);
             }
+            await notifications.PublishToAdminsAsync(result.Archived?"Inventory item archived":"Inventory item deleted",
+                $"{ActorName} {(result.Archived?"archived":"deleted")} {result.Item.Name}.","operations","important",
+                UserId,ActorName,ct:HttpContext.RequestAborted);
             TempData["Success"] = result.Archived
                 ? "Item archived. Its movement history remains available."
                 : "Item deleted. It had no stock or movement history.";
@@ -148,7 +168,10 @@ public sealed partial class ManpowerController
         if (!Admin) return Denied();
         try
         {
-            await inventory.SetArchivedAsync(id, false, HttpContext.RequestAborted);
+            var restored=await inventory.SetArchivedAsync(id, false, HttpContext.RequestAborted);
+            await notifications.PublishToAdminsAsync("Inventory item restored",
+                $"{ActorName} restored {restored.Name} to the active inventory.","operations","normal",
+                UserId,ActorName,ct:HttpContext.RequestAborted);
             TempData["Success"] = "Inventory item restored.";
         }
         catch (InventoryRuleException ex) { TempData["Error"] = ex.Message; }
@@ -161,7 +184,11 @@ public sealed partial class ManpowerController
         if (!Admin) return Denied();
         try
         {
-            await inventory.ReceiveAsync(itemId, quantity, reason, requestId, UserId, ActorName, HttpContext.RequestAborted);
+            var result=await inventory.ReceiveAsync(itemId, quantity, reason, requestId, UserId, ActorName, HttpContext.RequestAborted);
+            if(!result.Replayed)
+                await notifications.PublishToAdminsAsync("Stock received",
+                    $"{ActorName} received {quantity} unit(s) of {result.Item.Name} into inventory.","operations","normal",
+                    UserId,ActorName,ct:HttpContext.RequestAborted);
             TempData["Success"] = "Stock receipt recorded.";
         }
         catch (InventoryRuleException ex) { TempData["Error"] = ex.Message; }
@@ -175,8 +202,12 @@ public sealed partial class ManpowerController
         if (!Admin) return Denied();
         try
         {
-            await inventory.IssueAsync(itemId, quantity, recipientName, reason, requestId,
+            var result=await inventory.IssueAsync(itemId, quantity, recipientName, reason, requestId,
                 UserId, ActorName, HttpContext.RequestAborted);
+            if(!result.Replayed)
+                await notifications.PublishToAdminsAsync("Inventory stock issued",
+                    $"{ActorName} issued {quantity} unit(s) of {result.Item.Name} to {recipientName.Trim()}.","operations","important",
+                    UserId,ActorName,ct:HttpContext.RequestAborted);
             TempData["Success"] = "Stock issue recorded. Reconcile unused units when they return.";
         }
         catch (InventoryRuleException ex) { TempData["Error"] = ex.Message; }
@@ -190,8 +221,12 @@ public sealed partial class ManpowerController
         if (!Admin) return Denied();
         try
         {
-            await inventory.CorrectIssueAsync(issueId, targetQuantity, reason, requestId,
+            var result=await inventory.CorrectIssueAsync(issueId, targetQuantity, reason, requestId,
                 UserId, ActorName, HttpContext.RequestAborted);
+            if(!result.Replayed)
+                await notifications.PublishToAdminsAsync("Inventory issue corrected",
+                    $"{ActorName} corrected the issued quantity for {result.Item.Name} to {targetQuantity} unit(s).",
+                    "operations","important",UserId,ActorName,ct:HttpContext.RequestAborted);
             TempData["Success"] = "Issue correction recorded; the stock balance and audit trail were updated.";
         }
         catch (InventoryRuleException ex) { TempData["Error"] = ex.Message; }
@@ -205,8 +240,12 @@ public sealed partial class ManpowerController
         if (!Admin) return Denied();
         try
         {
-            await inventory.SettleIssueAsync(issueId, usedQuantity, returnedQuantity, reason,
+            var result=await inventory.SettleIssueAsync(issueId, usedQuantity, returnedQuantity, reason,
                 requestId, UserId, ActorName, HttpContext.RequestAborted);
+            if(!result.Replayed)
+                await notifications.PublishToAdminsAsync("Inventory issue settled",
+                    $"{ActorName} recorded {usedQuantity} used and {returnedQuantity} returned unit(s) of {result.Item.Name}.",
+                    "operations","normal",UserId,ActorName,ct:HttpContext.RequestAborted);
             TempData["Success"] = "Issue usage recorded; returned units were added back to available stock.";
         }
         catch (InventoryRuleException ex) { TempData["Error"] = ex.Message; }
