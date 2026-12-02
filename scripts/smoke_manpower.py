@@ -246,6 +246,7 @@ sup_token=worker_login["token"]
 assert len(sup_token)>30
 worker_boot=api("GET","/bootstrap",bearer=sup_token)
 assert any(g["id"]==group_id for g in worker_boot["groups"])
+assert any(e["text"]=="Member says hello" for e in worker_boot["events"]), "MVC chat message must sync to the Flutter bootstrap"
 assert worker_boot["user"]["isAdmin"] is False
 api("POST","/teams",{"name":"Unauthorized team","description":"", "memberIds":[]},
     bearer=sup_token,expected=403)
@@ -286,13 +287,20 @@ assert any(g["id"]==api_group and len(g["members"])==2 for g in
     api("GET","/bootstrap",bearer=admin_token)["groups"])
 assert any(g["id"]==api_group for g in api("GET","/bootstrap",bearer=sup_token)["groups"])
 assert any(t["id"]==api_team for t in api("GET","/bootstrap",bearer=sup_token)["teams"])
+assert "API integration crew" in get(admin,"/manpower?tab=teams"), "API-created team must render in MVC"
+assert "API test deployment" in get(admin,"/manpower?tab=groups"), "API-created group must render in MVC"
 chat=api("POST",f"/groups/{api_group}/messages",{"text":"Message from mobile"},
     bearer=sup_token)
 assert chat["id"]
 assert any(e["text"]=="Message from mobile" for e in
     api("GET",f"/groups/{api_group}/events",bearer=sup_token))
+web_events=json.loads(get(sup[3],"/manpower/groups/"+api_group+"/events"))
+assert any(e["text"]=="Message from mobile" and e["authorId"]==sup_id for e in web_events), "MVC conversation polling must retain author identity"
+assert "Message from mobile" in get(admin,"/manpower?tab=groups&groupId="+api_group), "Flutter chat message must render in MVC"
 eng_token=api("POST","/auth/login",{"username":eng[2],
     "password":"SmokePassword#2026"})["token"]
+eng_boot=api("GET","/bootstrap",bearer=eng_token)
+assert any(n["company"]=="QA Testing Ltd" for n in eng_boot["workNotices"]), "MVC notice must sync to the Flutter bootstrap"
 complaint=api("POST",f"/groups/{api_group}/complaints",
     {"text":"Site safety equipment check"},bearer=eng_token)["id"]
 api("POST",f"/groups/{api_group}/complaints/{complaint}/status",
@@ -303,7 +311,11 @@ notice=api("POST","/notices",{"company":"API Work Ltd","location":"Plant 7",
 assert notice["id"]
 assert any(n["id"]==notice["id"] for n in
     api("GET","/bootstrap",bearer=eng_token)["workNotices"])
+assert "API Work Ltd" in get(sup[3],"/manpower?tab=notices"), "Flutter notice must render in MVC"
 api("POST","/settings/overtime",{"multiplier":1.5},bearer=admin_token)
+api("POST","/workers",{"name":"Invalid Role Worker",
+    "username":"invalid_role_"+random,"password":"StrongPassword123!",
+    "hourlyRate":250,"requestedRole":"admin"},bearer=admin_token,expected=400)
 api_new=api("POST","/workers",{"name":"API Created Worker",
     "username":"api_created_"+random,"password":"StrongPassword123!",
     "hourlyRate":250},bearer=admin_token)["id"]
@@ -351,6 +363,7 @@ published=api_multipart("/attendance/publish",{
     "linesJson":json.dumps(members)},sup_token)
 assert published["permitCode"]=="16385"
 api("POST",f"/attendance/{published['id']}/approve",bearer=sup_token,expected=403)
+api("POST",f"/attendance/{published['id']}/approve",bearer=admin_token,expected=403)
 approval=api("POST",f"/attendance/{published['id']}/approve",bearer=eng_token)
 assert approval["engineerName"]=="QA Engineer"
 api("POST",f"/attendance/{published['id']}/approve",bearer=eng_token,expected=409)

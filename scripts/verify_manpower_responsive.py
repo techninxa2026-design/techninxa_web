@@ -313,7 +313,7 @@ def verify_role_journeys(browser):
 
             groups=page.goto(BASE+"/manpower?tab=groups&groupId="+group)
             assert groups.status==200
-            assert page.locator(".mm-chat-compose input[name=text]").is_visible()
+            assert page.locator('.mm-chat-compose textarea[name="text"], .mm-chat-compose input[name="text"]').is_visible()
             assert "QA Browser" in page.content() or "API test deployment" in page.content()
             can_publish=page.locator("#mm-attendance-dialog").count()>0
             can_complain=page.locator('form[action="/manpower/groups/complaint"]').count()>0

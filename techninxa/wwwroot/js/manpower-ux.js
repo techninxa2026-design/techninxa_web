@@ -20,6 +20,8 @@
     const search = picker.querySelector('[data-mm-picker-search]');
     const count = picker.querySelector('[data-mm-picker-count]');
     const feedback = picker.querySelector('[data-mm-picker-feedback]');
+    const selectVisible = picker.querySelector('[data-mm-select-visible]');
+    const clearSelection = picker.querySelector('[data-mm-clear-selection]');
     const rows = [...picker.querySelectorAll('.mm-picker-option')];
     const boxes = rows.map(row => row.querySelector('input[type="checkbox"]'));
     const form = picker.closest('form');
@@ -34,6 +36,18 @@
       }
     };
     for (const box of boxes) box.addEventListener('change', update);
+    selectVisible?.addEventListener('click', () => {
+      for (const row of rows) {
+        const box = row.querySelector('input[type="checkbox"]');
+        if (!row.hidden && box) box.checked = true;
+      }
+      update();
+    });
+    clearSelection?.addEventListener('click', () => {
+      for (const box of boxes) box.checked = false;
+      update();
+      search?.focus({preventScroll:true});
+    });
     search?.addEventListener('input', () => {
       const q = search.value.trim().toLocaleLowerCase();
       for (const row of rows) {

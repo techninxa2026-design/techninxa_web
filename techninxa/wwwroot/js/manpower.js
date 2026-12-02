@@ -6,38 +6,62 @@
   if(stream&&stream.dataset.groupId){
     const ids=new Set([...stream.querySelectorAll('[data-event-id]')].map(n=>n.dataset.eventId));
     let fetching=false;
+    stream.scrollTop=stream.scrollHeight;
+    let cursor=stream.dataset.since||'';
+    const timeLabel=value=>{
+      const date=new Date(value);
+      return Number.isNaN(date.getTime())?'Just now':new Intl.DateTimeFormat(undefined,
+        {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}).format(date);
+    };
     async function updateConversation(){
       if(fetching||document.hidden)return;
       fetching=true;
       try{
-        const response=await fetch('/manpower/groups/'+encodeURIComponent(stream.dataset.groupId)+'/events',
+        const url=new URL('/manpower/groups/'+encodeURIComponent(stream.dataset.groupId)+'/events',location.origin);
+        if(cursor)url.searchParams.set('since',cursor);
+        const response=await fetch(url,
           {credentials:'same-origin',headers:{Accept:'application/json'}});
         if(!response.ok)return;
         const entries=await response.json();
+        const wasNearBottom=stream.scrollHeight-stream.scrollTop-stream.clientHeight<80;
         for(const e of entries){
           if(ids.has(e.id))continue;
           ids.add(e.id);
+          stream.querySelector('[data-chat-empty]')?.remove();
           const article=document.createElement('article');
           article.dataset.eventId=e.id;
-          article.className='mm-chat-item'+(e.kind==='attendance'?' mm-notice-item':
+          article.dataset.kind=e.kind||'chat';
+          article.dataset.authorId=e.authorId||'';
+          article.dataset.createdAt=e.createdAtUtc||'';
+          const mine=(Boolean(e.authorId)&&e.authorId===stream.dataset.userId)||
+            (stream.dataset.siteAdmin==='true'&&!e.authorId);
+          article.className='mm-chat-item '+(e.kind==='chat'?'mm-chat-message':'mm-chat-event')+
+            (mine?' is-mine':'')+(e.kind==='attendance'?' mm-notice-item':
             e.kind==='complaint'?' mm-complaint-item':'');
-          const heading=document.createElement('div');heading.className='mm-row';
-          const name=document.createElement('b');name.textContent=e.author||'Cytech';
-          const when=document.createElement('small');
-          when.textContent=new Date(e.createdAtUtc).toLocaleString()+' · '+e.kind;
-          heading.append(name,when);
+          const heading=document.createElement('div');heading.className='mm-chat-message-meta';
+          const avatar=document.createElement('span');avatar.className='mm-chat-avatar';
+          avatar.setAttribute('aria-hidden','true');avatar.textContent=(e.author||'C').trim().slice(0,1).toUpperCase();
+          const name=document.createElement('b');name.textContent=e.author||'Cytech Administrator';
+          const when=document.createElement('time');when.dateTime=e.createdAtUtc||'';when.textContent=timeLabel(e.createdAtUtc);
+          heading.append(avatar,name,when);
+          if(e.kind!=='chat'){
+            const kind=document.createElement('span');kind.className='mm-chat-kind';
+            kind.textContent=e.kind==='attendance'?'Attendance update':'Issue update';heading.append(kind);
+          }
           const body=document.createElement('p');body.textContent=e.text;
           article.append(heading,body);
           if(e.kind==='attendance'){
-            const link=document.createElement('a');
-            link.href='#mm-attendance';link.textContent='View official attendance notice ↓';
-            article.append(link);
+            const actions=document.createElement('div');actions.className='mm-chat-event-actions';
+            const link=document.createElement('a');link.href='#mm-attendance';link.textContent='Review attendance';
+            actions.append(link);article.append(actions);
           }
           stream.append(article);
         }
-        if(entries.length&&stream.scrollHeight-stream.scrollTop-stream.clientHeight<250){
-          stream.scrollTop=stream.scrollHeight;
+        const latest=entries[entries.length-1];
+        if(latest?.createdAtUtc){
+          cursor=latest.createdAtUtc;
         }
+        if(entries.length&&wasNearBottom)stream.scrollTop=stream.scrollHeight;
       }catch(err){console.debug('Group refresh unavailable',err);}
       finally{fetching=false;}
     }
