@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Techninxa.Manpower;
+using Techninxa.Services;
 
 namespace techninxa.Controllers;
 
@@ -18,9 +19,25 @@ namespace techninxa.Controllers;
 [ApiController]
 [Route("api/v1/manpower")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed partial class ManpowerApiController(
-    ManpowerDbContext db, ManpowerPermitReader reader, ILogger<ManpowerApiController> logger) : ControllerBase
+public sealed partial class ManpowerApiController : ControllerBase
 {
+    private readonly ManpowerDbContext db;
+    private readonly ManpowerPermitReader reader;
+    private readonly ManpowerInventoryService inventory;
+    private readonly ManpowerInventoryFiles inventoryFiles;
+    private readonly ILogger<ManpowerApiController> logger;
+
+    public ManpowerApiController(ManpowerDbContext db, ManpowerPermitReader reader,
+        ManpowerInventoryService inventory, ManpowerInventoryFiles inventoryFiles,
+        ILogger<ManpowerApiController> logger)
+    {
+        this.db = db;
+        this.reader = reader;
+        this.inventory = inventory;
+        this.inventoryFiles = inventoryFiles;
+        this.logger = logger;
+    }
+
     private static readonly PasswordHasher<MmPerson> Hasher = new();
     private static readonly Regex TokenRule = new(@"^[A-Za-z0-9_-]{43}$", RegexOptions.Compiled);
     private static readonly JsonSerializerOptions InputJson = new(JsonSerializerDefaults.Web);

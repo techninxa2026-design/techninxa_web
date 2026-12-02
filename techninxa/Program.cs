@@ -45,6 +45,8 @@ builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlSer
 builder.Services.AddDbContext<ManpowerDbContext>(options => options.UseSqlServer(connection,
     sql => sql.MigrationsHistoryTable("__ManpowerMigrationsHistory")));
 builder.Services.AddScoped<ManpowerPermitReader>();
+builder.Services.AddScoped<ManpowerInventoryFiles>();
+builder.Services.AddScoped<ManpowerInventoryService>();
 builder.Services.AddScoped<ProductCatalogue>();
 builder.Services.AddScoped<ManagedUploads>();
 builder.Services.AddDistributedMemoryCache();

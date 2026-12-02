@@ -132,6 +132,42 @@ public sealed class MmSettings {
     [Column(TypeName="decimal(4,2)")] public decimal OvertimeMultiplier { get; set; } = 1m;
 }
 
+[Table("MmInventoryItems")]
+public sealed class MmInventoryItem {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    [MaxLength(160)] public string Name { get; set; } = "";
+    [MaxLength(40)] public string PhotoFileName { get; set; } = "";
+    [MaxLength(160)] public string ShopName { get; set; } = "";
+    [MaxLength(500)] public string ShopAddress { get; set; } = "";
+    [MaxLength(40)] public string? BusinessCardFileName { get; set; }
+    public int QuantityOnHand { get; set; }
+    public bool IsArchived { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+    [Timestamp] public byte[] RowVersion { get; set; } = [];
+}
+
+[Table("MmInventoryMovements")]
+public sealed class MmInventoryMovement {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid ItemId { get; set; }
+    [MaxLength(20)] public string Type { get; set; } = "";
+    public int Quantity { get; set; }
+    public int StockDelta { get; set; }
+    public int? UsedQuantity { get; set; }
+    public int? ReturnedQuantity { get; set; }
+    public Guid? RelatedMovementId { get; set; }
+    [MaxLength(160)] public string? RecipientName { get; set; }
+    [MaxLength(500)] public string? Reason { get; set; }
+    [MaxLength(160)] public string? ShopNameSnapshot { get; set; }
+    [MaxLength(500)] public string? ShopAddressSnapshot { get; set; }
+    public Guid? IdempotencyKey { get; set; }
+    public int? TargetIssueQuantity { get; set; }
+    public Guid? ActorId { get; set; }
+    [MaxLength(120)] public string ActorName { get; set; } = "";
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
 public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> options):DbContext(options) {
     public DbSet<MmPerson> People => Set<MmPerson>();
     public DbSet<MmApiSession> ApiSessions => Set<MmApiSession>();
@@ -147,6 +183,8 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
     public DbSet<MmWorkNotice> WorkNotices => Set<MmWorkNotice>();
     public DbSet<MmWorkNoticeMember> WorkNoticeMembers => Set<MmWorkNoticeMember>();
     public DbSet<MmSettings> Settings => Set<MmSettings>();
+    public DbSet<MmInventoryItem> InventoryItems => Set<MmInventoryItem>();
+    public DbSet<MmInventoryMovement> InventoryMovements => Set<MmInventoryMovement>();
     protected override void OnModelCreating(ModelBuilder b) {
         // Explicit relationships ensure EF inserts parents before their children.
         // All deletes are restricted: historical payroll and permit evidence are never cascaded.
@@ -166,6 +204,10 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
             .OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmApiSession>().HasOne<MmPerson>().WithMany().HasForeignKey(x=>x.PersonId)
             .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmInventoryMovement>().HasOne<MmInventoryItem>().WithMany()
+            .HasForeignKey(x=>x.ItemId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmInventoryMovement>().HasOne<MmInventoryMovement>().WithMany()
+            .HasForeignKey(x=>x.RelatedMovementId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmApiSession>().HasIndex(x=>x.TokenHash).IsUnique();
         b.Entity<MmPerson>().HasIndex(x=>x.Username).IsUnique();
         b.Entity<MmTeamMember>().HasIndex(x=>new{x.TeamId,x.PersonId}).IsUnique();
@@ -174,5 +216,10 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
         b.Entity<MmApproval>().HasIndex(x=>new{x.AttendanceId,x.EngineerId}).IsUnique();
         b.Entity<MmAttendance>().HasIndex(x=>new{x.GroupId,x.WorkDate,x.PublishedAtUtc});
         b.Entity<MmAttendanceLine>().HasIndex(x=>new{x.AttendanceId,x.PersonId}).IsUnique();
+        b.Entity<MmInventoryItem>().HasIndex(x=>new{x.IsArchived,x.Name});
+        b.Entity<MmInventoryMovement>().HasIndex(x=>new{x.ItemId,x.CreatedAtUtc});
+        b.Entity<MmInventoryMovement>().HasIndex(x=>x.RelatedMovementId);
+        b.Entity<MmInventoryMovement>().HasIndex(x=>x.IdempotencyKey).IsUnique()
+            .HasFilter("[IdempotencyKey] IS NOT NULL");
     }
 }

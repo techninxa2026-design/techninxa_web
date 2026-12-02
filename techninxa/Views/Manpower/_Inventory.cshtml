@@ -1,0 +1,253 @@
+@using Techninxa.Manpower
+@model ManpowerPage
+@{
+    var activeItems = Model.InventoryItems.Where(item => !item.IsArchived).ToList();
+    var visibleItems = Model.InventoryArchivedView
+        ? Model.InventoryItems.Where(item => item.IsArchived).ToList()
+        : activeItems;
+    var edited = Model.EditInventoryItemId is Guid editId
+        ? Model.InventoryItems.FirstOrDefault(item => item.Id == editId)
+        : null;
+    var isRegister = Model.Tab == "inventory-items";
+    string MovementLabel(string type) => type switch
+    {
+        MmInventoryMovementTypes.Opening => "Opening balance",
+        MmInventoryMovementTypes.Receipt => "Stock received",
+        MmInventoryMovementTypes.Issue => "Issued",
+        MmInventoryMovementTypes.Correction => "Issue corrected",
+        MmInventoryMovementTypes.Settlement => "Usage / return recorded",
+        _ => type
+    };
+}
+
+@if (isRegister)
+{
+    <section class="mi-page-intro">
+        <div><p class="mi-eyebrow">ADMIN / INVENTORY CONTROL</p><h2>Product register</h2>
+            <p>Manage item details and supplier records. Stock changes are recorded separately in the movement ledger.</p></div>
+        <a class="mi-primary-link" href="/manpower?tab=inventory">Open stock overview <span aria-hidden="true">↗</span></a>
+    </section>
+
+    <div class="mi-register-layout">
+        <section class="mi-panel mi-editor" aria-labelledby="mi-editor-title">
+            <div class="mi-panel-heading"><div><p class="mi-eyebrow">@(edited is null ? "NEW ITEM" : "EDIT ITEM")</p>
+                <h3 id="mi-editor-title">@(edited is null ? "Add an inventory item" : "Update item details")</h3></div>
+                @if (edited is not null) { <a class="mi-text-link" href="/manpower?tab=inventory-items">Cancel edit</a> }
+            </div>
+            @if (edited?.IsArchived == true)
+            {
+                <div class="mi-callout">This item is archived. Restore it before changing its details.</div>
+                <form action="/manpower/inventory/items/restore" method="post">@Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@edited.Id"/><button class="mi-button" type="submit">Restore item</button></form>
+            }
+            else
+            {
+                <form class="mi-form" action="/manpower/inventory/items/save" method="post" enctype="multipart/form-data">
+                    @Html.AntiForgeryToken()
+                    @if (edited is not null)
+                    {
+                        <input type="hidden" name="id" value="@edited.Id"/>
+                        <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(edited.RowVersion)"/>
+                    }
+                    <label class="mi-field">Product name <span aria-hidden="true">*</span>
+                        <input name="name" value="@edited?.Name" maxlength="160" autocomplete="off" required placeholder="e.g. Industrial network switch"/></label>
+                    @if (edited is null)
+                    {
+                        <label class="mi-field">Opening quantity <span aria-hidden="true">*</span>
+                            <input name="initialQuantity" type="number" min="0" max="1000000" step="1" value="0" required/>
+                            <small>Enter the quantity currently held by the company.</small></label>
+                    }
+                    <label class="mi-field">Supplier shop name <span aria-hidden="true">*</span>
+                        <input name="shopName" value="@edited?.ShopName" maxlength="160" autocomplete="organization" required placeholder="Shop or supplier name"/></label>
+                    <label class="mi-field">Shop address <span aria-hidden="true">*</span>
+                        <textarea name="shopAddress" rows="3" maxlength="500" required placeholder="Full shop address">@edited?.ShopAddress</textarea></label>
+                    <div class="mi-upload-grid">
+                        <label class="mi-upload" data-mi-upload>
+                            <span class="mi-upload-preview">
+                                @if (edited is not null) { <img src="/manpower/inventory/items/@edited.Id/photo" alt="Current photo of @edited.Name"/> }
+                                else { <span aria-hidden="true">＋</span> }
+                            </span>
+                            <span><b>Product photo @(edited is null ? "*" : "")</b><small>@(edited is null ? "Required · JPG, PNG or WEBP · up to 5 MB" : "Choose a new image to replace the current one")</small></span>
+                            <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" @(edited is null ? "required" : "") data-mi-preview/>
+                        </label>
+                        <label class="mi-upload" data-mi-upload>
+                            <span class="mi-upload-preview">
+                                @if (!string.IsNullOrWhiteSpace(edited?.BusinessCardFileName)) { <img src="/manpower/inventory/items/@edited.Id/business-card" alt="Current business card for @edited.ShopName"/> }
+                                else { <span aria-hidden="true">＋</span> }
+                            </span>
+                            <span><b>Shop business card</b><small>Optional · kept private to administrators</small></span>
+                            <input type="file" name="businessCard" accept="image/jpeg,image/png,image/webp" data-mi-preview/>
+                        </label>
+                    </div>
+                    @if (edited?.BusinessCardFileName is not null)
+                    {
+                        <label class="mi-check"><input type="checkbox" name="removeBusinessCard" value="true"/> Remove current business card</label>
+                    }
+                    <button class="mi-button mi-button-primary" type="submit">@(edited is null ? "Add item to inventory" : "Save item details")</button>
+                    <p class="mi-form-footnote">Every quantity change is kept in an audit history. Editing item details never changes available stock.</p>
+                </form>
+            }
+        </section>
+
+        <section class="mi-panel mi-register-list" aria-labelledby="mi-list-title">
+            <div class="mi-panel-heading"><div><p class="mi-eyebrow">ITEMS / @visibleItems.Count</p>
+                <h3 id="mi-list-title">@(Model.InventoryArchivedView ? "Archived items" : "Registered items")</h3></div>
+                <a class="mi-segment-link @(Model.InventoryArchivedView ? "" : "selected")" href="/manpower?tab=inventory-items">Active</a>
+                <a class="mi-segment-link @(Model.InventoryArchivedView ? "selected" : "")" href="/manpower?tab=inventory-items&amp;archived=true">Archived</a>
+            </div>
+            <form class="mi-search" action="/manpower" method="get">
+                <input type="hidden" name="tab" value="inventory-items"/>
+                @if (Model.InventoryArchivedView) { <input type="hidden" name="archived" value="true"/> }
+                <label class="sr-only" for="mi-search">Search inventory</label>
+                <input id="mi-search" name="inventorySearch" value="@Model.InventorySearch" placeholder="Search by item or supplier"/>
+                <button type="submit" aria-label="Search inventory">Search</button>
+            </form>
+            @if (visibleItems.Count == 0)
+            {
+                <div class="mi-empty"><span aria-hidden="true">▧</span><b>@(Model.InventoryArchivedView ? "No archived items" : "Your item register is empty")</b>
+                    <p>@(Model.InventoryArchivedView ? "Items with stock history are archived after their balance reaches zero." : "Add the first product to start tracking company stock and supplier details.")</p></div>
+            }
+            else
+            {
+                <div class="mi-item-list">
+                @foreach (var item in visibleItems)
+                {
+                    <article class="mi-register-item">
+                        <img class="mi-item-thumb" src="/manpower/inventory/items/@item.Id/photo" alt="" loading="lazy"/>
+                        <div class="mi-item-copy"><div class="mi-item-title"><h4>@item.Name</h4>
+                            @if (item.IsArchived) { <span class="mi-status archived">Archived</span> }
+                            else if (item.QuantityOnHand == 0) { <span class="mi-status empty">Out of stock</span> }
+                            else { <span class="mi-status available">Active</span> }
+                        </div><p>@item.ShopName · @item.ShopAddress</p>
+                        <small>@(item.QuantityOnHand.ToString("N0")) available</small></div>
+                        <div class="mi-item-actions">
+                            @if (item.BusinessCardFileName is not null) { <a class="mi-icon-action" href="/manpower/inventory/items/@item.Id/business-card" target="_blank" rel="noopener">Business card</a> }
+                            @if (!item.IsArchived) { <a class="mi-icon-action" href="/manpower?tab=inventory-items&amp;editItem=@item.Id">Edit details</a> }
+                            @if (item.IsArchived)
+                            {
+                                <form action="/manpower/inventory/items/restore" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@item.Id"/><button class="mi-icon-action" type="submit">Restore</button></form>
+                            }
+                            else
+                            {
+                                <form action="/manpower/inventory/items/delete" method="post" data-mi-confirm="Remove this item? Items with stock history can only be archived after their stock is zero and all issued quantities are reconciled.">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@item.Id"/><button class="mi-icon-action danger" type="submit">Remove item</button></form>
+                            }
+                        </div>
+                    </article>
+                }
+                </div>
+            }
+            <p class="mi-form-footnote">Delete permanently removes an unused item with no ledger history. Items with history are archived once stock is zero.</p>
+        </section>
+    </div>
+}
+else
+{
+    <section class="mi-page-intro">
+        <div><p class="mi-eyebrow">ADMIN / STOCK CONTROL</p><h2>Know what is available.</h2>
+            <p>Record receipts, issue items to a person, then reconcile corrections, usage and returns. Every change keeps its history.</p></div>
+        <a class="mi-primary-link" href="/manpower?tab=inventory-items">Manage item register <span aria-hidden="true">↗</span></a>
+    </section>
+
+    <div class="mi-metrics" aria-label="Inventory summary">
+        <article><span class="mi-metric-icon" aria-hidden="true">▤</span><div><b>@activeItems.Count</b><small>Active items</small></div></article>
+        <article><span class="mi-metric-icon" aria-hidden="true">▦</span><div><b>@Model.InventoryUnitsOnHand.ToString("N0")</b><small>Units available</small></div></article>
+        <article><span class="mi-metric-icon" aria-hidden="true">↗</span><div><b>@Model.OpenInventoryIssues.Count</b><small>Issues to reconcile</small></div></article>
+        <article><span class="mi-metric-icon" aria-hidden="true">!</span><div><b>@Model.InventoryOutOfStockCount</b><small>Out of stock</small></div></article>
+    </div>
+
+    <section class="mi-panel mi-stock-panel" aria-labelledby="mi-stock-title">
+        <div class="mi-panel-heading"><div><p class="mi-eyebrow">AVAILABLE STOCK</p><h3 id="mi-stock-title">Current inventory</h3></div>
+            <span class="mi-panel-count">@activeItems.Count item@(activeItems.Count == 1 ? "" : "s")</span></div>
+        @if (activeItems.Count == 0)
+        {
+            <div class="mi-empty"><span aria-hidden="true">▧</span><b>No active items yet</b><p>Add an item and its opening quantity to begin tracking stock.</p><a class="mi-button mi-button-primary" href="/manpower?tab=inventory-items">Add an item</a></div>
+        }
+        else
+        {
+            <div class="mi-stock-list">
+            @foreach (var item in activeItems)
+            {
+                <article class="mi-stock-row">
+                    <img class="mi-item-thumb" src="/manpower/inventory/items/@item.Id/photo" alt="" loading="lazy"/>
+                    <div class="mi-stock-product"><div class="mi-item-title"><h4>@item.Name</h4><span class="mi-status @(item.QuantityOnHand > 0 ? "available" : "empty")">@(item.QuantityOnHand > 0 ? "Available" : "Out of stock")</span></div>
+                        <p>@item.ShopName · @item.ShopAddress</p><a class="mi-subtle-link" href="/manpower?tab=inventory-items&amp;editItem=@item.Id">View supplier details</a></div>
+                    <div class="mi-quantity"><b>@item.QuantityOnHand.ToString("N0")</b><small>on hand</small></div>
+                    <details class="mi-actions"><summary>Update stock</summary><div class="mi-action-popover">
+                        <form action="/manpower/inventory/stock/receive" method="post" class="mi-compact-form">@Html.AntiForgeryToken()
+                            <input type="hidden" name="itemId" value="@item.Id"/><input type="hidden" name="requestId" value="@Guid.NewGuid()"/>
+                            <h5>Receive stock</h5><label>Quantity<input name="quantity" type="number" min="1" max="1000000" required/></label>
+                            <label>Note (optional)<input name="reason" maxlength="500" placeholder="Purchase, transfer, etc."/></label><button type="submit">Record receipt</button></form>
+                        <form action="/manpower/inventory/stock/issue" method="post" class="mi-compact-form">@Html.AntiForgeryToken()
+                            <input type="hidden" name="itemId" value="@item.Id"/><input type="hidden" name="requestId" value="@Guid.NewGuid()"/>
+                            <h5>Issue to a person</h5><label>Recipient<input name="recipientName" maxlength="160" required placeholder="Name of recipient"/></label>
+                            <label>Quantity<input name="quantity" type="number" min="1" max="@Math.Max(1,item.QuantityOnHand)" required/></label>
+                            <label>Purpose (optional)<input name="reason" maxlength="500" placeholder="Project or work purpose"/></label><button type="submit" @(item.QuantityOnHand == 0 ? "disabled" : "")>Record issue</button></form>
+                    </div></details>
+                </article>
+            }
+            </div>
+        }
+    </section>
+
+    <section class="mi-section-block" aria-labelledby="mi-reconcile-title">
+        <div class="mi-section-heading"><div><p class="mi-eyebrow">ISSUE TRACKING</p><h3 id="mi-reconcile-title">Reconcile issued items</h3><p>Use a correction for a mistaken issue quantity. Record used and returned amounts when the work is finished.</p></div></div>
+        @if (Model.OpenInventoryIssues.Count == 0)
+        {
+            <div class="mi-empty mi-empty-inline"><b>All issued quantities are reconciled</b><p>New issues will appear here until their quantities are corrected or settled.</p></div>
+        }
+        else
+        {
+            <div class="mi-issue-list">
+            @foreach (var summary in Model.OpenInventoryIssues)
+            {
+                var issue = summary.Issue;
+                <article class="mi-issue-card">
+                    <div class="mi-issue-heading"><img class="mi-item-thumb" src="/manpower/inventory/items/@summary.Item.Id/photo" alt="" loading="lazy"/>
+                        <div><p class="mi-eyebrow">ISSUED @issue.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</p><h4>@summary.Item.Name</h4>
+                            <p>To <b>@issue.RecipientName</b> · @summary.EffectiveQuantity.ToString("N0") issued · @summary.UsedQuantity.ToString("N0") used · @summary.ReturnedQuantity.ToString("N0") returned · @summary.RemainingQuantity.ToString("N0") to reconcile</p>
+                            @if (!string.IsNullOrWhiteSpace(issue.Reason)) { <small>@issue.Reason</small> }
+                        </div></div>
+                    <div class="mi-issue-forms">
+                        <form action="/manpower/inventory/stock/correct" method="post" class="mi-correction-form">@Html.AntiForgeryToken()
+                            <input type="hidden" name="issueId" value="@issue.Id"/><input type="hidden" name="requestId" value="@Guid.NewGuid()"/>
+                            <h5>Correct issued quantity</h5><p>For example, change 4 issued to 3. The difference is returned to available stock.</p>
+                            <label>Correct quantity<input name="targetQuantity" type="number" min="@(summary.UsedQuantity + summary.ReturnedQuantity)" max="1000000" value="@summary.EffectiveQuantity" required/></label>
+                            <label>Why is it being corrected?<input name="reason" minlength="3" maxlength="500" required placeholder="e.g. One extra unit was selected"/></label><button type="submit">Save correction</button>
+                        </form>
+                        <form action="/manpower/inventory/stock/settle" method="post" class="mi-correction-form">@Html.AntiForgeryToken()
+                            <input type="hidden" name="issueId" value="@issue.Id"/><input type="hidden" name="requestId" value="@Guid.NewGuid()"/>
+                            <h5>Record use and return</h5><p>Record consumed units and put unused returned units back into stock.</p>
+                            <div class="mi-number-pair"><label>Used<input name="usedQuantity" type="number" min="0" max="@summary.RemainingQuantity" value="0" required/></label>
+                                <label>Returned<input name="returnedQuantity" type="number" min="0" max="@summary.RemainingQuantity" value="0" required/></label></div>
+                            <label>Note (optional)<input name="reason" maxlength="500" placeholder="Optional note"/></label><button type="submit">Record reconciliation</button>
+                        </form>
+                    </div>
+                </article>
+            }
+            </div>
+        }
+    </section>
+
+    <section class="mi-panel mi-ledger-panel" aria-labelledby="mi-ledger-title">
+        <div class="mi-panel-heading"><div><p class="mi-eyebrow">AUDIT HISTORY</p><h3 id="mi-ledger-title">Recent stock activity</h3></div><span class="mi-panel-count">Latest @Model.InventoryMovements.Count</span></div>
+        @if (Model.InventoryMovements.Count == 0)
+        {
+            <div class="mi-empty mi-empty-inline"><b>No stock activity yet</b><p>Opening balances, receipts, issues and corrections appear here.</p></div>
+        }
+        else
+        {
+            <div class="mi-table-wrap" role="region" aria-label="Recent inventory activity" tabindex="0"><table class="mi-ledger-table"><thead><tr><th>Product</th><th>Activity</th><th>Quantity change</th><th>Details</th><th>Recorded by</th><th>Date</th></tr></thead><tbody>
+            @foreach (var movement in Model.InventoryMovements)
+            {
+                var item = Model.InventoryItem(movement.ItemId);
+                <tr><td><b>@(item?.Name ?? "Deleted item")</b><small>@(item?.ShopName ?? movement.ShopNameSnapshot ?? "")</small></td>
+                    <td><span class="mi-movement-type @movement.Type">@MovementLabel(movement.Type)</span></td>
+                    <td class="@(movement.StockDelta < 0 ? "negative" : "positive")">@(movement.StockDelta > 0 ? "+" : "")@movement.StockDelta.ToString("N0")</td>
+                    <td>@(movement.Type == MmInventoryMovementTypes.Issue ? "To " + movement.RecipientName : movement.Reason ?? "—")
+                        @if (movement.Type == MmInventoryMovementTypes.Settlement) { <small>@(movement.UsedQuantity ?? 0) used · @(movement.ReturnedQuantity ?? 0) returned</small> }
+                    </td><td>@movement.ActorName</td><td>@movement.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td></tr>
+            }
+            </tbody></table></div>
+        }
+    </section>
+}

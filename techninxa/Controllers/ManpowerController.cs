@@ -15,8 +15,25 @@ namespace techninxa.Controllers;
 [Route("manpower")]
 [AutoValidateAntiforgeryToken]
 [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
-public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPermitReader reader,ILogger<ManpowerController> logger):Controller
+public sealed partial class ManpowerController : Controller
 {
+    private readonly ManpowerDbContext db;
+    private readonly ManpowerPermitReader reader;
+    private readonly ManpowerInventoryService inventory;
+    private readonly ManpowerInventoryFiles inventoryFiles;
+    private readonly ILogger<ManpowerController> logger;
+
+    public ManpowerController(ManpowerDbContext db, ManpowerPermitReader reader,
+        ManpowerInventoryService inventory, ManpowerInventoryFiles inventoryFiles,
+        ILogger<ManpowerController> logger)
+    {
+        this.db = db;
+        this.reader = reader;
+        this.inventory = inventory;
+        this.inventoryFiles = inventoryFiles;
+        this.logger = logger;
+    }
+
     private static readonly PasswordHasher<MmPerson> Hasher=new();
     private bool SiteAdmin => HttpContext.Session.GetString("AdminLoggedIn")=="true";
     private bool Admin => SiteAdmin || (UserId is Guid id && db.People.Any(p=>p.Id==id && p.IsManpowerAdmin && p.IsActive && p.DeletedAtUtc==null));
@@ -90,14 +107,18 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
     public async Task<IActionResult> Logout(){await HttpContext.SignOutAsync("Manpower");return RedirectToAction("Login");}
 
     [HttpGet("")]
-    public async Task<IActionResult> Index(string tab="home",Guid? groupId=null,DateTime? date=null,string? q=null,string? month=null) {
+    public async Task<IActionResult> Index(string tab="home",Guid? groupId=null,DateTime? date=null,
+        string? q=null,string? month=null,bool archived=false,Guid? editItem=null,string? inventorySearch=null) {
         if(!SignedIn)return RedirectToAction("Login");
-        var page=await LoadPage(tab,groupId,date,q,month);
+        if((tab??"").StartsWith("inventory",StringComparison.OrdinalIgnoreCase)&&!Admin)return Denied();
+        var page=await LoadPage(tab,groupId,date,q,month,archived,editItem,inventorySearch);
         return View("Index",page);
     }
-    private async Task<ManpowerPage> LoadPage(string tab,Guid? groupId,DateTime? date,string? query,string? month) {
+    private async Task<ManpowerPage> LoadPage(string tab,Guid? groupId,DateTime? date,string? query,string? month,
+        bool archived=false,Guid? editItem=null,string? inventorySearch=null) {
         var p=new ManpowerPage{Admin=Admin,SiteAdmin=SiteAdmin,UserId=UserId,Tab=(tab??"home").ToLowerInvariant(),SelectedGroupId=groupId,
-            Date=(date??DateTime.Today).Date,Search=query??""};
+            Date=(date??DateTime.Today).Date,Search=query??"",InventoryArchivedView=archived,
+            EditInventoryItemId=editItem,InventorySearch=inventorySearch??""};
         p.People=Admin?await db.People.OrderBy(x=>x.Name).ToListAsync():
             await db.People.Where(x=>x.IsActive&&x.DeletedAtUtc==null).OrderBy(x=>x.Name).ToListAsync();
         p.TeamMembers=await db.TeamMembers.ToListAsync();
@@ -128,6 +149,12 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
         p.Policy=await db.Settings.FindAsync(1)??new MmSettings();
         p.Month=DateTime.TryParseExact(month??"", "yyyy-MM",CultureInfo.InvariantCulture,
             DateTimeStyles.None,out var parsed)?parsed:DateTime.Today;
+        if(p.Admin && (p.Tab is "inventory" or "inventory-items")) {
+            p.InventoryItems=await inventory.GetItemsAsync(archived || editItem.HasValue || p.Tab=="inventory",
+                p.InventorySearch,HttpContext.RequestAborted);
+            p.InventoryMovements=await inventory.GetRecentMovementsAsync(take:100,ct:HttpContext.RequestAborted);
+            p.OpenInventoryIssues=await inventory.GetOpenIssuesAsync(take:100,ct:HttpContext.RequestAborted);
+        }
         if(groupId!=null&&!p.Groups.Any(g=>g.Id==groupId))p.SelectedGroupId=null;
         return p;
     }
