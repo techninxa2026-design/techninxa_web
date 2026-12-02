@@ -41,7 +41,8 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
         .Select(a=>a.Role).FirstOrDefault()??"";
     private bool Supervisor(Guid group)=>Admin||Member(group)&&Role(group)=="supervisor";
     private bool Engineer(Guid group)=>!Admin&&Member(group)&&Role(group)=="engineer";
-    private bool NoticePublisher()=>Admin||UserId!=null&&db.Assignments.Any(a=>a.PersonId==UserId&&a.Role=="supervisor");
+    private bool NoticePublisher()=>Admin||UserId!=null&&db.Assignments.Any(a=>a.PersonId==UserId&&a.Role=="supervisor"&&
+        db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived));
 
     [HttpGet("login")]
     public IActionResult Login()=>SignedIn?RedirectToAction("Index"):View("Login");
@@ -374,7 +375,9 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
            instructions?.Length>1500||workers.Length==0||workDate==default)
             return BadRequest("Company, location, date, time and assigned team members are required.");
         if(await db.TeamMembers.Where(t=>workers.Contains(t.PersonId)).Select(t=>t.PersonId)
-           .Distinct().CountAsync()!=workers.Length)return BadRequest("Only workers already in a team can be selected.");
+           .Distinct().CountAsync()!=workers.Length||
+           await db.People.CountAsync(p=>workers.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null)!=workers.Length)
+            return BadRequest("Choose active workers who already belong to a team.");
         var n=new MmWorkNotice{AuthorId=UserId,AuthorName=ActorName,Company=company.Trim(),
             Location=location.Trim(),WorkDate=workDate.Date,ReportingTime=reportingTime,
             Instructions=(instructions??"").Trim()};
@@ -505,11 +508,11 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
     [HttpGet("groups/{id:guid}/events")]
     public async Task<IActionResult> Events(Guid id,DateTime? since){
         if(!Member(id))return Denied();
-        var result=await db.Events.Where(e=>e.GroupId==id&&(since==null||e.CreatedAtUtc>since))
-            .OrderBy(e=>e.CreatedAtUtc).Take(300).ToListAsync();
+        var result=await db.Events.Where(e=>e.GroupId==id&&(since==null||e.CreatedAtUtc>=since))
+            .OrderBy(e=>e.CreatedAtUtc).ThenBy(e=>e.Id).Take(300).ToListAsync();
         var names=await db.People.Where(p=>result.Where(e=>e.AuthorId.HasValue).Select(e=>e.AuthorId!.Value)
             .Contains(p.Id)).ToDictionaryAsync(p=>p.Id,p=>p.Name);
-        return Json(result.Select(e=>new{e.Id,e.Kind,e.Text,e.ReferenceId,e.CreatedAtUtc,
+        return Json(result.Select(e=>new{e.Id,e.Kind,e.Text,e.ReferenceId,e.CreatedAtUtc,AuthorId=e.AuthorId?.ToString(),
             Author=e.AuthorId!=null&&names.TryGetValue(e.AuthorId.Value,out var name)?name:"Cytech Admin"}));
     }
 

@@ -104,16 +104,29 @@
   // confirms it has saved the event; failures preserve the user's text.
   const compose = document.querySelector('.mm-chat-compose[data-mm-chat-ajax]');
   if (compose) {
-    const input = compose.querySelector('input[name="text"]');
+    const input = compose.querySelector('textarea[name="text"],input[name="text"]');
     const submit = compose.querySelector('button[type="submit"]');
+    const submitLabel = submit?.querySelector('[data-mm-send-label]') || submit;
     const feedback = compose.querySelector('.mm-chat-feedback');
+    const counter = compose.querySelector('[data-mm-character-count]');
     let busy = false;
+    const updateCount = () => {
+      if (counter && input) counter.textContent = input.value.length + ' / ' + input.maxLength;
+    };
+    input?.addEventListener('input', updateCount);
+    input?.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        compose.requestSubmit(submit);
+      }
+    });
+    updateCount();
     compose.addEventListener('submit', async event => {
       event.preventDefault();
       if (busy || !input?.value.trim() || !compose.reportValidity()) return;
       busy = true;
       submit.disabled = true;
-      submit.textContent = 'Sending…';
+      submitLabel.textContent = 'Sending…';
       feedback.textContent = '';
       feedback.classList.remove('is-error');
       try {
@@ -131,6 +144,7 @@
         const saved = await response.json();
         if (!saved.id || saved.kind !== 'chat') throw new Error('The server did not confirm your message.');
         input.value = '';
+        updateCount();
         feedback.textContent = 'Message sent';
         // The existing polling endpoint returns the canonical, authorized
         // event list and handles duplicates by event ID.
@@ -142,7 +156,7 @@
       } finally {
         busy = false;
         submit.disabled = false;
-        submit.textContent = 'Send message';
+        submitLabel.textContent = 'Send';
       }
     });
   }

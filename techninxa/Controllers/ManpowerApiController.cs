@@ -412,8 +412,9 @@ public sealed partial class ManpowerApiController(
            (input.Instructions??"").Length>1500||input.Date==default||ids.Count==0)
             return BadRequest(new{error="Company, location, date, time and members are required."});
         if(await db.TeamMembers.Where(t=>ids.Contains(t.PersonId)).Select(t=>t.PersonId)
-              .Distinct().CountAsync(ct)!=ids.Count)
-            return BadRequest(new{error="Choose registered team members."});
+              .Distinct().CountAsync(ct)!=ids.Count||
+           await db.People.CountAsync(p=>ids.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null,ct)!=ids.Count)
+            return BadRequest(new{error="Choose active workers who already belong to a team."});
         var n=new MmWorkNotice{AuthorId=actor.Id,AuthorName=actor.Name,
             Company=input.Company.Trim(),Location=input.Location.Trim(),WorkDate=input.Date.Date,
             ReportingTime=input.ReportingTime.Trim(),Instructions=(input.Instructions??"").Trim()};
@@ -427,8 +428,10 @@ public sealed partial class ManpowerApiController(
         var actor=await Current(ct);if(actor==null)return Unauthorized();
         if(!actor.IsManpowerAdmin)return Forbid();
         var username=(input.Username??"").Trim().ToLowerInvariant();
+        var requestedRole=input.RequestedRole?.Trim().ToLowerInvariant();
         if(string.IsNullOrWhiteSpace(input.Name)||input.Name.Trim().Length is <2 or >120||
            !ManpowerUsername.IsValid(username)||input.HourlyRate is <0 or >1000000 ||
+           requestedRole!=null&&!ManpowerRoles.IsWorkerRole(requestedRole)||
            (input.Password!=null&&input.Password.Length>0&&input.Password.Length is <8 or >128))
             return BadRequest(new{error="Invalid worker details, wage or password."});
         if(await db.People.AnyAsync(p=>p.Username==username&&p.Id!=input.Id,ct))
@@ -445,7 +448,7 @@ public sealed partial class ManpowerApiController(
             foreach(var session in activeSessions)session.RevokedAtUtc=DateTime.UtcNow;
         }
         person.Name=input.Name.Trim();person.Username=username;person.HourlyRate=input.HourlyRate;
-        if(input.RequestedRole!=null)person.RequestedRole=input.RequestedRole;
+        if(requestedRole!=null)person.RequestedRole=requestedRole;
         try{await db.SaveChangesAsync(ct);}catch(DbUpdateException){return Conflict(new{error="Worker could not be saved."});}
         return Ok(new{id=person.Id.ToString()});
     }

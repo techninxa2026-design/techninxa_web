@@ -19,7 +19,7 @@
 <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="theme-color" content="#081B2F"/><title>Cytech Manpower · Workforce Operations</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet"/>
-<link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/><link rel="stylesheet" href="/css/manpower-design.css"/><link rel="stylesheet" href="/css/manpower-ux.css"/><link rel="stylesheet" href="/css/manpower-crm.css"/></head>
+<link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/><link rel="stylesheet" href="/css/manpower-design.css"/><link rel="stylesheet" href="/css/manpower-ux.css"/><link rel="stylesheet" href="/css/manpower-crm.css"/><link rel="stylesheet" href="/css/manpower-modern.css?v=20261202.1"/></head>
 <body>
 <div class="mm-shell">
 <aside class="mm-side">
@@ -177,29 +177,40 @@
       <a href="#mm-issues" id="mm-tab-issues" role="tab" aria-controls="mm-issues" aria-selected="false" tabindex="-1">Issues <span class="mm-tab-count">@Model.GroupComplaints(selected.Id).Count(c=>c.Status!="Resolved")</span></a>
       <a href="#mm-people" id="mm-tab-people" role="tab" aria-controls="mm-people" aria-selected="false" tabindex="-1">People <span class="mm-tab-count">@Model.GroupMembers(selected.Id).Count()</span></a>
     </nav>
-    <section id="mm-chat" class="mm-card mm-workspace-panel" role="tabpanel" aria-labelledby="mm-tab-chat" tabindex="-1">
-     <div class="mm-panel-heading"><div><p class="mm-eyebrow">TEAM COMMUNICATION</p><h3>Group conversation</h3><p class="mm-muted">Messages and operational updates for this group.</p></div><span class="mm-status-dot">Live updates</span></div>
-     @if(!Model.GroupEvents(selected.Id).Any()){<div class="mm-panel-empty mm-chat-empty"><span aria-hidden="true">✉</span><b>Start the conversation</b><p>Messages you send here are visible to assigned group members.</p></div>}
-     <div class="mm-chat" id="mm-chat-list" data-group-id="@selected.Id">
-     @foreach(var ev in Model.GroupEvents(selected.Id)){
-      <article data-event-id="@ev.Id" class="mm-chat-item @(ev.Kind=="attendance"?"mm-notice-item":ev.Kind=="complaint"?"mm-complaint-item":"")">
-       <div class="mm-row"><b>@Model.Name(ev.AuthorId)</b><small>@ev.CreatedAtUtc.ToString("dd MMM HH:mm") UTC · @ev.Kind</small></div>
-       <p>@ev.Text</p>
-       @if(ev.Kind=="attendance"&&ev.ReferenceId!=null){
-        var matching=Model.Attendance.FirstOrDefault(a=>a.Id==ev.ReferenceId);
-        if(matching!=null){
-         <div class="mm-row"><span class="mm-pill">PTW @matching.PermitCode</span><a href="#mm-attendance">Review notice ↓</a></div>
-         @if(Model.Engineers(matching).Any()){<span class="mm-pill green">ENGINEER APPROVED — @string.Join(", ",Model.Engineers(matching).Select(x=>x.EngineerName))</span>}
-         else{<span class="mm-pill red">NOT YET APPROVED</span>}
+    @{var groupEvents=Model.GroupEvents(selected.Id).ToList();}
+    <section id="mm-chat" class="mm-card mm-workspace-panel mm-chat-panel" role="tabpanel" aria-labelledby="mm-tab-chat" tabindex="-1">
+     <div class="mm-chat-header">
+      <div class="mm-chat-heading">
+       <span class="mm-chat-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l-2 2v-9.5A7.5 7.5 0 0 1 10.5 4H12a8 8 0 0 1 8 7.5Z"/><path d="M8 11h8M8 14h5"/></svg></span>
+       <div><p class="mm-eyebrow">TEAM COMMUNICATION</p><h3>Group conversation</h3><p class="mm-muted">A shared conversation for @Model.GroupMembers(selected.Id).Count() assigned people.</p></div>
+      </div>
+      <span class="mm-chat-sync"><span aria-hidden="true"></span>Auto-refreshes every 12 seconds</span>
+     </div>
+     <div class="mm-chat" id="mm-chat-list" data-group-id="@selected.Id" data-user-id="@Model.UserId" data-site-admin="@Model.SiteAdmin.ToString().ToLowerInvariant()" data-since="@(groupEvents.LastOrDefault()?.CreatedAtUtc.ToString("O",CultureInfo.InvariantCulture)??"")" role="log" aria-label="Conversation for @selected.Name" aria-live="polite" aria-relevant="additions">
+      @if(!groupEvents.Any()){
+       <div class="mm-chat-empty" data-chat-empty><span class="mm-chat-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l-2 2v-9.5A7.5 7.5 0 0 1 10.5 4H12a8 8 0 0 1 8 7.5Z"/><path d="M8 11h8M8 14h5"/></svg></span><b>Start the conversation</b><p>Send a clear update to everyone assigned to this workspace.</p></div>
+      }
+      @foreach(var ev in groupEvents){
+       var mine=ev.AuthorId==Model.UserId;
+       <article data-event-id="@ev.Id" data-kind="@ev.Kind" data-author-id="@ev.AuthorId" data-created-at="@ev.CreatedAtUtc.ToString("O",CultureInfo.InvariantCulture)" class="mm-chat-item @(ev.Kind=="chat"?"mm-chat-message":"mm-chat-event") @(mine?"is-mine":"") @(ev.Kind=="attendance"?"mm-notice-item":ev.Kind=="complaint"?"mm-complaint-item":"")">
+        <div class="mm-chat-message-meta"><span class="mm-chat-avatar" aria-hidden="true">@Model.Name(ev.AuthorId)[..1].ToUpperInvariant()</span><b>@Model.Name(ev.AuthorId)</b><time datetime="@ev.CreatedAtUtc.ToString("O",CultureInfo.InvariantCulture)">@ev.CreatedAtUtc.ToString("dd MMM · HH:mm",CultureInfo.InvariantCulture) UTC</time>@if(ev.Kind!="chat"){<span class="mm-chat-kind">@(ev.Kind=="attendance"?"Attendance update":"Issue update")</span>}</div>
+        <p>@ev.Text</p>
+        @if(ev.Kind=="attendance"&&ev.ReferenceId!=null){
+         var matching=Model.Attendance.FirstOrDefault(a=>a.Id==ev.ReferenceId);
+         if(matching!=null){
+          <div class="mm-chat-event-actions"><span class="mm-pill">PTW @matching.PermitCode</span><a href="#mm-attendance">Review attendance</a></div>
+          @if(Model.Engineers(matching).Any()){<span class="mm-pill green">Engineer approved — @string.Join(", ",Model.Engineers(matching).Select(x=>x.EngineerName))</span>}
+          else{<span class="mm-pill red">Awaiting engineer approval</span>}
+         }
         }
-       }
-      </article>
-     }
+       </article>
+      }
      </div>
      <form action="/manpower/groups/message" method="post" class="mm-chat-compose" data-mm-chat-ajax>@Html.AntiForgeryToken()
       <input type="hidden" name="groupId" value="@selected.Id"/>
-      <input name="text" maxlength="3000" required aria-label="Message to group" autocomplete="off" placeholder="Write a message to your team…"/>
-      <button class="mm-button" type="submit">Send message</button>
+      <label class="mm-chat-compose-label" for="mm-chat-text">Message your team</label>
+      <textarea id="mm-chat-text" name="text" rows="1" maxlength="3000" required aria-label="Message to group" placeholder="Write a message…" data-mm-chat-counter></textarea>
+      <div class="mm-chat-compose-footer"><small>Enter to send · Shift + Enter for a new line <span data-mm-character-count>0 / 3000</span></small><button class="mm-button" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="M22 2 11 13"/></svg><span data-mm-send-label>Send</span></button></div>
       <output class="mm-chat-feedback" role="status" aria-live="polite"></output>
      </form>
     </section>
@@ -356,15 +367,19 @@
    @if(Model.Admin){<button type="button" class="mm-button" data-mm-reveal-details="mm-create-team" aria-controls="mm-create-team" aria-expanded="false">+ New team</button>}
   </div>
   @if(Model.Admin){
-   <details class="mm-card mm-crm-editor" id="mm-create-team"><summary>Create a team and assign workers</summary>
+   <details class="mm-card mm-crm-editor mm-team-composer" id="mm-create-team"><summary><span class="mm-composer-mark" aria-hidden="true">+</span><span><b>Create a team</b><small>Name the crew and choose registered workers</small></span><span class="mm-composer-chevron" aria-hidden="true">⌄</span></summary>
     <form action="/manpower/teams/save" method="post" class="mm-form">@Html.AntiForgeryToken()
-     <label>Team name<input name="name" required maxlength="140"/></label><label>Description<textarea name="description" maxlength="1000"></textarea></label>
+     <div class="mm-team-create-grid"><div class="mm-team-fields"><div class="mm-form-section-heading"><span>01</span><div><b>Team details</b><small>Use a recognizable name for the project crew.</small></div></div>
+      <label>Team name<input name="name" required maxlength="140" placeholder="e.g. Site Alpha — Electrical Team" autocomplete="off"/></label><label>Description<textarea name="description" maxlength="1000" rows="3" placeholder="Add a short project or location description"></textarea></label>
+     </div>
      <fieldset class="mm-member-picker" data-mm-member-picker><legend>Select registered workers</legend>
-      <div class="mm-picker-toolbar"><label class="mm-picker-search">Search workers<input type="search" data-mm-picker-search placeholder="Type a worker's name"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
+      <div class="mm-form-section-heading"><span>02</span><div><b>Build your crew</b><small>Choose workers to make them available for group assignments.</small></div></div>
+      <div class="mm-picker-toolbar"><label class="mm-picker-search">Search workers<input type="search" data-mm-picker-search placeholder="Search by name"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
       <div class="mm-checkboxes mm-picker-options">
-       @foreach(var p in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null)){<label class="mm-check mm-picker-option"><input type="checkbox" name="members" value="@p.Id"/><span>@p.Name</span></label>}
+       @foreach(var p in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null)){<label class="mm-check mm-picker-option"><input type="checkbox" name="members" value="@p.Id"/><span class="mm-picker-avatar" aria-hidden="true">@p.Name[..1].ToUpperInvariant()</span><span class="mm-worker-name">@p.Name</span><span class="mm-picker-check" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-8"/></svg></span></label>}
       </div>
-     </fieldset><button class="mm-button">Create team</button></form>
+     </fieldset></div><div class="mm-team-create-footer"><p>Team membership and group permissions are managed separately.</p><button class="mm-button" type="submit">Create team</button></div>
+    </form>
    </details>
   }
   @if(!Model.Teams.Any()){<div class="mm-empty-state mm-empty-help"><b>No teams available</b><p>@(Model.Admin?"Create a team, choose workers and assign them to a group.":"Your administrator will add you to a team before workspaces become available.")</p></div>}
@@ -390,33 +405,51 @@
   </div>
  }
  @if(tab=="notices"){
-  <div class="mm-crm-commandbar">
-   <div><p class="mm-eyebrow">FIELD COMMUNICATION</p><h2>Public work notices</h2><p>View current reporting instructions and assignments. Publish a new notice when required.</p></div>
-   @if(Model.CanWorkNotice){<button type="button" class="mm-button" data-mm-reveal-details="mm-create-notice" aria-controls="mm-create-notice" aria-expanded="false">+ Publish work notice</button>}
-  </div>
+  <section class="mm-notice-page-header">
+   <div class="mm-notice-page-copy"><p class="mm-eyebrow">FIELD COMMUNICATION</p><h2>Public work notices</h2><p>Clear reporting details for each worker and site assignment.</p></div>
+   <div class="mm-notice-overview" aria-label="Notice totals"><div><b>@Model.Notices.Count</b><span>Notices</span></div><div><b>@Model.Notices.Count(n=>n.WorkDate.Date>=DateTime.Today)</b><span>Upcoming</span></div></div>
+   @if(Model.CanWorkNotice){<button type="button" class="mm-button mm-notice-open" data-mm-reveal-details="mm-create-notice" aria-controls="mm-create-notice" aria-expanded="false"><span aria-hidden="true">+</span> Publish work notice</button>}
+  </section>
   @if(Model.CanWorkNotice){
-   <details class="mm-card mm-crm-editor" id="mm-create-notice"><summary>New company work notice</summary>
-    <form action="/manpower/notices/save" method="post" class="mm-form">@Html.AntiForgeryToken()
-     <div class="mm-two"><label>Company name<input name="company" maxlength="160" required/></label><label>Work location<input name="location" maxlength="250" required/></label></div>
-     <div class="mm-two"><label>Work date<input type="date" name="workDate" required value="@DateTime.Today.ToString("yyyy-MM-dd")"/></label><label>Reporting time<input type="time" name="reportingTime" required value="08:00"/></label></div>
-     <label>Instructions<textarea name="instructions" rows="2" maxlength="1500"></textarea></label>
-     <fieldset class="mm-member-picker" data-mm-member-picker data-mm-require-member><legend>Select members from all teams</legend>
-      <div class="mm-picker-toolbar"><label class="mm-picker-search">Find team member<input type="search" data-mm-picker-search placeholder="Name or username"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
+   var noticeWorkers=Model.People.Where(x=>x.IsActive&&x.DeletedAtUtc==null&&workerIds.Contains(x.Id)).ToList();
+   <details class="mm-card mm-notice-composer" id="mm-create-notice"><summary><span class="mm-composer-mark" aria-hidden="true">+</span><span><b>New work notice</b><small>Share site, schedule and instructions with the selected crew</small></span><span class="mm-composer-chevron" aria-hidden="true">⌄</span></summary>
+    <form action="/manpower/notices/save" method="post" class="mm-form mm-notice-form">@Html.AntiForgeryToken()
+     <div class="mm-form-section-heading"><span>01</span><div><b>Work details</b><small>Provide the information workers need before arriving.</small></div></div>
+     <div class="mm-notice-fields">
+      <label>Company name<input name="company" maxlength="160" required placeholder="e.g. Project or client name" autocomplete="organization"/></label>
+      <label>Work location<input name="location" maxlength="250" required placeholder="Site address or meeting point" autocomplete="street-address"/></label>
+      <label>Work date<input type="date" name="workDate" required value="@DateTime.Today.ToString("yyyy-MM-dd")"/></label>
+      <label>Reporting time<input type="time" name="reportingTime" required value="08:00"/></label>
+      <label class="mm-notice-instructions">Instructions<textarea name="instructions" rows="3" maxlength="1500" placeholder="Add arrival, access or safety instructions for the selected workers"></textarea><small>Optional · max 1,500 characters</small></label>
+     </div>
+     <fieldset class="mm-member-picker mm-notice-members" data-mm-member-picker data-mm-require-member><legend>02 · Workers to notify</legend>
+      <div class="mm-picker-toolbar"><label class="mm-picker-search">Find a team member<input type="search" data-mm-picker-search placeholder="Search by name" autocomplete="off"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
+      <div class="mm-picker-tools"><span>Select people who should receive this notice.</span><div><button type="button" data-mm-select-visible>Select visible</button><button type="button" data-mm-clear-selection>Clear selection</button></div></div>
       <div class="mm-checkboxes mm-picker-options">
-       @foreach(var person in Model.People.Where(x=>x.IsActive&&x.DeletedAtUtc==null&&workerIds.Contains(x.Id))){<label class="mm-check mm-picker-option"><input type="checkbox" name="members" value="@person.Id"/><span>@person.Name</span></label>}
-      </div><p class="mm-picker-feedback" data-mm-picker-feedback>Choose at least one team member before publishing.</p>
-     </fieldset><button class="mm-button">Publish official work notice</button>
+       @if(noticeWorkers.Any()){@foreach(var person in noticeWorkers){<label class="mm-check mm-picker-option"><input type="checkbox" name="members" value="@person.Id"/><span class="mm-picker-avatar" aria-hidden="true">@person.Name[..1].ToUpperInvariant()</span><span class="mm-worker-name">@person.Name</span><span class="mm-picker-check" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-8"/></svg></span></label>}}
+       else{<div class="mm-picker-empty">Add an active worker to a team before publishing a notice.</div>}
+      </div><p class="mm-picker-feedback" data-mm-picker-feedback>@(noticeWorkers.Any()?"Choose at least one team member before publishing.":"No eligible team members yet.")</p>
+     </fieldset>
+     <div class="mm-notice-form-actions"><p>Only the selected workers will see this notice in their Manpower account.</p><button class="mm-button" type="submit">Publish official notice <span aria-hidden="true">↗</span></button></div>
     </form>
    </details>
   }
-  @if(!Model.Notices.Any()){<div class="mm-empty-state mm-empty-help"><b>No work notices yet</b><p>Company reporting instructions and shift assignments will appear here once published.</p></div>}
-  <div class="mm-grid">@foreach(var notice in Model.Notices){
-    <article class="mm-card mm-worknotice"><p class="mm-eyebrow">PUBLIC WORK NOTICE</p><h3>@notice.Company</h3>
-     <p>⌖ @notice.Location</p><div class="mm-metrics-inline"><span>@notice.WorkDate.ToString("dd MMM yyyy")</span><span>@notice.ReportingTime</span><span>@Model.NoticeMembers.Count(x=>x.NoticeId==notice.Id) assigned</span></div>
-     <p>@notice.Instructions</p><small>Published by @notice.AuthorName</small>
-     <div class="mm-pills">@foreach(var worker in Model.NoticeMembers.Where(x=>x.NoticeId==notice.Id)){<span class="mm-pill">@Model.Name(worker.PersonId)</span>}</div>
+  @if(!Model.Notices.Any()){
+   <div class="mm-notices-empty"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4zM8 3v4M16 3v4M4 9h16M8 13h3M8 16h6"/></svg></span><div><b>No work notices yet</b><p>Published site instructions and assignments will appear here.</p></div></div>
+  }
+  <div class="mm-notice-feed" aria-label="Published work notices">
+   @foreach(var notice in Model.Notices){
+    var recipients=Model.NoticeMembers.Where(x=>x.NoticeId==notice.Id).ToList();
+    <article class="mm-worknotice-card">
+     <div class="mm-worknotice-top"><span class="mm-worknotice-label"><span aria-hidden="true"></span> Official work notice</span><time datetime="@notice.WorkDate.ToString("yyyy-MM-dd")">@notice.WorkDate.ToString("dd MMM yyyy")</time></div>
+     <h3>@notice.Company</h3>
+     <div class="mm-notice-location"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>@notice.Location</span></div>
+     <div class="mm-notice-schedule"><div><span>Date</span><b>@notice.WorkDate.ToString("dddd, dd MMMM yyyy")</b></div><div><span>Reporting time</span><b>@notice.ReportingTime</b></div><div><span>Assigned crew</span><b>@recipients.Count @(recipients.Count==1?"worker":"workers")</b></div></div>
+     @if(!string.IsNullOrWhiteSpace(notice.Instructions)){<div class="mm-notice-instruction"><span>Instructions</span><p>@notice.Instructions</p></div>}
+     <footer class="mm-worknotice-footer"><div class="mm-notice-recipient-list"><span>Sent to</span><div class="mm-notice-recipient-avatars" aria-label="Assigned workers">@foreach(var recipient in recipients.Take(5)){<span title="@Model.Name(recipient.PersonId)" aria-label="@Model.Name(recipient.PersonId)">@Model.Name(recipient.PersonId)[..1].ToUpperInvariant()</span>}</div>@if(recipients.Count>5){<small>+@(recipients.Count-5) more</small>}</div><small>Published by @notice.AuthorName · @notice.CreatedAtUtc.ToString("dd MMM yyyy",CultureInfo.InvariantCulture)</small></footer>
     </article>
-   }</div>
+   }
+  </div>
  }
  @if(tab=="approvals"&&!Model.Admin){
   <section class="mm-hero"><p class="mm-eyebrow">ENGINEERING / ATTENDANCE REVIEW</p><h2>@Model.Pending.Count() attendance approval(s) pending</h2><p>Review the member entries, working hours, overtime and scanned permit before signing off.</p></section>
@@ -527,5 +560,5 @@
   </section>
  }
 </main></div>
-<script src="/js/manpower.js" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js" defer></script><script src="/js/manpower-crm.js" defer></script>
+<script src="/js/manpower.js?v=20261202.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261202.1" defer></script>
 </body></html>
