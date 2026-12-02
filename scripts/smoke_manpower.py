@@ -351,6 +351,7 @@ published=api_multipart("/attendance/publish",{
     "linesJson":json.dumps(members)},sup_token)
 assert published["permitCode"]=="16385"
 api("POST",f"/attendance/{published['id']}/approve",bearer=sup_token,expected=403)
+api("POST",f"/attendance/{published['id']}/approve",bearer=admin_token,expected=403)
 approval=api("POST",f"/attendance/{published['id']}/approve",bearer=eng_token)
 assert approval["engineerName"]=="QA Engineer"
 api("POST",f"/attendance/{published['id']}/approve",bearer=eng_token,expected=409)
