@@ -24,6 +24,9 @@ public sealed class ManpowerPage {
     public List<MmComplaint> Complaints { get; set; } = [];
     public List<MmWorkNotice> Notices { get; set; } = [];
     public List<MmWorkNoticeMember> NoticeMembers { get; set; } = [];
+    public List<ManpowerNotificationInboxItem> NotificationInbox { get; set; } = [];
+    public List<ManpowerNotificationSentItem> SentNotifications { get; set; } = [];
+    public int UnreadNotificationCount { get; set; }
     public List<MmInventoryItem> InventoryItems { get; set; } = [];
     public List<MmInventoryMovement> InventoryMovements { get; set; } = [];
     public List<MmInventoryIssueSummary> OpenInventoryIssues { get; set; } = [];

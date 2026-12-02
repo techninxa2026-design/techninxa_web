@@ -21,16 +21,19 @@ public sealed partial class ManpowerController : Controller
     private readonly ManpowerPermitReader reader;
     private readonly ManpowerInventoryService inventory;
     private readonly ManpowerInventoryFiles inventoryFiles;
+    private readonly ManpowerNotificationService notifications;
     private readonly ILogger<ManpowerController> logger;
 
     public ManpowerController(ManpowerDbContext db, ManpowerPermitReader reader,
         ManpowerInventoryService inventory, ManpowerInventoryFiles inventoryFiles,
+        ManpowerNotificationService notifications,
         ILogger<ManpowerController> logger)
     {
         this.db = db;
         this.reader = reader;
         this.inventory = inventory;
         this.inventoryFiles = inventoryFiles;
+        this.notifications = notifications;
         this.logger = logger;
     }
 
@@ -154,6 +157,14 @@ public sealed partial class ManpowerController : Controller
                 .OrderByDescending(n=>n.WorkDate).ToListAsync();
         var notices=p.Notices.Select(n=>n.Id).ToList();
         p.NoticeMembers=await db.WorkNoticeMembers.Where(m=>notices.Contains(m.NoticeId)).ToListAsync();
+        if(UserId is Guid notificationPersonId) {
+            p.UnreadNotificationCount=await notifications.CountUnreadAsync(notificationPersonId,HttpContext.RequestAborted);
+            if(p.Tab=="notifications")
+                p.NotificationInbox=await notifications.GetInboxAsync(notificationPersonId,
+                    unreadOnly:false,take:100,ct:HttpContext.RequestAborted);
+        }
+        if(p.Tab=="notifications"&&p.Admin)
+            p.SentNotifications=await notifications.GetSentAsync(UserId,take:100,ct:HttpContext.RequestAborted);
         p.Policy=await db.Settings.FindAsync(1)??new MmSettings();
         p.Month=DateTime.TryParseExact(month??"", "yyyy-MM",CultureInfo.InvariantCulture,
             DateTimeStyles.None,out var parsed)?parsed:DateTime.Today;

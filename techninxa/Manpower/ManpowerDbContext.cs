@@ -126,6 +126,28 @@ public sealed class MmWorkNoticeMember {
     public Guid NoticeId { get; set; }
     public Guid PersonId { get; set; }
 }
+
+[Table("MmNotifications")]
+public sealed class MmNotification {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    [MaxLength(120)] public string Title { get; set; } = "";
+    [MaxLength(2000)] public string Message { get; set; } = "";
+    [MaxLength(30)] public string Category { get; set; } = "general";
+    [MaxLength(20)] public string Priority { get; set; } = "normal";
+    [MaxLength(20)] public string AudienceType { get; set; } = "all";
+    public Guid? GroupId { get; set; }
+    public Guid? CreatedById { get; set; }
+    [MaxLength(120)] public string CreatedByName { get; set; } = "";
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+[Table("MmNotificationRecipients")]
+public sealed class MmNotificationRecipient {
+    public Guid NotificationId { get; set; }
+    public Guid PersonId { get; set; }
+    public DateTime? ReadAtUtc { get; set; }
+}
+
 [Table("MmSettings")]
 public sealed class MmSettings {
     [Key] public int Id { get; set; } = 1;
@@ -197,6 +219,8 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
     public DbSet<MmComplaint> Complaints => Set<MmComplaint>();
     public DbSet<MmWorkNotice> WorkNotices => Set<MmWorkNotice>();
     public DbSet<MmWorkNoticeMember> WorkNoticeMembers => Set<MmWorkNoticeMember>();
+    public DbSet<MmNotification> Notifications => Set<MmNotification>();
+    public DbSet<MmNotificationRecipient> NotificationRecipients => Set<MmNotificationRecipient>();
     public DbSet<MmSettings> Settings => Set<MmSettings>();
     public DbSet<MmInventoryItem> InventoryItems => Set<MmInventoryItem>();
     public DbSet<MmInventorySupplier> InventorySuppliers => Set<MmInventorySupplier>();
@@ -218,6 +242,15 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
             .OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmWorkNoticeMember>().HasOne<MmWorkNotice>().WithMany().HasForeignKey(x=>x.NoticeId)
             .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmNotification>().HasOne<MmGroup>().WithMany().HasForeignKey(x=>x.GroupId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmNotification>().HasOne<MmPerson>().WithMany().HasForeignKey(x=>x.CreatedById)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmNotificationRecipient>().HasKey(x=>new{x.NotificationId,x.PersonId});
+        b.Entity<MmNotificationRecipient>().HasOne<MmNotification>().WithMany()
+            .HasForeignKey(x=>x.NotificationId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmNotificationRecipient>().HasOne<MmPerson>().WithMany()
+            .HasForeignKey(x=>x.PersonId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmApiSession>().HasOne<MmPerson>().WithMany().HasForeignKey(x=>x.PersonId)
             .OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmInventoryMovement>().HasOne<MmInventoryItem>().WithMany()
@@ -231,6 +264,8 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
         b.Entity<MmTeamMember>().HasIndex(x=>new{x.TeamId,x.PersonId}).IsUnique();
         b.Entity<MmAssignment>().HasIndex(x=>new{x.GroupId,x.PersonId}).IsUnique();
         b.Entity<MmWorkNoticeMember>().HasIndex(x=>new{x.NoticeId,x.PersonId}).IsUnique();
+        b.Entity<MmNotification>().HasIndex(x=>x.CreatedAtUtc);
+        b.Entity<MmNotificationRecipient>().HasIndex(x=>new{x.PersonId,x.ReadAtUtc});
         b.Entity<MmApproval>().HasIndex(x=>new{x.AttendanceId,x.EngineerId}).IsUnique();
         b.Entity<MmAttendance>().HasIndex(x=>new{x.GroupId,x.WorkDate,x.PublishedAtUtc});
         b.Entity<MmAttendanceLine>().HasIndex(x=>new{x.AttendanceId,x.PersonId}).IsUnique();
