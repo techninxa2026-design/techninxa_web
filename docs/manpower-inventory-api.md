@@ -9,7 +9,7 @@ Manpower administrator access receives `403`; a missing or expired token gets
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/inventory/items?includeArchived=false&q=` | List items; optional search matches product and shop name. |
+| `GET` | `/inventory/items?includeArchived=false&q=` | List items; optional search matches product, supplier name, and supplier address. |
 | `GET` | `/inventory/items/{id}` | Read one item. |
 | `POST` | `/inventory/items` | Create an item using multipart form data. |
 | `PUT` | `/inventory/items/{id}` | Edit item and supplier details using multipart form data. |
@@ -18,12 +18,41 @@ Manpower administrator access receives `403`; a missing or expired token gets
 | `GET` | `/inventory/items/{id}/photo` | Read the private product photo. |
 | `GET` | `/inventory/items/{id}/business-card` | Read the optional private supplier business card. |
 
-Create form fields: `name`, `shopName`, `shopAddress`, `initialQuantity`, required
-`photo`, optional `businessCard`. Update fields: `name`, `shopName`,
-`shopAddress`, optional replacement `photo`, optional replacement `businessCard`,
-`removeBusinessCard` and the latest `rowVersion` from the item response. Images
-must be JPG, PNG or WEBP and no larger than 5 MB. Item details never directly
-change stock.
+Create form fields: `name`, `unitPrice`, `initialQuantity`, required `photo`, and
+either `supplierId` or the backwards-compatible `shopName` and `shopAddress`
+fields. `businessCard` remains optional. Update fields: `name`, `unitPrice`,
+either `supplierId` or `shopName` and `shopAddress`, optional replacement
+`photo`, optional replacement `businessCard`, `removeBusinessCard` and the latest
+`rowVersion` from the item response. Existing Flutter versions may omit
+`unitPrice`; those items return `unitPrice: null` until an administrator records
+the price. New clients should send `unitPrice` as a decimal with up to two places.
+Images must be JPG, PNG or WEBP and no larger than 5 MB. Item details never
+directly change stock.
+
+Item responses include `supplierId`, `supplierName`, `supplierAddress`,
+`unitPrice`, and the legacy `shopName` / `shopAddress` aliases. This lets older
+mobile builds keep working while newer clients use stable supplier IDs.
+
+## Suppliers
+
+All supplier endpoints require the same administrator bearer token as inventory
+items. A supplier profile is unique by normalized name and address. Existing
+inventory rows are linked to supplier profiles by the database migration.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/inventory/suppliers?q=&stock=all&take=300` | Search supplier name/address or linked product name, supplier fields, exact unit price, and exact quantity. `stock` supports `all`, `in-stock`, `out-of-stock`, `archived`, and `no-active-products`; `take` is 1–500. |
+| `GET` | `/inventory/suppliers/{id}?q=&filter=active&take=500` | Read a supplier profile and its products. Product search includes name, supplier fields, exact unit price, and exact quantity. Product `filter` supports `active`, `in-stock`, `out-of-stock`, `archived`, and `all`. |
+| `POST` | `/inventory/suppliers` | Create `{ "name": "...", "address": "..." }`. Duplicate normalized profiles return `409`. |
+| `PUT` | `/inventory/suppliers/{id}` | Update `{ "name": "...", "address": "...", "rowVersion": "..." }`. Existing linked products receive the new supplier name/address; movement snapshots remain unchanged. |
+| `DELETE` | `/inventory/suppliers/{id}` | Delete only when no inventory item or history is linked; otherwise returns `409`. |
+
+Supplier list results include product counts, available units, unpriced product
+count, and estimated stock value in BDT. The estimate multiplies each active
+item's current quantity by its item-level unit price. It is a reference amount,
+not a batch-cost accounting ledger. `estimatedStockValue` is the preferred
+response field; `inventoryValue` is kept as an alias. This contract is ready
+for the Flutter supplier directory and detail screens.
 
 ## Stock ledger
 

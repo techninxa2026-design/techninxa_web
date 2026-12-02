@@ -108,17 +108,25 @@ public sealed partial class ManpowerController : Controller
 
     [HttpGet("")]
     public async Task<IActionResult> Index(string tab="home",Guid? groupId=null,DateTime? date=null,
-        string? q=null,string? month=null,bool archived=false,Guid? editItem=null,string? inventorySearch=null) {
+        string? q=null,string? month=null,bool archived=false,Guid? editItem=null,string? inventorySearch=null,
+        Guid? supplierId=null,string? supplierSearch=null,string? supplierStockFilter=null,
+        string? supplierProductSearch=null,string? supplierProductFilter=null) {
         if(!SignedIn)return RedirectToAction("Login");
-        if((tab??"").StartsWith("inventory",StringComparison.OrdinalIgnoreCase)&&!Admin)return Denied();
-        var page=await LoadPage(tab,groupId,date,q,month,archived,editItem,inventorySearch);
+        if(((tab??"").StartsWith("inventory",StringComparison.OrdinalIgnoreCase)||
+            string.Equals(tab,"suppliers",StringComparison.OrdinalIgnoreCase))&&!Admin)return Denied();
+        var page=await LoadPage(tab,groupId,date,q,month,archived,editItem,inventorySearch,
+            supplierId,supplierSearch,supplierStockFilter,supplierProductSearch,supplierProductFilter);
         return View("Index",page);
     }
     private async Task<ManpowerPage> LoadPage(string tab,Guid? groupId,DateTime? date,string? query,string? month,
-        bool archived=false,Guid? editItem=null,string? inventorySearch=null) {
+        bool archived=false,Guid? editItem=null,string? inventorySearch=null,Guid? supplierId=null,
+        string? supplierSearch=null,string? supplierStockFilter=null,string? supplierProductSearch=null,
+        string? supplierProductFilter=null) {
         var p=new ManpowerPage{Admin=Admin,SiteAdmin=SiteAdmin,UserId=UserId,Tab=(tab??"home").ToLowerInvariant(),SelectedGroupId=groupId,
             Date=(date??DateTime.Today).Date,Search=query??"",InventoryArchivedView=archived,
-            EditInventoryItemId=editItem,InventorySearch=inventorySearch??""};
+            EditInventoryItemId=editItem,InventorySearch=inventorySearch??"",
+            SupplierSearch=supplierSearch??"",SupplierStockFilter=NormalizeSupplierFilter(supplierStockFilter),
+            SupplierProductSearch=supplierProductSearch??"",SupplierProductFilter=NormalizeSupplierProductFilter(supplierProductFilter)};
         p.People=Admin?await db.People.OrderBy(x=>x.Name).ToListAsync():
             await db.People.Where(x=>x.IsActive&&x.DeletedAtUtc==null).OrderBy(x=>x.Name).ToListAsync();
         p.TeamMembers=await db.TeamMembers.ToListAsync();
@@ -150,14 +158,35 @@ public sealed partial class ManpowerController : Controller
         p.Month=DateTime.TryParseExact(month??"", "yyyy-MM",CultureInfo.InvariantCulture,
             DateTimeStyles.None,out var parsed)?parsed:DateTime.Today;
         if(p.Admin && (p.Tab is "inventory" or "inventory-items")) {
+            if(p.Tab=="inventory-items")
+                p.InventorySuppliers=await inventory.GetSuppliersAsync(null,"all",500,HttpContext.RequestAborted);
             p.InventoryItems=await inventory.GetItemsAsync(archived || editItem.HasValue || p.Tab=="inventory",
                 p.InventorySearch,HttpContext.RequestAborted);
             p.InventoryMovements=await inventory.GetRecentMovementsAsync(take:100,ct:HttpContext.RequestAborted);
             p.OpenInventoryIssues=await inventory.GetOpenIssuesAsync(take:100,ct:HttpContext.RequestAborted);
         }
+        if(p.Admin && p.Tab=="suppliers") {
+            p.InventorySuppliers=await inventory.GetSuppliersAsync(p.SupplierSearch,
+                p.SupplierStockFilter,300,HttpContext.RequestAborted);
+            if(supplierId is Guid selectedId) {
+                p.SelectedInventorySupplierSummary=await inventory.GetSupplierSummaryAsync(selectedId,HttpContext.RequestAborted);
+                p.SelectedInventorySupplier=p.SelectedInventorySupplierSummary?.Supplier;
+                if(p.SelectedInventorySupplier is not null)
+                    p.SupplierInventoryItems=await inventory.GetSupplierItemsAsync(selectedId,
+                        p.SupplierProductSearch,p.SupplierProductFilter,500,HttpContext.RequestAborted);
+            }
+        }
         if(groupId!=null&&!p.Groups.Any(g=>g.Id==groupId))p.SelectedGroupId=null;
         return p;
     }
+    private static string NormalizeSupplierFilter(string? value) => value?.Trim().ToLowerInvariant() switch {
+        "in-stock"=>"in-stock","out-of-stock"=>"out-of-stock","archived"=>"archived",
+        "no-active-products"=>"no-active-products",_=>"all"
+    };
+    private static string NormalizeSupplierProductFilter(string? value) => value?.Trim().ToLowerInvariant() switch {
+        "all"=>"all","archived"=>"archived","in-stock"=>"in-stock",
+        "out-of-stock"=>"out-of-stock",_=>"active"
+    };
     [HttpPost("workers/save")]
     public async Task<IActionResult> SaveWorker(Guid? id,string name,string username,decimal? hourlyRate,string? password,string? requestedRole,string? returnTab) {
         if(!Admin)return Denied();

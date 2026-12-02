@@ -1,4 +1,5 @@
 @using Techninxa.Manpower
+@using System.Globalization
 @model ManpowerPage
 @{
     var activeItems = Model.InventoryItems.Where(item => !item.IsArchived).ToList();
@@ -25,7 +26,10 @@
     <section class="mi-page-intro">
         <div><p class="mi-eyebrow">ADMIN / INVENTORY CONTROL</p><h2>Product register</h2>
             <p>Manage item details and supplier records. Stock changes are recorded separately in the movement ledger.</p></div>
-        <a class="mi-primary-link" href="/manpower?tab=inventory">Open stock overview <span aria-hidden="true">↗</span></a>
+        <div class="mi-intro-actions">
+            <a class="mi-primary-link" href="/manpower?tab=suppliers">Open supplier directory <span aria-hidden="true">↗</span></a>
+            <a class="mi-primary-link" href="/manpower?tab=inventory">Open stock overview <span aria-hidden="true">↗</span></a>
+        </div>
     </section>
 
     <div class="mi-register-layout">
@@ -57,10 +61,24 @@
                             <input name="initialQuantity" type="number" min="0" max="1000000" step="1" value="0" required/>
                             <small>Enter the quantity currently held by the company.</small></label>
                     }
-                    <label class="mi-field">Supplier shop name <span aria-hidden="true">*</span>
-                        <input name="shopName" value="@edited?.ShopName" maxlength="160" autocomplete="organization" required placeholder="Shop or supplier name"/></label>
-                    <label class="mi-field">Shop address <span aria-hidden="true">*</span>
-                        <textarea name="shopAddress" rows="3" maxlength="500" required placeholder="Full shop address">@edited?.ShopAddress</textarea></label>
+                    <label class="mi-field">Supplier name <span aria-hidden="true">*</span>
+                        <input name="shopName" value="@edited?.ShopName" maxlength="160" autocomplete="organization" list="mi-supplier-suggestions" required placeholder="Shop or supplier name"/></label>
+                    <label class="mi-field">Supplier address <span aria-hidden="true">*</span>
+                        <textarea name="shopAddress" rows="3" maxlength="500" required placeholder="Full supplier address">@edited?.ShopAddress</textarea></label>
+                    <label class="mi-field">Unit price (BDT) <span aria-hidden="true">*</span>
+                        <input name="unitPrice" type="number" min="0" max="9999999999999999.99" step="0.01"
+                            value="@(edited?.UnitPrice?.ToString("0.00", CultureInfo.InvariantCulture))" required placeholder="0.00"/>
+                        <small>The purchase price for one unit. Existing unpriced items remain marked as not recorded.</small></label>
+                    @if (Model.InventorySuppliers.Count > 0)
+                    {
+                        <datalist id="mi-supplier-suggestions">
+                            @foreach (var supplier in Model.InventorySuppliers)
+                            {
+                                <option value="@supplier.Supplier.Name"></option>
+                            }
+                        </datalist>
+                        <p class="mi-form-footnote">Use the same supplier name and address to keep products under one supplier profile. <a href="/manpower?tab=suppliers">Manage supplier profiles</a>.</p>
+                    }
                     <div class="mi-upload-grid">
                         <label class="mi-upload" data-mi-upload>
                             <span class="mi-upload-preview">
@@ -119,7 +137,7 @@
                             else if (item.QuantityOnHand == 0) { <span class="mi-status empty">Out of stock</span> }
                             else { <span class="mi-status available">Active</span> }
                         </div><p>@item.ShopName · @item.ShopAddress</p>
-                        <small>@(item.QuantityOnHand.ToString("N0")) available</small></div>
+                        <small>@(item.QuantityOnHand.ToString("N0")) available · @(item.UnitPrice is decimal price ? price.ToString("N2", CultureInfo.InvariantCulture) + " BDT / unit" : "Unit price not recorded")</small></div>
                         <div class="mi-item-actions">
                             @if (item.BusinessCardFileName is not null) { <a class="mi-icon-action" href="/manpower/inventory/items/@item.Id/business-card" target="_blank" rel="noopener">Business card</a> }
                             @if (!item.IsArchived) { <a class="mi-icon-action" href="/manpower?tab=inventory-items&amp;editItem=@item.Id">Edit details</a> }
@@ -145,7 +163,10 @@ else
     <section class="mi-page-intro">
         <div><p class="mi-eyebrow">ADMIN / STOCK CONTROL</p><h2>Know what is available.</h2>
             <p>Record receipts, issue items to a person, then reconcile corrections, usage and returns. Every change keeps its history.</p></div>
-        <a class="mi-primary-link" href="/manpower?tab=inventory-items">Manage item register <span aria-hidden="true">↗</span></a>
+        <div class="mi-intro-actions">
+            <a class="mi-primary-link" href="/manpower?tab=suppliers">Supplier directory <span aria-hidden="true">↗</span></a>
+            <a class="mi-primary-link" href="/manpower?tab=inventory-items">Manage item register <span aria-hidden="true">↗</span></a>
+        </div>
     </section>
 
     <div class="mi-metrics" aria-label="Inventory summary">
@@ -170,7 +191,9 @@ else
                 <article class="mi-stock-row">
                     <img class="mi-item-thumb" src="/manpower/inventory/items/@item.Id/photo" alt="" loading="lazy"/>
                     <div class="mi-stock-product"><div class="mi-item-title"><h4>@item.Name</h4><span class="mi-status @(item.QuantityOnHand > 0 ? "available" : "empty")">@(item.QuantityOnHand > 0 ? "Available" : "Out of stock")</span></div>
-                        <p>@item.ShopName · @item.ShopAddress</p><a class="mi-subtle-link" href="/manpower?tab=inventory-items&amp;editItem=@item.Id">View supplier details</a></div>
+                        <p>@item.ShopName · @item.ShopAddress</p>
+                        <small class="mi-stock-price">@(item.UnitPrice is decimal unitPrice ? unitPrice.ToString("N2", CultureInfo.InvariantCulture) + " BDT / unit" : "Unit price not recorded")</small>
+                        <a class="mi-subtle-link" href="/manpower?tab=suppliers&amp;supplierId=@item.SupplierId">Open supplier profile</a></div>
                     <div class="mi-quantity"><b>@item.QuantityOnHand.ToString("N0")</b><small>on hand</small></div>
                     <details class="mi-actions"><summary>Update stock</summary><div class="mi-action-popover">
                         <form action="/manpower/inventory/stock/receive" method="post" class="mi-compact-form">@Html.AntiForgeryToken()

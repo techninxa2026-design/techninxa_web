@@ -136,12 +136,27 @@ public sealed class MmSettings {
 public sealed class MmInventoryItem {
     [Key] public Guid Id { get; set; } = Guid.NewGuid();
     [MaxLength(160)] public string Name { get; set; } = "";
+    public Guid? SupplierId { get; set; }
+    public MmInventorySupplier? Supplier { get; set; }
     [MaxLength(40)] public string PhotoFileName { get; set; } = "";
     [MaxLength(160)] public string ShopName { get; set; } = "";
     [MaxLength(500)] public string ShopAddress { get; set; } = "";
     [MaxLength(40)] public string? BusinessCardFileName { get; set; }
+    [Column(TypeName="decimal(18,2)")] public decimal? UnitPrice { get; set; }
     public int QuantityOnHand { get; set; }
     public bool IsArchived { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+    [Timestamp] public byte[] RowVersion { get; set; } = [];
+}
+
+[Table("MmInventorySuppliers")]
+public sealed class MmInventorySupplier {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    [MaxLength(160)] public string Name { get; set; } = "";
+    [MaxLength(160)] public string NormalizedName { get; set; } = "";
+    [MaxLength(500)] public string NormalizedAddress { get; set; } = "";
+    [MaxLength(500)] public string Address { get; set; } = "";
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
     [Timestamp] public byte[] RowVersion { get; set; } = [];
@@ -184,6 +199,7 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
     public DbSet<MmWorkNoticeMember> WorkNoticeMembers => Set<MmWorkNoticeMember>();
     public DbSet<MmSettings> Settings => Set<MmSettings>();
     public DbSet<MmInventoryItem> InventoryItems => Set<MmInventoryItem>();
+    public DbSet<MmInventorySupplier> InventorySuppliers => Set<MmInventorySupplier>();
     public DbSet<MmInventoryMovement> InventoryMovements => Set<MmInventoryMovement>();
     protected override void OnModelCreating(ModelBuilder b) {
         // Explicit relationships ensure EF inserts parents before their children.
@@ -206,6 +222,8 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
             .OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmInventoryMovement>().HasOne<MmInventoryItem>().WithMany()
             .HasForeignKey(x=>x.ItemId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmInventoryItem>().HasOne(x=>x.Supplier).WithMany()
+            .HasForeignKey(x=>x.SupplierId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmInventoryMovement>().HasOne<MmInventoryMovement>().WithMany()
             .HasForeignKey(x=>x.RelatedMovementId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmApiSession>().HasIndex(x=>x.TokenHash).IsUnique();
@@ -217,6 +235,8 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
         b.Entity<MmAttendance>().HasIndex(x=>new{x.GroupId,x.WorkDate,x.PublishedAtUtc});
         b.Entity<MmAttendanceLine>().HasIndex(x=>new{x.AttendanceId,x.PersonId}).IsUnique();
         b.Entity<MmInventoryItem>().HasIndex(x=>new{x.IsArchived,x.Name});
+        b.Entity<MmInventorySupplier>().HasIndex(x=>new{x.NormalizedName,x.NormalizedAddress}).IsUnique();
+        b.Entity<MmInventoryItem>().HasIndex(x=>x.SupplierId);
         b.Entity<MmInventoryMovement>().HasIndex(x=>new{x.ItemId,x.CreatedAtUtc});
         b.Entity<MmInventoryMovement>().HasIndex(x=>x.RelatedMovementId);
         b.Entity<MmInventoryMovement>().HasIndex(x=>x.IdempotencyKey).IsUnique()

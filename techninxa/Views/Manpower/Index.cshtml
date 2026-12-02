@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 15483)
+Total output lines: 578
+
 @using Techninxa.Manpower
 @using System.Globalization
 @model ManpowerPage
@@ -20,7 +23,7 @@
 <meta name="theme-color" content="#081B2F"/><title>Cytech Manpower · Workforce Operations</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet"/>
 <link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/><link rel="stylesheet" href="/css/manpower-design.css"/><link rel="stylesheet" href="/css/manpower-ux.css"/><link rel="stylesheet" href="/css/manpower-crm.css"/><link rel="stylesheet" href="/css/manpower-modern.css?v=20261202.1"/>
-@if(tab=="inventory"||tab=="inventory-items"){<link rel="stylesheet" href="/css/manpower-inventory.css?v=20261202.1"/>}
+@if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<link rel="stylesheet" href="/css/manpower-inventory.css?v=20261202.2"/>}
 </head>
 <body>
 <div class="mm-shell">
@@ -38,6 +41,7 @@
     <a class="@(tab=="records"?"active":"")" href="/manpower?tab=records"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9L15 3H9Z"/><path d="M15 3v6h6M7 14h10M7 18h6"/></svg></span> <span>Attendance records</span></a>
     <a class="@(tab=="inventory"?"active":"")" href="/manpower?tab=inventory"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 9-4 9 4-9 4-9-4Z"/><path d="M3 7v10l9 4 9-4V7M12 11v10M7.5 5 16.5 9"/></svg></span> <span>Stock overview</span></a>
     <a class="@(tab=="inventory-items"?"active":"")" href="/manpower?tab=inventory-items"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/><path d="M3 7v14h14"/></svg></span> <span>Item register</span></a>
+    <a class="@(tab=="suppliers"?"active":"")" href="/manpower?tab=suppliers"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-5h6v5M8 9h.01M12 9h.01M16 9h.01"/></svg></span> <span>Suppliers</span></a>
   } else if(Model.HasEngineerRole){
     <a class="@(tab=="approvals"?"active":"")" href="/manpower?tab=approvals"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><path d="m4 12 5 5L20 6"/><circle cx="12" cy="12" r="10"/></svg></span> <span>Approvals <strong class="mm-nav-count">@Model.Pending.Count()</strong></span></a>
   }
@@ -48,7 +52,7 @@
 <main class="mm-content">
  <form id="mm-global-antiforgery" hidden aria-hidden="true">@Html.AntiForgeryToken()</form>
  <header class="mm-top">
-  <div><p class="mm-eyebrow">CYTECH / OPERATIONS</p><h1>@(tab switch {"groups"=>"Group workspaces","notices"=>"Public notices","teams"=>"Team management","users"=>"Users & roles","accounts"=>"Accounts & payroll","records"=>"Attendance records","inventory"=>"Stock overview","inventory-items"=>"Inventory item register","approvals"=>"Engineering approvals","profile"=>"My profile",_=>"Workspace overview"})</h1></div>
+ <div><p class="mm-eyebrow">CYTECH / OPERATIONS</p><h1>@(tab switch {"groups"=>"Group workspaces","notices"=>"Public notices","teams"=>"Team management","users"=>"Users & roles","accounts"=>"Accounts & payroll","records"=>"Attendance records","inventory"=>"Stock overview","inventory-items"=>"Inventory item register","suppliers"=>"Supplier directory","approvals"=>"Engineering approvals","profile"=>"My profile",_=>"Workspace overview"})</h1></div>
   <a class="mm-user" title="Open your Manpower profile" href="/manpower?tab=profile"><span class="mm-avatar">@((username.Length>0?username[..1]:"C").ToUpperInvariant())</span><span><b>@username</b><small>@roleLabel</small></span></a>
  </header>
  @if(TempData["Error"] is string err){<div role="alert" class="mm-alert error">@err</div>}
@@ -75,6 +79,7 @@
    <a class="mm-tile" href="/manpower?tab=accounts"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M7 15h4"/></svg></span><b>Monthly accounts</b><small>Hours · Overtime · Gross wages</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
    <a class="mm-tile" href="/manpower?tab=records"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 3h9l5 5v13H6V3Z"/><path d="M15 3v6h5M9 13h8M9 17h6"/></svg></span><b>Attendance archive</b><small>Daily reports · Work Permit evidence</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
    <a class="mm-tile" href="/manpower?tab=inventory"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 9-4 9 4-9 4-9-4Z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/></svg></span><b>Company inventory</b><small>Available stock · Issues · Returns</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
+   <a class="mm-tile" href="/manpower?tab=suppliers"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-5h6v5M8 9h.01M12 9h.01M16 9h.01"/></svg></span><b>Supplier directory</b><small>Contacts · Products · Unit prices</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
    }
   </div>
   <h3 class="mm-heading">Latest attendance activity</h3>
@@ -245,63 +250,7 @@
         </tbody></table></div>
        </details>
        @if(Model.CanApprove(a)){
-        <form action="/manpower/attendance/approve" method="post" onsubmit="return confirm('Have you checked the attendance and Work Permit? Your approval is recorded.')">@Html.AntiForgeryToken()
-         <input type="hidden" name="reportId" value="@a.Id"/><button class="mm-button">✓ Engineer approve attendance</button></form>
-       }
-      </article>
-     }
-
-    </section>
-    <section id="mm-issues" class="mm-card mm-workspace-panel" role="tabpanel" aria-labelledby="mm-tab-issues" tabindex="-1">
-     <div class="mm-panel-heading"><div><p class="mm-eyebrow">SITE OPERATIONS</p><h3>Engineer complaints</h3><p class="mm-muted">Track issues, owners and progress without losing the conversation.</p></div></div>
-     @if(!Model.GroupComplaints(selected.Id).Any()){
-      <div class="mm-panel-empty"><span aria-hidden="true">✓</span><b>No issues reported</b><p>Engineering issues raised by this group will appear here.</p></div>
-     }
-     @if(Model.CanComplain(selected.Id)){<form action="/manpower/groups/complaint" method="post" class="mm-form">@Html.AntiForgeryToken()
-      <input name="groupId" type="hidden" value="@selected.Id"/>
-      <label>Report an issue<textarea name="text" rows="3" maxlength="3000" required></textarea></label><button class="mm-button">Publish highlighted complaint</button></form>}
-     @foreach(var c in Model.GroupComplaints(selected.Id)){<article class="mm-complaint-item">
-      <div class="mm-row"><b>⚠ @Model.Name(c.AuthorId)</b><span class="mm-pill @(c.Status=="Resolved"?"green":"red")">@c.Status</span></div><p>@c.Text</p>
-      @if(Model.CanPublish(selected.Id)){<form action="/manpower/groups/complaint-status" method="post" class="mm-row">@Html.AntiForgeryToken()
-       <input name="groupId" type="hidden" value="@selected.Id"/><input name="complaintId" type="hidden" value="@c.Id"/>
-       <select name="status" aria-label="Complaint status for @Model.Name(c.AuthorId)"><option selected="@(c.Status=="Open")">Open</option><option selected="@(c.Status=="Under Review")">Under Review</option><option selected="@(c.Status=="Resolved")">Resolved</option></select><button class="mm-button small">Update status</button>
-      </form>}
-     </article>}
-    </section>
-    <section id="mm-people" class="mm-card mm-workspace-panel" role="tabpanel" aria-labelledby="mm-tab-people" tabindex="-1">
-     <div class="mm-panel-heading"><div><p class="mm-eyebrow">GROUP ACCESS</p><h3>Assigned people</h3><p class="mm-muted">Manage the workers and group-specific roles for this site.</p></div></div>
-     @if(!Model.GroupMembers(selected.Id).Any()){
-       <div class="mm-panel-empty"><span aria-hidden="true">♧</span><b>No crew assigned yet</b><p>Assign people to this group to enable official attendance and collaboration.</p></div>
-     }
-     @foreach(var a in Model.GroupMembers(selected.Id)){<div class="mm-member-row"><span class="mm-avatar">@Model.Name(a.PersonId)[..1]</span><div><b>@Model.Name(a.PersonId)</b><small>@a.Role · Assigned @a.AssignedOn.ToString("dd MMM yyyy")</small></div></div>}
-     <div class="mm-people-admin">    @if(Model.Admin){
-     <details class="mm-card"><summary>Edit group settings</summary>
-      <form action="/manpower/groups/save" method="post" enctype="multipart/form-data" class="mm-form">@Html.AntiForgeryToken()
-       <input name="id" type="hidden" value="@selected.Id"/>
-       <label>Group name<input name="name" required value="@selected.Name" maxlength="140"/></label>
-       <label>Description<textarea name="description" rows="2" maxlength="1000">@selected.Description</textarea></label>
-       <label>Replace image<input name="image" type="file" accept="image/png,image/jpeg,image/webp"/></label>
-       <button class="mm-button">Update group</button></form>
-      <form action="/manpower/groups/archive" method="post" onsubmit="return confirm('Archive this group? Historic attendance is preserved.')">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@selected.Id"/><button class="mm-button secondary">Archive group</button></form>
-     </details>
-     <details class="mm-card"><summary>Assign team members and roles</summary>
-      <form action="/manpower/groups/assign" method="post" class="mm-form">@Html.AntiForgeryToken()
-       <input type="hidden" name="groupId" value="@selected.Id"/>
-       <fieldset class="mm-member-picker" data-mm-member-picker data-mm-require-member>
-         <legend>Choose team members</legend>
-         <div class="mm-picker-toolbar"><label class="mm-picker-search">Search workers<input type="search" data-mm-picker-search placeholder="Find a name or username" autocomplete="off"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
-         <div class="mm-checkboxes mm-picker-options">
-          @foreach(var worker in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null&&workerIds.Contains(p.Id))){<label class="mm-check mm-picker-option"><input type="checkbox" name="personIds" value="@worker.Id"/><span><b>@worker.Name</b><small>@worker.Username</small></span></label>}
-         </div>
-         <p class="mm-picker-feedback" data-mm-picker-feedback role="status">Tap each worker to include them. No keyboard shortcuts needed.</p>
-        </fieldset>
-       <label>Role<select name="role"><option value="member">Member</option><option value="engineer">Engineer</option><option value="supervisor">Supervisor</option></select></label>
-       <label>Assigned on<input name="assignedOn" type="date" required value="@DateTime.Today.ToString("yyyy-MM-dd")"/></label>
-       <button class="mm-button">Assign member</button></form>
-      <div class="mm-divider"></div>
-      @foreach(var gm in Model.GroupMembers(selected.Id)){
-       <div class="mm-member-row"><span><b>@Model.Name(gm.PersonId)</b> <small>@gm.Role · @gm.AssignedOn.ToString("dd MMM yyyy")</small></span>
-        <form action="/manpower/groups/unassign" method="post">@Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="personId" value="@gm.PersonId"/><button class="mm-link red-text">Remove</button></form>
+        <form action="/manpower/attendance/approve" method="post" onsubmit="return confirm('Have you checked the at…1483 tokens truncated…d" value="@gm.PersonId"/><button class="mm-link red-text">Remove</button></form>
        </div>
       }
      </details>
@@ -500,6 +449,9 @@
  @if((tab=="inventory"||tab=="inventory-items")&&Model.Admin){
   @await Html.PartialAsync("_Inventory",Model)
  }
+ @if(tab=="suppliers"&&Model.Admin){
+  @await Html.PartialAsync("_Suppliers",Model)
+ }
  @if(tab=="users"&&Model.Admin){
   @await Html.PartialAsync("_Users",Model)
  }
@@ -569,5 +521,5 @@
  }
 </main></div>
 <script src="/js/manpower.js?v=20261202.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261202.1" defer></script>
-@if(tab=="inventory"||tab=="inventory-items"){<script src="/js/manpower-inventory.js?v=20261202.1" defer></script>}
+@if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<script src="/js/manpower-inventory.js?v=20261202.2" defer></script>}
 </body></html>

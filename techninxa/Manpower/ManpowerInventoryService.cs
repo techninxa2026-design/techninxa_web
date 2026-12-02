@@ -1,4 +1,6 @@
 using System.Data;
+using System.Globalization;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 
 namespace Techninxa.Manpower;
@@ -29,6 +31,16 @@ public sealed record MmInventoryIssueSummary(
     int UsedQuantity,
     int ReturnedQuantity,
     int RemainingQuantity);
+public sealed record MmInventorySupplierSummary(
+    MmInventorySupplier Supplier,
+    int ProductCount,
+    int ActiveProductCount,
+    int InStockProductCount,
+    int OutOfStockProductCount,
+    int ArchivedProductCount,
+    int UnpricedProductCount,
+    long UnitsOnHand,
+    decimal InventoryValue);
 
 /// <summary>
 /// Keeps the stock balance and the audit ledger in one serializable transaction.
@@ -46,9 +58,176 @@ public sealed class ManpowerInventoryService(ManpowerDbContext db)
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();
-            q = q.Where(item => item.Name.Contains(term) || item.ShopName.Contains(term));
+            q = q.Where(item => item.Name.Contains(term) || item.ShopName.Contains(term) ||
+                item.ShopAddress.Contains(term));
         }
         return await q.OrderBy(item => item.IsArchived).ThenBy(item => item.Name).ToListAsync(ct);
+    }
+
+    public async Task<List<MmInventorySupplierSummary>> GetSuppliersAsync(
+        string? search, string? stockFilter = null, int take = 300, CancellationToken ct = default)
+    {
+        var q = db.InventorySuppliers.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            var hasPrice = decimal.TryParse(term, NumberStyles.Number, CultureInfo.InvariantCulture, out var price);
+            var hasQuantity = int.TryParse(term, NumberStyles.None, CultureInfo.InvariantCulture, out var quantity);
+            q = q.Where(supplier => supplier.Name.Contains(term) || supplier.Address.Contains(term) ||
+                db.InventoryItems.Any(item => item.SupplierId == supplier.Id &&
+                    (item.Name.Contains(term) || item.ShopName.Contains(term) || item.ShopAddress.Contains(term) ||
+                     hasPrice && item.UnitPrice == price || hasQuantity && item.QuantityOnHand == quantity)));
+        }
+
+        switch ((stockFilter ?? "all").Trim().ToLowerInvariant())
+        {
+            case "in-stock":
+                q = q.Where(supplier => db.InventoryItems.Any(item => item.SupplierId == supplier.Id &&
+                    !item.IsArchived && item.QuantityOnHand > 0));
+                break;
+            case "out-of-stock":
+                q = q.Where(supplier => db.InventoryItems.Any(item => item.SupplierId == supplier.Id &&
+                    !item.IsArchived && item.QuantityOnHand == 0));
+                break;
+            case "archived":
+                q = q.Where(supplier => db.InventoryItems.Any(item => item.SupplierId == supplier.Id && item.IsArchived));
+                break;
+            case "no-active-products":
+                q = q.Where(supplier => !db.InventoryItems.Any(item => item.SupplierId == supplier.Id && !item.IsArchived));
+                break;
+        }
+
+        take = Math.Clamp(take, 1, 500);
+        return await q.OrderBy(supplier => supplier.Name).ThenBy(supplier => supplier.Address)
+            .Select(supplier => new MmInventorySupplierSummary(
+                supplier,
+                db.InventoryItems.Count(item => item.SupplierId == supplier.Id),
+                db.InventoryItems.Count(item => item.SupplierId == supplier.Id && !item.IsArchived),
+                db.InventoryItems.Count(item => item.SupplierId == supplier.Id && !item.IsArchived && item.QuantityOnHand > 0),
+                db.InventoryItems.Count(item => item.SupplierId == supplier.Id && !item.IsArchived && item.QuantityOnHand == 0),
+                db.InventoryItems.Count(item => item.SupplierId == supplier.Id && item.IsArchived),
+                db.InventoryItems.Count(item => item.SupplierId == supplier.Id && !item.IsArchived && item.UnitPrice == null),
+                db.InventoryItems.Where(item => item.SupplierId == supplier.Id && !item.IsArchived)
+                    .Sum(item => (long?)item.QuantityOnHand) ?? 0,
+                db.InventoryItems.Where(item => item.SupplierId == supplier.Id && !item.IsArchived)
+                    .Sum(item => (decimal?)(item.UnitPrice * item.QuantityOnHand)) ?? 0m))
+            .Take(take).ToListAsync(ct);
+    }
+
+    public Task<MmInventorySupplier?> GetSupplierAsync(Guid id, CancellationToken ct = default) =>
+        db.InventorySuppliers.AsNoTracking().SingleOrDefaultAsync(supplier => supplier.Id == id, ct);
+
+    public Task<MmInventorySupplierSummary?> GetSupplierSummaryAsync(Guid id, CancellationToken ct = default) =>
+        db.InventorySuppliers.AsNoTracking().Where(row => row.Id == id)
+            .Select(row => new MmInventorySupplierSummary(
+                row,
+                db.InventoryItems.Count(item => item.SupplierId == row.Id),
+                db.InventoryItems.Count(item => item.SupplierId == row.Id && !item.IsArchived),
+                db.InventoryItems.Count(item => item.SupplierId == row.Id && !item.IsArchived && item.QuantityOnHand > 0),
+                db.InventoryItems.Count(item => item.SupplierId == row.Id && !item.IsArchived && item.QuantityOnHand == 0),
+                db.InventoryItems.Count(item => item.SupplierId == row.Id && item.IsArchived),
+                db.InventoryItems.Count(item => item.SupplierId == row.Id && !item.IsArchived && item.UnitPrice == null),
+                db.InventoryItems.Where(item => item.SupplierId == row.Id && !item.IsArchived)
+                    .Sum(item => (long?)item.QuantityOnHand) ?? 0,
+                db.InventoryItems.Where(item => item.SupplierId == row.Id && !item.IsArchived)
+                    .Sum(item => (decimal?)(item.UnitPrice * item.QuantityOnHand)) ?? 0m))
+            .SingleOrDefaultAsync(ct);
+
+    public async Task<List<MmInventoryItem>> GetSupplierItemsAsync(
+        Guid supplierId, string? search, string? filter = "active", int take = 500,
+        CancellationToken ct = default)
+    {
+        var q = db.InventoryItems.AsNoTracking().Where(item => item.SupplierId == supplierId);
+        switch ((filter ?? "active").Trim().ToLowerInvariant())
+        {
+            case "archived": q = q.Where(item => item.IsArchived); break;
+            case "in-stock": q = q.Where(item => !item.IsArchived && item.QuantityOnHand > 0); break;
+            case "out-of-stock": q = q.Where(item => !item.IsArchived && item.QuantityOnHand == 0); break;
+            case "all": break;
+            default: q = q.Where(item => !item.IsArchived); break;
+        }
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            var hasPrice = decimal.TryParse(term, NumberStyles.Number, CultureInfo.InvariantCulture, out var price);
+            var hasQuantity = int.TryParse(term, NumberStyles.None, CultureInfo.InvariantCulture, out var quantity);
+            q = q.Where(item => item.Name.Contains(term) || item.ShopName.Contains(term) ||
+                item.ShopAddress.Contains(term) || hasPrice && item.UnitPrice == price ||
+                hasQuantity && item.QuantityOnHand == quantity);
+        }
+        return await q.OrderBy(item => item.IsArchived).ThenBy(item => item.Name)
+            .Take(Math.Clamp(take, 1, 500)).ToListAsync(ct);
+    }
+
+    public async Task<MmInventorySupplier> CreateSupplierAsync(
+        string name, string address, CancellationToken ct = default)
+    {
+        name = Required(name, "Supplier name", 2, 160);
+        address = Required(address, "Supplier address", 3, 500);
+        var (normalizedName, normalizedAddress) = NormalizeSupplier(name, address);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        if (await db.InventorySuppliers.AnyAsync(supplier => supplier.NormalizedName == normalizedName &&
+                supplier.NormalizedAddress == normalizedAddress, ct))
+            throw new InventoryRuleException("This supplier and address are already registered.", InventoryProblemKind.Conflict);
+
+        var now = DateTime.UtcNow;
+        var supplier = new MmInventorySupplier
+        {
+            Name = name, NormalizedName = normalizedName,
+            Address = address, NormalizedAddress = normalizedAddress,
+            CreatedAtUtc = now, UpdatedAtUtc = now
+        };
+        db.InventorySuppliers.Add(supplier);
+        await SaveAsync(ct);
+        await tx.CommitAsync(ct);
+        return supplier;
+    }
+
+    public async Task<MmInventorySupplier> UpdateSupplierAsync(
+        Guid id, string name, string address, byte[]? expectedVersion, CancellationToken ct = default)
+    {
+        name = Required(name, "Supplier name", 2, 160);
+        address = Required(address, "Supplier address", 3, 500);
+        if (expectedVersion is not { Length: > 0 })
+            throw new InventoryRuleException("Refresh this supplier before saving changes.", InventoryProblemKind.Conflict);
+
+        var (normalizedName, normalizedAddress) = NormalizeSupplier(name, address);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        var supplier = await db.InventorySuppliers.SingleOrDefaultAsync(row => row.Id == id, ct)
+            ?? throw new InventoryRuleException("Supplier not found.", InventoryProblemKind.NotFound);
+        if (await db.InventorySuppliers.AnyAsync(row => row.Id != id &&
+                row.NormalizedName == normalizedName && row.NormalizedAddress == normalizedAddress, ct))
+            throw new InventoryRuleException("Another supplier already uses this name and address.", InventoryProblemKind.Conflict);
+
+        db.Entry(supplier).Property(row => row.RowVersion).OriginalValue = expectedVersion;
+        supplier.Name = name;
+        supplier.NormalizedName = normalizedName;
+        supplier.Address = address;
+        supplier.NormalizedAddress = normalizedAddress;
+        supplier.UpdatedAtUtc = DateTime.UtcNow;
+        await SaveAsync(ct);
+
+        // Keep the legacy item columns current for already released Flutter clients.
+        var updatedAt = supplier.UpdatedAtUtc;
+        await db.InventoryItems.Where(item => item.SupplierId == id)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(item => item.ShopName, name)
+                .SetProperty(item => item.ShopAddress, address)
+                .SetProperty(item => item.UpdatedAtUtc, updatedAt), ct);
+        await tx.CommitAsync(ct);
+        return supplier;
+    }
+
+    public async Task DeleteSupplierAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        var supplier = await db.InventorySuppliers.SingleOrDefaultAsync(row => row.Id == id, ct)
+            ?? throw new InventoryRuleException("Supplier not found.", InventoryProblemKind.NotFound);
+        if (await db.InventoryItems.AnyAsync(item => item.SupplierId == id, ct))
+            throw new InventoryRuleException("This supplier has inventory history. Keep the supplier profile and remove or archive its products first.", InventoryProblemKind.Conflict);
+        db.InventorySuppliers.Remove(supplier);
+        await SaveAsync(ct);
+        await tx.CommitAsync(ct);
     }
 
     public Task<List<MmInventoryMovement>> GetRecentMovementsAsync(
@@ -96,20 +275,21 @@ public sealed class ManpowerInventoryService(ManpowerDbContext db)
     public async Task<MmInventoryItem> CreateItemAsync(
         string name, string shopName, string shopAddress, int initialQuantity,
         string photoFileName, string? businessCardFileName, Guid? actorId, string actorName,
-        CancellationToken ct = default)
+        CancellationToken ct = default, decimal? unitPrice = null, Guid? supplierId = null)
     {
         name = Required(name, "Product name", 2, 160);
-        shopName = Required(shopName, "Shop name", 2, 160);
-        shopAddress = Required(shopAddress, "Shop address", 3, 500);
+        unitPrice = ValidateUnitPrice(unitPrice);
         ValidateQuantity(initialQuantity, allowZero: true, "Initial quantity");
         if (string.IsNullOrWhiteSpace(photoFileName))
             throw new InventoryRuleException("A product photo is required.");
 
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        var supplier = await ResolveSupplierAsync(supplierId, shopName, shopAddress, ct);
         var now = DateTime.UtcNow;
         var item = new MmInventoryItem
         {
-            Name = name, ShopName = shopName, ShopAddress = shopAddress,
+            Name = name, SupplierId = supplier.Id, Supplier = supplier,
+            ShopName = supplier.Name, ShopAddress = supplier.Address, UnitPrice = unitPrice,
             PhotoFileName = photoFileName, BusinessCardFileName = businessCardFileName,
             QuantityOnHand = initialQuantity, CreatedAtUtc = now, UpdatedAtUtc = now
         };
@@ -120,7 +300,7 @@ public sealed class ManpowerInventoryService(ManpowerDbContext db)
             {
                 ItemId = item.Id, Type = MmInventoryMovementTypes.Opening,
                 Quantity = initialQuantity, StockDelta = initialQuantity,
-                ShopNameSnapshot = shopName, ShopAddressSnapshot = shopAddress,
+                ShopNameSnapshot = supplier.Name, ShopAddressSnapshot = supplier.Address,
                 IdempotencyKey = Guid.NewGuid(), ActorId = actorId, ActorName = Actor(actorName),
                 Reason = "Opening balance"
             });
@@ -133,11 +313,12 @@ public sealed class ManpowerInventoryService(ManpowerDbContext db)
     public async Task<MmInventoryItem> UpdateItemAsync(
         Guid id, string name, string shopName, string shopAddress,
         string? photoFileName, string? businessCardFileName, bool removeBusinessCard,
-        byte[]? expectedVersion, CancellationToken ct = default)
+        byte[]? expectedVersion, CancellationToken ct = default,
+        decimal? unitPrice = null, Guid? supplierId = null)
     {
         name = Required(name, "Product name", 2, 160);
-        shopName = Required(shopName, "Shop name", 2, 160);
-        shopAddress = Required(shopAddress, "Shop address", 3, 500);
+        var price = unitPrice is null ? (decimal?)null : ValidateUnitPrice(unitPrice.Value);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var item = await db.InventoryItems.SingleOrDefaultAsync(row => row.Id == id, ct)
             ?? throw new InventoryRuleException("Inventory item not found.", InventoryProblemKind.NotFound);
         if (item.IsArchived) throw new InventoryRuleException("Restore this item before editing it.", InventoryProblemKind.Conflict);
@@ -145,14 +326,18 @@ public sealed class ManpowerInventoryService(ManpowerDbContext db)
             throw new InventoryRuleException("Refresh the item before saving changes.", InventoryProblemKind.Conflict);
 
         db.Entry(item).Property(row => row.RowVersion).OriginalValue = expectedVersion;
+        var supplier = await ResolveSupplierAsync(supplierId, shopName, shopAddress, ct);
         item.Name = name;
-        item.ShopName = shopName;
-        item.ShopAddress = shopAddress;
+        item.SupplierId = supplier.Id;
+        item.ShopName = supplier.Name;
+        item.ShopAddress = supplier.Address;
+        if (price is not null) item.UnitPrice = price.Value;
         if (!string.IsNullOrWhiteSpace(photoFileName)) item.PhotoFileName = photoFileName;
         if (removeBusinessCard) item.BusinessCardFileName = null;
         else if (!string.IsNullOrWhiteSpace(businessCardFileName)) item.BusinessCardFileName = businessCardFileName;
         item.UpdatedAtUtc = DateTime.UtcNow;
         await SaveAsync(ct);
+        await tx.CommitAsync(ct);
         return item;
     }
 
@@ -427,6 +612,50 @@ public sealed class ManpowerInventoryService(ManpowerDbContext db)
     {
         if (value < (allowZero ? 0 : 1) || value > MaxQuantity)
             throw new InventoryRuleException($"{label} must be {(allowZero ? "0" : "1")}–{MaxQuantity:N0}.");
+    }
+
+    private async Task<MmInventorySupplier> ResolveSupplierAsync(
+        Guid? supplierId, string? name, string? address, CancellationToken ct)
+    {
+        if (supplierId is Guid id)
+            return await db.InventorySuppliers.SingleOrDefaultAsync(supplier => supplier.Id == id, ct)
+                ?? throw new InventoryRuleException("Choose a registered supplier.", InventoryProblemKind.NotFound);
+
+        var supplierName = Required(name, "Supplier name", 2, 160);
+        var supplierAddress = Required(address, "Supplier address", 3, 500);
+        var (normalizedName, normalizedAddress) = NormalizeSupplier(supplierName, supplierAddress);
+        var existing = await db.InventorySuppliers.SingleOrDefaultAsync(supplier =>
+            supplier.NormalizedName == normalizedName && supplier.NormalizedAddress == normalizedAddress, ct);
+        if (existing is not null) return existing;
+
+        var now = DateTime.UtcNow;
+        var created = new MmInventorySupplier
+        {
+            Name = supplierName, NormalizedName = normalizedName,
+            Address = supplierAddress, NormalizedAddress = normalizedAddress,
+            CreatedAtUtc = now, UpdatedAtUtc = now
+        };
+        db.InventorySuppliers.Add(created);
+        return created;
+    }
+
+    private static string NormalizeSupplierValue(string value) =>
+        value.Normalize(NormalizationForm.FormKC).Trim().ToUpperInvariant();
+
+    private static (string Name, string Address) NormalizeSupplier(string name, string address)
+    {
+        var normalizedName = NormalizeSupplierValue(name);
+        var normalizedAddress = NormalizeSupplierValue(address);
+        if (normalizedName.Length > 160 || normalizedAddress.Length > 500)
+            throw new InventoryRuleException("Supplier name or address contains characters that expand beyond the supported length.");
+        return (normalizedName, normalizedAddress);
+    }
+
+    private static decimal? ValidateUnitPrice(decimal? value)
+    {
+        if (value is decimal price && (price < 0m || price > 9999999999999999.99m || decimal.Round(price, 2) != price))
+            throw new InventoryRuleException("Unit price must be a non-negative amount with up to two decimal places.");
+        return value;
     }
 
     private static string Required(string? value, string label, int min, int max)

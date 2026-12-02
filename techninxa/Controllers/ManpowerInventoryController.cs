@@ -11,13 +11,15 @@ public sealed partial class ManpowerController
     [RequestSizeLimit(12 * 1024 * 1024)]
     public async Task<IActionResult> SaveInventoryItem(Guid? id, string name, string shopName,
         string shopAddress, int? initialQuantity, IFormFile? photo, IFormFile? businessCard,
-        bool removeBusinessCard, string? rowVersion)
+        bool removeBusinessCard, string? rowVersion, decimal? unitPrice = null, Guid? supplierId = null)
     {
         if (!Admin) return Denied();
         string? newPhoto = null;
         string? newCard = null;
         try
         {
+            if (id is null && unitPrice is null)
+                throw new InventoryRuleException("Enter the product unit price in BDT.");
             if (removeBusinessCard && businessCard is { Length: > 0 })
                 throw new InventoryRuleException("Choose either a replacement business card or removal, not both.");
             if (photo is { Length: > 0 })
@@ -38,7 +40,7 @@ public sealed partial class ManpowerController
                 if (newPhoto is null)
                     throw new InventoryRuleException("Add a product photo to create this inventory item.");
                 await inventory.CreateItemAsync(name, shopName, shopAddress, initialQuantity ?? 0,
-                    newPhoto, newCard, UserId, ActorName, HttpContext.RequestAborted);
+                    newPhoto, newCard, UserId, ActorName, HttpContext.RequestAborted, unitPrice, supplierId);
                 newPhoto = null;
                 newCard = null;
                 TempData["Success"] = "Inventory item added with its opening stock recorded.";
@@ -55,7 +57,8 @@ public sealed partial class ManpowerController
                     catch (FormatException) { throw new InventoryRuleException("Refresh the item before saving changes.", InventoryProblemKind.Conflict); }
                 }
                 var updated = await inventory.UpdateItemAsync(id.Value, name, shopName, shopAddress,
-                    newPhoto, newCard, removeBusinessCard, version, HttpContext.RequestAborted);
+                    newPhoto, newCard, removeBusinessCard, version, HttpContext.RequestAborted,
+                    unitPrice, supplierId);
                 if (newPhoto is not null && newPhoto != existing.PhotoFileName) inventoryFiles.Delete(existing.PhotoFileName);
                 if ((removeBusinessCard || newCard is not null) && existing.BusinessCardFileName != updated.BusinessCardFileName)
                     inventoryFiles.Delete(existing.BusinessCardFileName);
@@ -78,6 +81,45 @@ public sealed partial class ManpowerController
             throw;
         }
         return Back("inventory-items");
+    }
+
+    [HttpPost("inventory/suppliers/save")]
+    public async Task<IActionResult> SaveInventorySupplier(Guid? id, string name, string address, string? rowVersion)
+    {
+        if (!Admin) return Denied();
+        try
+        {
+            if (id is null)
+            {
+                var created = await inventory.CreateSupplierAsync(name, address, HttpContext.RequestAborted);
+                TempData["Success"] = "Supplier added to the company directory.";
+                return RedirectToAction("Index", new { tab = "suppliers", supplierId = created.Id });
+            }
+
+            byte[]? version = null;
+            if (!string.IsNullOrWhiteSpace(rowVersion))
+            {
+                try { version = Convert.FromBase64String(rowVersion); }
+                catch (FormatException) { throw new InventoryRuleException("Refresh this supplier before saving changes.", InventoryProblemKind.Conflict); }
+            }
+            await inventory.UpdateSupplierAsync(id.Value, name, address, version, HttpContext.RequestAborted);
+            TempData["Success"] = "Supplier details updated for all linked products.";
+        }
+        catch (InventoryRuleException ex) { TempData["Error"] = ex.Message; }
+        return RedirectToAction("Index", new { tab = "suppliers", supplierId = id });
+    }
+
+    [HttpPost("inventory/suppliers/delete")]
+    public async Task<IActionResult> DeleteInventorySupplier(Guid id)
+    {
+        if (!Admin) return Denied();
+        try
+        {
+            await inventory.DeleteSupplierAsync(id, HttpContext.RequestAborted);
+            TempData["Success"] = "Supplier removed from the directory.";
+        }
+        catch (InventoryRuleException ex) { TempData["Error"] = ex.Message; }
+        return Back("suppliers");
     }
 
     [HttpPost("inventory/items/delete")]

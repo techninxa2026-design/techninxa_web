@@ -27,9 +27,17 @@ public sealed class ManpowerPage {
     public List<MmInventoryItem> InventoryItems { get; set; } = [];
     public List<MmInventoryMovement> InventoryMovements { get; set; } = [];
     public List<MmInventoryIssueSummary> OpenInventoryIssues { get; set; } = [];
+    public List<MmInventorySupplierSummary> InventorySuppliers { get; set; } = [];
+    public MmInventorySupplier? SelectedInventorySupplier { get; set; }
+    public MmInventorySupplierSummary? SelectedInventorySupplierSummary { get; set; }
+    public List<MmInventoryItem> SupplierInventoryItems { get; set; } = [];
     public bool InventoryArchivedView { get; set; }
     public Guid? EditInventoryItemId { get; set; }
     public string InventorySearch { get; set; } = "";
+    public string SupplierSearch { get; set; } = "";
+    public string SupplierStockFilter { get; set; } = "all";
+    public string SupplierProductSearch { get; set; } = "";
+    public string SupplierProductFilter { get; set; } = "active";
     public IEnumerable<MmInventoryItem> ActiveInventoryItems => InventoryItems.Where(item => !item.IsArchived);
     public MmInventoryItem? InventoryItem(Guid id) => InventoryItems.FirstOrDefault(item => item.Id == id);
     public long InventoryUnitsOnHand => ActiveInventoryItems.Sum(item => (long)item.QuantityOnHand);
