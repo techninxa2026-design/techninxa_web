@@ -510,8 +510,8 @@ public sealed partial class ManpowerController(ManpowerDbContext db,ManpowerPerm
         if(!Member(id))return Denied();
         var result=await db.Events.Where(e=>e.GroupId==id&&(since==null||e.CreatedAtUtc>=since))
             .OrderBy(e=>e.CreatedAtUtc).ThenBy(e=>e.Id).Take(300).ToListAsync();
-        var names=await db.People.Where(p=>result.Where(e=>e.AuthorId.HasValue).Select(e=>e.AuthorId!.Value)
-            .Contains(p.Id)).ToDictionaryAsync(p=>p.Id,p=>p.Name);
+        var authorIds=result.Where(e=>e.AuthorId.HasValue).Select(e=>e.AuthorId!.Value).Distinct().ToArray();
+        var names=await db.People.Where(p=>authorIds.Contains(p.Id)).ToDictionaryAsync(p=>p.Id,p=>p.Name);
         return Json(result.Select(e=>new{e.Id,e.Kind,e.Text,e.ReferenceId,e.CreatedAtUtc,AuthorId=e.AuthorId?.ToString(),
             Author=e.AuthorId!=null&&names.TryGetValue(e.AuthorId.Value,out var name)?name:"Cytech Admin"}));
     }
