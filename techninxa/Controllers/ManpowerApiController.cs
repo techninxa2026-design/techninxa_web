@@ -131,7 +131,14 @@ public sealed partial class ManpowerApiController : ControllerBase
             $"{person.Name} registered as a {ManpowerRoles.Label(person.RequestedRole)}. Review the account and assign a team and group role.",
             "operations","important",person.Id,person.Name,ct:ct);
         try {await db.SaveChangesAsync(ct);}
-        catch(DbUpdateException) {return Conflict(new {error="Username already exists."});}
+        catch(DbUpdateException ex) {
+            if(ManpowerUsername.IsDuplicateUsernameViolation(ex))
+                return Conflict(new {error="Username already exists."});
+            logger.LogError(ex,"Manpower API registration failed while saving the account.");
+            return Problem(statusCode:StatusCodes.Status500InternalServerError,
+                title:"Registration failed",
+                detail:"We couldn't create your account right now. Please try again.");
+        }
         return StatusCode(201,new {id=person.Id.ToString(),
             message="Account request sent. An administrator must assign you to a team and group before you can access workspaces."});
     }

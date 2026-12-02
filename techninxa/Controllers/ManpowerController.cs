@@ -88,7 +88,15 @@ public sealed partial class ManpowerController : Controller
             $"{worker.Name} registered as a {ManpowerRoles.Label(worker.RequestedRole)}. Review the account and assign a team and group role.",
             "operations","important",worker.Id,worker.Name,ct:HttpContext.RequestAborted);
         try{await db.SaveChangesAsync();}
-        catch(DbUpdateException){ModelState.AddModelError("","Username already exists.");return View("Register");}
+        catch(DbUpdateException ex){
+            if(ManpowerUsername.IsDuplicateUsernameViolation(ex)){
+                ModelState.AddModelError("","That username is already registered.");
+                return View("Register");
+            }
+            logger.LogError(ex,"Manpower registration failed while saving the account.");
+            ModelState.AddModelError("","We couldn't create your account right now. Please try again.");
+            return View("Register");
+        }
         TempData["Success"]="Your account request was sent. An administrator must assign you to a team and group before you can access workspaces.";
         await LoginWorker(worker);
         return RedirectToAction("Index");
