@@ -153,6 +153,7 @@
    <section class="mm-group-detail">
    @if(selected==null){<div class="mm-empty-state">No active groups are available for this account.</div>}
    else{
+    var groupEvents=Model.GroupEvents(selected.Id).ToList();
     <div class="mm-card mm-group-header"><div class="mm-row">
       @if(!string.IsNullOrWhiteSpace(selected.ImagePath)){<img class="mm-cover" src="/manpower/groups/@selected.Id/image" alt="@selected.Name cover"/>}
       else{<div class="mm-cover mm-illustration">♧</div>}
@@ -177,7 +178,6 @@
       <a href="#mm-issues" id="mm-tab-issues" role="tab" aria-controls="mm-issues" aria-selected="false" tabindex="-1">Issues <span class="mm-tab-count">@Model.GroupComplaints(selected.Id).Count(c=>c.Status!="Resolved")</span></a>
       <a href="#mm-people" id="mm-tab-people" role="tab" aria-controls="mm-people" aria-selected="false" tabindex="-1">People <span class="mm-tab-count">@Model.GroupMembers(selected.Id).Count()</span></a>
     </nav>
-    @{var groupEvents=Model.GroupEvents(selected.Id).ToList();}
     <section id="mm-chat" class="mm-card mm-workspace-panel mm-chat-panel" role="tabpanel" aria-labelledby="mm-tab-chat" tabindex="-1">
      <div class="mm-chat-header">
       <div class="mm-chat-heading">
