@@ -44,8 +44,8 @@
     });
   }
 
-  const badge = document.querySelector('[data-mm-unread-count]');
-  if (!badge) return;
+  const badges = [...document.querySelectorAll('[data-mm-unread-count]')];
+  if (!badges.length) return;
   const endpoint = '/manpower/notifications/unread-count';
   const refreshCount = async () => {
     if (document.hidden) return;
@@ -54,13 +54,16 @@
       if (!response.ok) return;
       const data = await response.json();
       const value = Math.max(0, Number(data.count) || 0);
-      badge.textContent = value > 99 ? '99+' : String(value);
-      badge.hidden = value === 0;
-      badge.setAttribute('aria-label', `${value} unread notification${value === 1 ? '' : 's'}`);
+      badges.forEach(badge => {
+        badge.textContent = value > 99 ? '99+' : String(value);
+        badge.hidden = value === 0;
+        badge.setAttribute('aria-label', `${value} unread notification${value === 1 ? '' : 's'}`);
+      });
     } catch (_) {
       // The page remains usable when a count refresh is temporarily unavailable.
     }
   };
-  window.setInterval(refreshCount, 45000);
+  refreshCount();
+  window.setInterval(refreshCount, 25000);
   document.addEventListener('visibilitychange', refreshCount);
 })();
