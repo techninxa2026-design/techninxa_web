@@ -25,16 +25,19 @@ public sealed partial class ManpowerApiController : ControllerBase
     private readonly ManpowerPermitReader reader;
     private readonly ManpowerInventoryService inventory;
     private readonly ManpowerInventoryFiles inventoryFiles;
+    private readonly ManpowerNotificationService notifications;
     private readonly ILogger<ManpowerApiController> logger;
 
     public ManpowerApiController(ManpowerDbContext db, ManpowerPermitReader reader,
         ManpowerInventoryService inventory, ManpowerInventoryFiles inventoryFiles,
+        ManpowerNotificationService notifications,
         ILogger<ManpowerApiController> logger)
     {
         this.db = db;
         this.reader = reader;
         this.inventory = inventory;
         this.inventoryFiles = inventoryFiles;
+        this.notifications = notifications;
         this.logger = logger;
     }
 

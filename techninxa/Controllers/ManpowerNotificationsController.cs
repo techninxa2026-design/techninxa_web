@@ -1,0 +1,40 @@
+using Microsoft.AspNetCore.Mvc;
+using Techninxa.Manpower;
+
+namespace techninxa.Controllers;
+
+public sealed partial class ManpowerController {
+    [HttpPost("notifications/send")]
+    public async Task<IActionResult> SendNotification(string title,string message,
+        string? category,string? priority,string? audience,Guid? groupId,Guid[]? personIds,
+        CancellationToken ct) {
+        if(!Admin)return Denied();
+        var result=await notifications.CreateAsync(UserId,ActorName,title,message,
+            category,priority,audience,groupId,personIds,ct);
+        if(result.Error is not null) {
+            TempData["Error"]=result.Error;
+            return Back("notifications");
+        }
+        TempData["Success"]=$"Notification sent to {result.RecipientCount} active worker(s).";
+        return Back("notifications");
+    }
+
+    [HttpPost("notifications/read")]
+    public async Task<IActionResult> MarkNotificationRead(Guid notificationId,CancellationToken ct) {
+        if(UserId is not Guid personId)return Back("notifications");
+        if(!await notifications.MarkReadAsync(personId,notificationId,ct))return NotFound();
+        return Back("notifications");
+    }
+
+    [HttpPost("notifications/read-all")]
+    public async Task<IActionResult> MarkAllNotificationsRead(CancellationToken ct) {
+        if(UserId is Guid personId)await notifications.MarkAllReadAsync(personId,ct);
+        return Back("notifications");
+    }
+
+    [HttpGet("notifications/unread-count")]
+    public async Task<IActionResult> UnreadNotificationCount(CancellationToken ct) {
+        if(UserId is not Guid personId)return Json(new{count=0});
+        return Json(new{count=await notifications.CountUnreadAsync(personId,ct)});
+    }
+}

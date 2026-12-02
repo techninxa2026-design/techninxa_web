@@ -47,6 +47,7 @@ builder.Services.AddDbContext<ManpowerDbContext>(options => options.UseSqlServer
 builder.Services.AddScoped<ManpowerPermitReader>();
 builder.Services.AddScoped<ManpowerInventoryFiles>();
 builder.Services.AddScoped<ManpowerInventoryService>();
+builder.Services.AddScoped<ManpowerNotificationService>();
 builder.Services.AddScoped<ProductCatalogue>();
 builder.Services.AddScoped<ManagedUploads>();
 builder.Services.AddDistributedMemoryCache();
