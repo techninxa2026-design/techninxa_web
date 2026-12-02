@@ -27,6 +27,23 @@ public sealed partial class ManpowerApiController {
         });
     }
 
+    [HttpGet("notifications/sent")]
+    public async Task<IActionResult> SentNotifications(int take=100,CancellationToken ct=default) {
+        var actor=await Current(ct);
+        if(actor==null)return Unauthorized();
+        if(!actor.IsManpowerAdmin)return Forbid();
+        var items=await notifications.GetSentAsync(actor.Id,take,ct);
+        return Ok(new {
+            notifications=items.Select(item=>new {
+                id=item.Id.ToString(),item.Title,item.Message,item.Category,item.Priority,
+                item.AudienceType,groupId=item.GroupId?.ToString(),item.GroupName,
+                item.CreatedByName,createdAt=Iso(item.CreatedAtUtc),
+                item.RecipientCount,readCount=Math.Max(0,item.RecipientCount-item.UnreadCount),
+                item.UnreadCount
+            })
+        });
+    }
+
     [HttpPost("notifications")]
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> SendNotification([FromBody] NotificationInput input,

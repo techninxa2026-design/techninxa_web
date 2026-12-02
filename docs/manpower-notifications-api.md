@@ -7,11 +7,14 @@ The ASP.NET MVC portal and Flutter app share notification records in the Manpowe
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/notifications?unreadOnly=false&take=100` | Any signed-in worker | Read the caller's notification inbox and unread count. `take` is capped at 200. |
+| `GET` | `/notifications/sent?take=100` | Manpower Admin | Read the caller's sent announcements with recipient, read, and unread totals. `take` is capped at 200. |
 | `POST` | `/notifications` | Manpower Admin | Send an update to all active workers, one active group, or selected active workers. |
 | `POST` | `/notifications/{id}/read` | Recipient | Mark one notification as read. |
 | `POST` | `/notifications/read-all` | Signed-in worker | Mark the caller's unread notifications as read. |
 
 `GET /notifications` returns `{ "unreadCount": 2, "notifications": [...] }`. Each row includes `id`, `title`, `message`, `category`, `priority`, `audienceType`, optional `groupId` and `groupName`, `createdByName`, `createdAt`, `isRead`, and optional `readAt`.
+
+`GET /notifications/sent` returns `{ "notifications": [...] }`. Each row includes the announcement fields plus `recipientCount`, `readCount`, and `unreadCount`; only announcements authored by the authenticated administrator are returned.
 
 ## Send request
 
