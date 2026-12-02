@@ -335,27 +335,26 @@ public sealed partial class ManpowerController : Controller
         TempData["Success"]="User details and access updated.";
         return Back("users");
     }
-    // A deleted user disappears from both clients immediately, but their past
-    // attendance, Work Permits, payroll and audit records remain stored.
+    // Permanently remove the account and access links; retain business history.
     [HttpPost("users/delete")]
     public async Task<IActionResult> DeleteUser(Guid id,string confirmation) {
         if(!Admin)return Denied();
         var worker=await db.People.FindAsync(id);
-        if(worker==null||worker.DeletedAtUtc!=null)return NotFound();
+        if(worker==null)return NotFound();
         if(worker.IsManpowerAdmin || UserId==id) {
-            TempData["Error"]="Administrator accounts cannot be deleted.";
+            TempData["Error"]="Administrator accounts cannot be permanently deleted.";
             return Back("users");
         }
         if(!string.Equals((confirmation??"").Trim(),worker.Username,StringComparison.OrdinalIgnoreCase)){
             TempData["Error"]="Confirm deletion by entering the exact username.";
             return Back("users");
         }
-        var archivedName=worker.Name;
-        await ManpowerUserArchive.ArchiveAsync(db,worker,HttpContext.RequestAborted);
-        await notifications.PublishToAdminsAsync("Worker account removed",
-            $"{ActorName} removed {archivedName}'s account from active access.","operations","important",
+        var deletedName=worker.Name;
+        await ManpowerUserDeletion.DeleteAsync(db,worker,HttpContext.RequestAborted);
+        await notifications.PublishToAdminsAsync("Worker account permanently deleted",
+            $"{ActorName} permanently deleted {deletedName}'s account and sign-in access.","operations","important",
             UserId,ActorName,ct:HttpContext.RequestAborted);
-        TempData["Success"]="User deleted from active access. Historical attendance and payroll were preserved.";
+        TempData["Success"]="User account permanently deleted. Historical attendance and payroll records were preserved.";
         return Back("users");
     }
     [HttpPost("users/assign")]

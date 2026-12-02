@@ -45,7 +45,7 @@ public sealed class ManpowerPage {
     public MmInventoryItem? InventoryItem(Guid id) => InventoryItems.FirstOrDefault(item => item.Id == id);
     public long InventoryUnitsOnHand => ActiveInventoryItems.Sum(item => (long)item.QuantityOnHand);
     public int InventoryOutOfStockCount => ActiveInventoryItems.Count(item => item.QuantityOnHand == 0);
-    public string Name(Guid? id)=>id==null?"Cytech Administrator":People.FirstOrDefault(x=>x.Id==id)?.Name??"Archived member";
+    public string Name(Guid? id)=>id==null?"Cytech Administrator":People.FirstOrDefault(x=>x.Id==id)?.Name??"Former member";
     public string Role(Guid group)=>Admin?"admin":Assignments.FirstOrDefault(a=>a.GroupId==group&&a.PersonId==UserId)?.Role??"";
     public bool CanPublish(Guid group)=>Admin||Role(group)=="supervisor";
     public bool CanComplain(Guid group)=>!Admin&&Role(group)=="engineer";
@@ -92,8 +92,21 @@ public sealed class ManpowerPage {
     public List<PayrollWorker> Payroll {
         get {
             var workers=People.Select(p=>new PayrollWorker{Person=p}).ToDictionary(p=>p.Person.Id);
-            foreach(var report in Attendance.Where(a=>!a.IsSuperseded&&a.WorkDate.Year==Month.Year&&
-                a.WorkDate.Month==Month.Month&&(SelectedGroupId==null||SelectedGroupId==a.GroupId))) {
+            var reports=Attendance.Where(a=>!a.IsSuperseded&&a.WorkDate.Year==Month.Year&&
+                a.WorkDate.Month==Month.Month&&(SelectedGroupId==null||SelectedGroupId==a.GroupId)).ToList();
+            var reportIds=reports.Select(report=>report.Id).ToHashSet();
+            foreach(var line in Lines.Where(line=>reportIds.Contains(line.AttendanceId)&&!workers.ContainsKey(line.PersonId))) {
+                workers[line.PersonId]=new PayrollWorker {
+                    Person=new MmPerson {
+                        Id=line.PersonId,
+                        Name=line.PersonName,
+                        HourlyRate=line.RateSnapshot,
+                        IsActive=false
+                    },
+                    AccountDeleted=true
+                };
+            }
+            foreach(var report in reports) {
                 foreach(var line in Members(report)){
                     if(!workers.TryGetValue(line.PersonId,out var w))continue;
                     var hrs=line.Present?line.Hours:0m;
@@ -124,6 +137,7 @@ public sealed class PayrollWorker {
     public MmPerson Person {get;set;}=new();
     public List<PayrollRow> Rows {get;set;}=[];
     public bool MissingRate {get;set;}
+    public bool AccountDeleted {get;set;}
     public decimal RegularHours=>Rows.Sum(r=>r.RegularHours);
     public decimal OvertimeHours=>Rows.Sum(r=>r.OvertimeHours);
     public decimal RegularPay=>Rows.Sum(r=>r.RegularPay);

@@ -25,6 +25,8 @@
 .mm-users-search input:focus{outline:2px solid #f6a37e;border-color:#e45a26}
 .mm-users-directory{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:17px;align-items:start}
 .mm-user-card{padding:21px!important;margin:0!important;min-width:0;border:1px solid #dce6ed!important;border-radius:19px!important;box-shadow:0 8px 30px #182e3c09}
+.mm-user-card-removed{border-color:#f0c7bf!important;background:#fffdfc}
+.mm-user-removed-note{color:#8d3b2f!important;background:#fff4f1;border:1px solid #f3d3cc;border-radius:10px;padding:11px 12px!important}
 .mm-user-card-top{display:flex;align-items:flex-start;gap:14px}
 .mm-user-card-top>.mm-avatar{flex-shrink:0;display:grid;place-items:center;min-width:44px;min-height:44px;border-radius:13px}
 .mm-user-card-identity{min-width:0;flex:1}
