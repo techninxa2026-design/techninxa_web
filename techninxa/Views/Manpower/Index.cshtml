@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 15483)
-Total output lines: 578
-
 @using Techninxa.Manpower
 @using System.Globalization
 @model ManpowerPage
@@ -250,7 +247,63 @@ Total output lines: 578
         </tbody></table></div>
        </details>
        @if(Model.CanApprove(a)){
-        <form action="/manpower/attendance/approve" method="post" onsubmit="return confirm('Have you checked the at…1483 tokens truncated…d" value="@gm.PersonId"/><button class="mm-link red-text">Remove</button></form>
+        <form action="/manpower/attendance/approve" method="post" onsubmit="return confirm('Have you checked the attendance and Work Permit? Your approval is recorded.')">@Html.AntiForgeryToken()
+         <input type="hidden" name="reportId" value="@a.Id"/><button class="mm-button">✓ Engineer approve attendance</button></form>
+       }
+      </article>
+     }
+
+    </section>
+    <section id="mm-issues" class="mm-card mm-workspace-panel" role="tabpanel" aria-labelledby="mm-tab-issues" tabindex="-1">
+     <div class="mm-panel-heading"><div><p class="mm-eyebrow">SITE OPERATIONS</p><h3>Engineer complaints</h3><p class="mm-muted">Track issues, owners and progress without losing the conversation.</p></div></div>
+     @if(!Model.GroupComplaints(selected.Id).Any()){
+      <div class="mm-panel-empty"><span aria-hidden="true">✓</span><b>No issues reported</b><p>Engineering issues raised by this group will appear here.</p></div>
+     }
+     @if(Model.CanComplain(selected.Id)){<form action="/manpower/groups/complaint" method="post" class="mm-form">@Html.AntiForgeryToken()
+      <input name="groupId" type="hidden" value="@selected.Id"/>
+      <label>Report an issue<textarea name="text" rows="3" maxlength="3000" required></textarea></label><button class="mm-button">Publish highlighted complaint</button></form>}
+     @foreach(var c in Model.GroupComplaints(selected.Id)){<article class="mm-complaint-item">
+      <div class="mm-row"><b>⚠ @Model.Name(c.AuthorId)</b><span class="mm-pill @(c.Status=="Resolved"?"green":"red")">@c.Status</span></div><p>@c.Text</p>
+      @if(Model.CanPublish(selected.Id)){<form action="/manpower/groups/complaint-status" method="post" class="mm-row">@Html.AntiForgeryToken()
+       <input name="groupId" type="hidden" value="@selected.Id"/><input name="complaintId" type="hidden" value="@c.Id"/>
+       <select name="status" aria-label="Complaint status for @Model.Name(c.AuthorId)"><option selected="@(c.Status=="Open")">Open</option><option selected="@(c.Status=="Under Review")">Under Review</option><option selected="@(c.Status=="Resolved")">Resolved</option></select><button class="mm-button small">Update status</button>
+      </form>}
+     </article>}
+    </section>
+    <section id="mm-people" class="mm-card mm-workspace-panel" role="tabpanel" aria-labelledby="mm-tab-people" tabindex="-1">
+     <div class="mm-panel-heading"><div><p class="mm-eyebrow">GROUP ACCESS</p><h3>Assigned people</h3><p class="mm-muted">Manage the workers and group-specific roles for this site.</p></div></div>
+     @if(!Model.GroupMembers(selected.Id).Any()){
+       <div class="mm-panel-empty"><span aria-hidden="true">♧</span><b>No crew assigned yet</b><p>Assign people to this group to enable official attendance and collaboration.</p></div>
+     }
+     @foreach(var a in Model.GroupMembers(selected.Id)){<div class="mm-member-row"><span class="mm-avatar">@Model.Name(a.PersonId)[..1]</span><div><b>@Model.Name(a.PersonId)</b><small>@a.Role · Assigned @a.AssignedOn.ToString("dd MMM yyyy")</small></div></div>}
+     <div class="mm-people-admin">    @if(Model.Admin){
+     <details class="mm-card"><summary>Edit group settings</summary>
+      <form action="/manpower/groups/save" method="post" enctype="multipart/form-data" class="mm-form">@Html.AntiForgeryToken()
+       <input name="id" type="hidden" value="@selected.Id"/>
+       <label>Group name<input name="name" required value="@selected.Name" maxlength="140"/></label>
+       <label>Description<textarea name="description" rows="2" maxlength="1000">@selected.Description</textarea></label>
+       <label>Replace image<input name="image" type="file" accept="image/png,image/jpeg,image/webp"/></label>
+       <button class="mm-button">Update group</button></form>
+      <form action="/manpower/groups/archive" method="post" onsubmit="return confirm('Archive this group? Historic attendance is preserved.')">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@selected.Id"/><button class="mm-button secondary">Archive group</button></form>
+     </details>
+     <details class="mm-card"><summary>Assign team members and roles</summary>
+      <form action="/manpower/groups/assign" method="post" class="mm-form">@Html.AntiForgeryToken()
+       <input type="hidden" name="groupId" value="@selected.Id"/>
+       <fieldset class="mm-member-picker" data-mm-member-picker data-mm-require-member>
+         <legend>Choose team members</legend>
+         <div class="mm-picker-toolbar"><label class="mm-picker-search">Search workers<input type="search" data-mm-picker-search placeholder="Find a name or username" autocomplete="off"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
+         <div class="mm-checkboxes mm-picker-options">
+          @foreach(var worker in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null&&workerIds.Contains(p.Id))){<label class="mm-check mm-picker-option"><input type="checkbox" name="personIds" value="@worker.Id"/><span><b>@worker.Name</b><small>@worker.Username</small></span></label>}
+         </div>
+         <p class="mm-picker-feedback" data-mm-picker-feedback role="status">Tap each worker to include them. No keyboard shortcuts needed.</p>
+        </fieldset>
+       <label>Role<select name="role"><option value="member">Member</option><option value="engineer">Engineer</option><option value="supervisor">Supervisor</option></select></label>
+       <label>Assigned on<input name="assignedOn" type="date" required value="@DateTime.Today.ToString("yyyy-MM-dd")"/></label>
+       <button class="mm-button">Assign member</button></form>
+      <div class="mm-divider"></div>
+      @foreach(var gm in Model.GroupMembers(selected.Id)){
+       <div class="mm-member-row"><span><b>@Model.Name(gm.PersonId)</b> <small>@gm.Role · @gm.AssignedOn.ToString("dd MMM yyyy")</small></span>
+        <form action="/manpower/groups/unassign" method="post">@Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="personId" value="@gm.PersonId"/><button class="mm-link red-text">Remove</button></form>
        </div>
       }
      </details>
