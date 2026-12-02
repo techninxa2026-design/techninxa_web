@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 13696)
+Total output lines: 815
+
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Security.Claims;
@@ -88,7 +91,15 @@ public sealed partial class ManpowerController : Controller
             $"{worker.Name} registered as a {ManpowerRoles.Label(worker.RequestedRole)}. Review the account and assign a team and group role.",
             "operations","important",worker.Id,worker.Name,ct:HttpContext.RequestAborted);
         try{await db.SaveChangesAsync();}
-        catch(DbUpdateException){ModelState.AddModelError("","Username already exists.");return View("Register");}
+        catch(DbUpdateException ex){
+            if(ManpowerUsername.IsDuplicateUsernameViolation(ex)){
+                ModelState.AddModelError("","That username is already registered.");
+                return View("Register");
+            }
+            logger.LogError(ex,"Manpower registration failed while saving the account.");
+            ModelState.AddModelError("","We couldn't create your account right now. Please try again.");
+            return View("Register");
+        }
         TempData["Success"]="Your account request was sent. An administrator must assign you to a team and group before you can access workspaces.";
         await LoginWorker(worker);
         return RedirectToAction("Index");
@@ -297,226 +308,7 @@ public sealed partial class ManpowerController : Controller
         worker.Username=username;
         worker.HourlyRate=hourlyRate;
         worker.RequestedRole=requestedRole;
-        if(worker.IsActive!=active || !string.IsNullOrEmpty(password)){
-            var sessions=await db.ApiSessions.Where(x=>x.PersonId==id&&x.RevokedAtUtc==null).ToListAsync();
-            foreach(var session in sessions)session.RevokedAtUtc=DateTime.UtcNow;
-        }
-        worker.IsActive=active;
-        if(!string.IsNullOrEmpty(password))
-            worker.PasswordHash=Hasher.HashPassword(worker,password);
-        await db.SaveChangesAsync();
-        var accountChanges=new List<string>();
-        if(!wasActive&&active)accountChanges.Add("restored your account access");
-        if(previousName!=worker.Name||previousUsername!=worker.Username)accountChanges.Add("updated your profile or login details");
-        if(!string.Equals(previousRequestedRole,requestedRole,StringComparison.OrdinalIgnoreCase))
-            accountChanges.Add($"updated your requested {ManpowerRoles.Label(requestedRole)} role");
-        if(previousHourlyRate!=hourlyRate)accountChanges.Add("updated your hourly rate");
-        if(passwordChanged)accountChanges.Add("reset your sign-in credentials");
-        if(UserId!=id&&active&&accountChanges.Count>0)
-            await notifications.PublishSystemEventAsync("Account details updated",
-                $"An administrator {string.Join(" and ",accountChanges)}. Group permissions still depend on your team assignment.",
-                "operations","normal",UserId,ActorName,[id],ct:HttpContext.RequestAborted);
-        if(wasActive&&!active)
-            await notifications.PublishToAdminsAsync("Worker account deactivated",
-                $"{worker.Name}'s account was deactivated by {ActorName}.","operations","important",
-                UserId,ActorName,ct:HttpContext.RequestAborted);
-        else if(accountChanges.Count>0)
-            await notifications.PublishToAdminsAsync("Worker account updated",
-                $"{ActorName} {string.Join(" and ",accountChanges)} for {worker.Name}.","operations","normal",
-                UserId,ActorName,ct:HttpContext.RequestAborted);
-        TempData["Success"]="User details and access updated.";
-        return Back("users");
-    }
-    // A deleted user disappears from both clients immediately, but their past
-    // attendance, Work Permits, payroll and audit records remain stored.
-    [HttpPost("users/delete")]
-    public async Task<IActionResult> DeleteUser(Guid id,string confirmation) {
-        if(!Admin)return Denied();
-        var worker=await db.People.FindAsync(id);
-        if(worker==null||worker.DeletedAtUtc!=null)return NotFound();
-        if(worker.IsManpowerAdmin || UserId==id) {
-            TempData["Error"]="Administrator accounts cannot be deleted.";
-            return Back("users");
-        }
-        if(!string.Equals((confirmation??"").Trim(),worker.Username,StringComparison.OrdinalIgnoreCase)){
-            TempData["Error"]="Confirm deletion by entering the exact username.";
-            return Back("users");
-        }
-        var archivedName=worker.Name;
-        await ManpowerUserArchive.ArchiveAsync(db,worker,HttpContext.RequestAborted);
-        await notifications.PublishToAdminsAsync("Worker account removed",
-            $"{ActorName} removed {archivedName}'s account from active access.","operations","important",
-            UserId,ActorName,ct:HttpContext.RequestAborted);
-        TempData["Success"]="User deleted from active access. Historical attendance and payroll were preserved.";
-        return Back("users");
-    }
-    [HttpPost("users/assign")]
-    public async Task<IActionResult> AssignUser(Guid id,Guid teamId,Guid groupId,string role) {
-        if(!Admin)return Denied();
-        if(!ManpowerRoles.IsWorkerRole(role))return BadRequest("Invalid group role.");
-        if(!await db.People.AnyAsync(p=>p.Id==id&&p.IsActive&&p.DeletedAtUtc==null) ||
-           !await db.Teams.AnyAsync(t=>t.Id==teamId) ||
-           !await db.Groups.AnyAsync(g=>g.Id==groupId&&!g.IsArchived)){
-            TempData["Error"]="Select an active worker, a team and a group.";
-            return Back("users");
-        }
-        var team=await db.Teams.FindAsync(teamId);
-        var group=await db.Groups.FindAsync(groupId);
-        var workerName=await db.People.Where(p=>p.Id==id).Select(p=>p.Name).FirstOrDefaultAsync()??"A worker";
-        await using var tx=await db.Database.BeginTransactionAsync();
-        var teamMemberExists=await db.TeamMembers.AnyAsync(t=>t.PersonId==id&&t.TeamId==teamId);
-        if(!teamMemberExists)
-            db.TeamMembers.Add(new MmTeamMember{PersonId=id,TeamId=teamId});
-        var assignment=await db.Assignments.SingleOrDefaultAsync(a=>a.PersonId==id&&a.GroupId==groupId);
-        var accessChanged=!teamMemberExists||assignment==null||assignment.Role!=role;
-        if(assignment==null)db.Assignments.Add(new MmAssignment{
-            PersonId=id,GroupId=groupId,Role=role,AssignedOn=DateTime.UtcNow.Date});
-        else {assignment.Role=role;assignment.AssignedOn=DateTime.UtcNow.Date;}
-        if(accessChanged)
-            await notifications.EnqueueSystemEventAsync("Your account is approved",
-                $"An administrator assigned you to {team?.Name??"a team"} and {group?.Name??"a group"} as {ManpowerRoles.Label(role)}. Your group access is now active.",
-                "operations","important",UserId,ActorName,[id],groupId,HttpContext.RequestAborted);
-        if(accessChanged)
-            await notifications.EnqueueForAdminsAsync("Worker access approved",
-                $"{ActorName} assigned {workerName} to {team?.Name??"a team"} and {group?.Name??"a group"} as {ManpowerRoles.Label(role)}.",
-                "operations","normal",UserId,ActorName,groupId,HttpContext.RequestAborted);
-        await db.SaveChangesAsync();
-        await tx.CommitAsync();
-        TempData["Success"]="Worker added to team and group with approved "+ManpowerRoles.Label(role)+" permissions.";
-        return Back("users");
-    }
-    // Only the original corporate administrator may grant or revoke the global
-    // Manpower Admin role. A self-registered user can never promote themselves.
-    [HttpPost("accounts/admin-role")]
-    public async Task<IActionResult> SetAdminRole(Guid id, bool enabled) {
-        if(!SiteAdmin)return Denied();
-        var worker=await db.People.FindAsync(id);
-        if(worker==null||worker.DeletedAtUtc!=null)return NotFound();
-        if(enabled&&(!worker.IsActive||string.IsNullOrWhiteSpace(worker.PasswordHash)))
-            return BadRequest("An active worker with a password is required.");
-        var wasAdmin=worker.IsManpowerAdmin;
-        worker.IsManpowerAdmin=enabled;
-        if(!enabled){
-            var sessions=await db.ApiSessions.Where(x=>x.PersonId==id&&x.RevokedAtUtc==null).ToListAsync();
-            foreach(var session in sessions)session.RevokedAtUtc=DateTime.UtcNow;
-        }
-        await db.SaveChangesAsync();
-        if(wasAdmin!=enabled){
-            var status=enabled?"granted":"revoked";
-            await notifications.PublishSystemEventAsync("Manpower administrator access changed",
-                $"Manpower administrator access was {status} for your account.","operations","important",
-                UserId,ActorName,[worker.Id],ct:HttpContext.RequestAborted);
-            var otherAdmins=await notifications.GetActiveAdminIdsAsync(worker.Id,HttpContext.RequestAborted);
-            await notifications.PublishSystemEventAsync("Administrator access changed",
-                $"{worker.Name}'s Manpower administrator access was {status} by {ActorName}.",
-                "operations","important",UserId,ActorName,otherAdmins,ct:HttpContext.RequestAborted);
-        }
-        TempData["Success"]=enabled?"Manpower admin access granted.":"Manpower admin access revoked.";
-        return Back("accounts");
-    }
-    [HttpPost("teams/save")]
-    public async Task<IActionResult> SaveTeam(Guid? id,string name,string? description,Guid[]? members){
-        if(!Admin)return Denied();
-        if(string.IsNullOrWhiteSpace(name)||name.Length>140)return BadRequest("Enter a team name.");
-        var team=id!=null?await db.Teams.FindAsync(id.Value):null;
-        if(id!=null&&team==null)return NotFound();
-        var created=team==null;
-        if(team==null){team=new MmTeam();db.Teams.Add(team);}
-        team.Name=name.Trim();team.Description=(description??"").Trim()[..Math.Min((description??"").Trim().Length,1000)];
-        var users=(members??[]).Distinct().ToArray();
-        if(users.Length>0&&await db.People.CountAsync(p=>users.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null)!=users.Length)
-            return BadRequest("Team contains unknown or inactive members.");
-        var current=await db.TeamMembers.Where(x=>x.TeamId==team.Id).ToListAsync();
-        var removedIds=current.Where(x=>!users.Contains(x.PersonId)).Select(x=>x.PersonId).Distinct().ToArray();
-        var addedIds=users.Where(member=>current.All(x=>x.PersonId!=member)).ToArray();
-        db.TeamMembers.RemoveRange(current.Where(x=>!users.Contains(x.PersonId)));
-        foreach(var member in addedIds)
-            db.TeamMembers.Add(new MmTeamMember{TeamId=team.Id,PersonId=member});
-        var actorRecipients=addedIds.Where(personId=>personId!=UserId).ToArray();
-        if(actorRecipients.Length>0)
-            await notifications.EnqueueSystemEventAsync("Added to a team",
-                $"You were added to the {team.Name} team.","operations","normal",
-                UserId,ActorName,actorRecipients,ct:HttpContext.RequestAborted);
-        var removedRecipients=removedIds.Where(personId=>personId!=UserId).ToArray();
-        if(removedRecipients.Length>0)
-            await notifications.EnqueueSystemEventAsync("Removed from a team",
-                $"You were removed from the {team.Name} team.","operations","important",
-                UserId,ActorName,removedRecipients,ct:HttpContext.RequestAborted);
-        if(created)
-            await notifications.EnqueueForAdminsAsync("New team created",
-                $"{ActorName} created the {team.Name} team.","operations","normal",
-                UserId,ActorName,ct:HttpContext.RequestAborted);
-        await db.SaveChangesAsync();TempData["Success"]="Team saved.";return Back("teams");
-    }
-    [HttpPost("teams/delete")]
-    public async Task<IActionResult> DeleteTeam(Guid id) {
-        if(!Admin)return Denied();
-        var t=await db.Teams.FindAsync(id);if(t==null)return NotFound();
-        var members=await db.TeamMembers.Where(x=>x.TeamId==id).Select(x=>x.PersonId).Distinct().ToListAsync();
-        db.TeamMembers.RemoveRange(db.TeamMembers.Where(x=>x.TeamId==id));
-        var recipients=members.Where(personId=>personId!=UserId)
-            .Concat(await notifications.GetActiveAdminIdsAsync(UserId,HttpContext.RequestAborted)).Distinct().ToArray();
-        await notifications.EnqueueSystemEventAsync("Team removed",
-            $"The {t.Name} team was removed by {ActorName}. Contact an administrator if this changes your work access.",
-            "operations","important",UserId,ActorName,recipients,ct:HttpContext.RequestAborted);
-        db.Teams.Remove(t);await db.SaveChangesAsync();return Back("teams");
-    }
-    [HttpPost("groups/save")]
-    [RequestSizeLimit(8*1024*1024)]
-    public async Task<IActionResult> SaveGroup(Guid? id,string name,string? description,IFormFile? image) {
-        if(!Admin)return Denied();
-        if(string.IsNullOrWhiteSpace(name)||name.Length>140)return BadRequest("Group name is required.");
-        var g=id!=null?await db.Groups.FindAsync(id.Value):null;
-        if(id!=null&&g==null)return NotFound();
-        var created=g==null;
-        if(g==null){g=new MmGroup();db.Groups.Add(g);}
-        g.Name=name.Trim();g.Description=(description??"").Trim()[..Math.Min((description??"").Trim().Length,1000)];
-        if(image is {Length:>0}) {
-            if(ManagedUploads.ImageError(image)!=null)
-                return BadRequest("Group image must be JPG, PNG or WEBP, maximum 5MB.");
-            var ext=image.ContentType switch {"image/jpeg"=>".jpg","image/png"=>".png",_=>".webp"};
-            var baseDir=Path.Combine(reader.EvidenceRoot,"groups");Directory.CreateDirectory(baseDir);
-            var fileName=Guid.NewGuid().ToString("N")+ext;
-            await using var file=System.IO.File.Create(Path.Combine(baseDir,fileName));
-            await image.CopyToAsync(file);
-            g.ImagePath=fileName;
-        }
-        if(created)
-            await notifications.EnqueueForAdminsAsync("New group workspace",
-                $"{ActorName} created the {g.Name} group workspace.","operations","normal",
-                UserId,ActorName,ct:HttpContext.RequestAborted);
-        await db.SaveChangesAsync();return Back("groups",g.Id);
-    }
-    [HttpPost("groups/archive")]
-    public async Task<IActionResult> ArchiveGroup(Guid id) {
-        if(!Admin)return Denied();
-        var group=await db.Groups.FindAsync(id);if(group==null)return NotFound();
-        var recipients=await notifications.GetActiveGroupRecipientIdsAsync(id,excludingPersonId:UserId,
-            ct:HttpContext.RequestAborted);
-        recipients.AddRange(await notifications.GetActiveAdminIdsAsync(UserId,HttpContext.RequestAborted));
-        group.IsArchived=true;
-        await notifications.EnqueueSystemEventAsync("Group archived",
-            $"The {group.Name} workspace was archived by {ActorName}. Contact an administrator if you still need access to its work records.",
-            "operations","important",UserId,ActorName,recipients,id,HttpContext.RequestAborted);
-        await db.SaveChangesAsync();return Back("groups");
-    }
-    [HttpPost("groups/assign")]
-    public async Task<IActionResult> Assign(Guid groupId,Guid? personId,Guid[]? personIds,string role,DateTime assignedOn) {
-        if(!Admin)return Denied();
-        if(!new[]{"supervisor","engineer","member"}.Contains(role))return BadRequest("Invalid group role.");
-        var group=await db.Groups.SingleOrDefaultAsync(g=>g.Id==groupId&&!g.IsArchived);
-        if(group is null)return NotFound();
-        var ids=(personIds??[]).Concat(personId.HasValue?new[]{personId.Value}:Array.Empty<Guid>())
-            .Distinct().ToArray();
-        if(ids.Length==0)return BadRequest("Choose at least one team member.");
-        if(await db.TeamMembers.Where(t=>ids.Contains(t.PersonId)).Select(t=>t.PersonId)
-            .Distinct().CountAsync()!=ids.Length)return BadRequest("Every assigned member must first belong to a team.");
-        var current=await db.Assignments.Where(a=>a.GroupId==groupId&&ids.Contains(a.PersonId)).ToListAsync();
-        var changedIds=new List<Guid>();
-        foreach(var id in ids){
-            var existing=current.FirstOrDefault(a=>a.PersonId==id);
-            if(existing==null)db.Assignments.Add(new MmAssignment{GroupId=groupId,PersonId=id,
-                Role=role,AssignedOn=assignedOn.Date});
+        if(worker.…3696 tokens truncated…ignedOn=assignedOn.Date});
             else if(existing.Role!=role||existing.AssignedOn.Date!=assignedOn.Date){
                 existing.Role=role;existing.AssignedOn=assignedOn.Date;
             } else continue;
