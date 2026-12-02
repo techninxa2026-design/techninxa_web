@@ -551,8 +551,8 @@
    <span><b>@Model.Payroll.Sum(p=>p.OvertimeHours)</b> OT hours</span></div>
   <a class="mm-button mm-inline" href="/manpower/print/monthly?month=@Model.MonthKey@(Model.SelectedGroupId==null?"":"&groupId="+Model.SelectedGroupId)">Print / Save monthly payroll PDF ↗</a>
   <div class="mm-table-scroll mm-card" role="region" aria-label="Monthly payroll table" tabindex="0"><table><thead><tr><th>Worker</th><th>Hourly rate</th><th>Regular hours</th><th>OT hours</th><th>Regular pay</th><th>Overtime pay</th><th>Gross</th></tr></thead><tbody>
-   @foreach(var w in Model.Payroll){<tr><td><b>@w.Person.Name</b><small>@w.Person.Username</small>@if(w.MissingRate){<strong class="mm-red-text">MISSING RATE</strong>}</td>
-    <td>@(w.Person.HourlyRate?.ToString("N2")??"Not set")</td><td>@w.RegularHours</td><td>@w.OvertimeHours</td><td>@money(w.RegularPay)</td><td>@money(w.OvertimePay)</td><td><b>@money(w.Gross)</b></td></tr>}
+   @foreach(var w in Model.Payroll){<tr><td><b>@w.Person.Name</b><small>@(w.AccountDeleted?"Account permanently deleted":w.Person.Username)</small>@if(w.MissingRate){<strong class="mm-red-text">MISSING RATE</strong>}</td>
+    <td>@if(w.AccountDeleted){<span>See historical snapshots</span>}else{@(w.Person.HourlyRate?.ToString("N2")??"Not set")}</td><td>@w.RegularHours</td><td>@w.OvertimeHours</td><td>@money(w.RegularPay)</td><td>@money(w.OvertimePay)</td><td><b>@money(w.Gross)</b></td></tr>}
    </tbody></table></div>
   <h3 class="mm-heading">Worker rates &amp; accounts</h3>
   <p class="mm-section-description">Adjust hourly rates here; manage activation and permissions from <a href="/manpower?tab=users">Users &amp; roles</a>.</p>

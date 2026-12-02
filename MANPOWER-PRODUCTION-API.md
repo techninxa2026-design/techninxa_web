@@ -36,6 +36,8 @@ All endpoints below are relative to `/api/v1/manpower`. All protected routes req
 | POST | `/auth/logout` | Revoke current bearer session |
 | GET | `/auth/me` | Current user and group roles |
 | GET | `/bootstrap` | Role-filtered SQL snapshot for UI, excludes protected wage amounts for nonadmins |
+| GET | `/users` | Manpower Admin directory, including legacy removed accounts pending permanent deletion |
+| DELETE | `/users/{id}` | Manpower Admin permanently deletes a non-admin account and access links; business history is retained |
 | POST/DELETE | `/teams`; `/teams/{id}` | Manpower Admin team CRUD |
 | POST | `/groups` | Manpower Admin group create/update |
 | POST | `/groups/{id}/archive` | Archive; retains historical payroll/evidence |

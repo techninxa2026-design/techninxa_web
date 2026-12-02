@@ -617,13 +617,15 @@ public sealed partial class ManpowerApiController : ControllerBase
         var actor=await Current(ct);
         if(actor==null)return Unauthorized();
         if(!actor.IsManpowerAdmin)return Forbid();
-        var people=await db.People.AsNoTracking().Where(p=>p.DeletedAtUtc==null).OrderBy(p=>p.Name).ToListAsync(ct);
+        // Admins can see legacy removed rows so they can permanently delete
+        // them and release the unique username.
+        var people=await db.People.AsNoTracking().OrderBy(p=>p.Name).ToListAsync(ct);
         var groups=await db.Groups.AsNoTracking().Where(g=>!g.IsArchived).ToListAsync(ct);
         var assignments=await db.Assignments.AsNoTracking().ToListAsync(ct);
         return Ok(new {
             users=people.Select(p=>new {
                 id=p.Id.ToString(),p.Name,p.Username,p.RequestedRole,p.IsActive,
-                p.IsManpowerAdmin,p.HourlyRate,
+                p.IsManpowerAdmin,p.HourlyRate,isDeleted=p.DeletedAtUtc!=null,
                 assignments=assignments.Where(a=>a.PersonId==p.Id&&
                     groups.Any(g=>g.Id==a.GroupId)).Select(a=>
                     new{groupId=a.GroupId.ToString(),group=groups.First(g=>g.Id==a.GroupId).Name,a.Role})
@@ -694,23 +696,23 @@ public sealed partial class ManpowerApiController : ControllerBase
         return Ok(new{user=PublicPerson(person,true)});
     }
 
-    // Soft-delete from every active client and revoke all bearer sessions.
+    // Permanently delete the account and revoke all bearer sessions.
     [HttpDelete("users/{id:guid}")]
     public async Task<IActionResult> DeleteUser(Guid id,CancellationToken ct) {
         var actor=await Current(ct);
         if(actor==null)return Unauthorized();
         if(!actor.IsManpowerAdmin)return Forbid();
         var worker=await db.People.FindAsync([id],ct);
-        if(worker==null||worker.DeletedAtUtc!=null)return NotFound();
+        if(worker==null)return NotFound();
         if(worker.IsManpowerAdmin||worker.Id==actor.Id)
-            return StatusCode(403,new{error="Administrator accounts cannot be deleted."});
-        var archivedName=worker.Name;
-        await ManpowerUserArchive.ArchiveAsync(db,worker,ct);
-        await notifications.PublishToAdminsAsync("Worker account removed",
-            $"{actor.Name} removed {archivedName}'s account from active access.","operations","important",
+            return StatusCode(403,new{error="Administrator accounts cannot be permanently deleted."});
+        var deletedName=worker.Name;
+        await ManpowerUserDeletion.DeleteAsync(db,worker,ct);
+        await notifications.PublishToAdminsAsync("Worker account permanently deleted",
+            $"{actor.Name} permanently deleted {deletedName}'s account and sign-in access.","operations","important",
             actor.Id,actor.Name,ct:ct);
-        return Ok(new{id=id.ToString(),archived=true,
-            message="User access deleted. Historical payroll and attendance are retained."});
+        return Ok(new{id=id.ToString(),deleted=true,archived=false,
+            message="User account permanently deleted. Historical payroll and attendance are retained."});
     }
 
     [HttpPost("users/{id:guid}/assign")]
