@@ -1,0 +1,179 @@
+@using System.Globalization
+@using Techninxa.Manpower
+@model ManpowerPage
+@{
+    var selected = Model.SelectedInventorySupplierSummary;
+    var selectedId = Model.SelectedInventorySupplier?.Id;
+    var activeProducts = Model.InventorySuppliers.Sum(x => x.ActiveProductCount);
+    var availableUnits = Model.InventorySuppliers.Sum(x => x.UnitsOnHand);
+    var estimatedValue = Model.InventorySuppliers.Sum(x => x.InventoryValue);
+    string Price(decimal? value) => value is decimal amount
+        ? amount.ToString("N2", CultureInfo.InvariantCulture) + " BDT"
+        : "Not recorded";
+}
+
+<section class="mi-page-intro">
+    <div>
+        <p class="mi-eyebrow">ADMIN / SUPPLIER MANAGEMENT</p>
+        <h2>Supplier directory</h2>
+        <p>Keep supplier contacts in one profile and see every linked product, unit price and current stock.</p>
+    </div>
+    <div class="mi-intro-actions">
+        <a class="mi-primary-link" href="/manpower?tab=inventory-items">Product register <span aria-hidden="true">↗</span></a>
+        <a class="mi-primary-link" href="/manpower?tab=inventory">Stock overview <span aria-hidden="true">↗</span></a>
+    </div>
+</section>
+
+<div class="mi-metrics mi-supplier-metrics" aria-label="Supplier directory totals">
+    <article><span class="mi-metric-icon" aria-hidden="true">⌂</span><div><b>@Model.InventorySuppliers.Count</b><small>Suppliers shown</small></div></article>
+    <article><span class="mi-metric-icon" aria-hidden="true">▧</span><div><b>@activeProducts</b><small>Active products</small></div></article>
+    <article><span class="mi-metric-icon" aria-hidden="true">▦</span><div><b>@availableUnits.ToString("N0")</b><small>Units available</small></div></article>
+    <article><span class="mi-metric-icon" aria-hidden="true">৳</span><div><b>@estimatedValue.ToString("N2", CultureInfo.InvariantCulture)</b><small>Estimated stock value · BDT</small></div></article>
+</div>
+
+<div class="mi-supplier-layout">
+    <section class="mi-panel mi-supplier-directory" aria-labelledby="mi-supplier-directory-title">
+        <div class="mi-panel-heading">
+            <div><p class="mi-eyebrow">REGISTERED SOURCES</p><h3 id="mi-supplier-directory-title">Find a supplier</h3></div>
+            <details class="mi-add-supplier">
+                <summary class="mi-button mi-button-primary">+ Add supplier</summary>
+                <form action="/manpower/inventory/suppliers/save" method="post" class="mi-form mi-supplier-create-form">
+                    @Html.AntiForgeryToken()
+                    <label class="mi-field">Supplier name <span aria-hidden="true">*</span><input name="name" maxlength="160" required autocomplete="organization" placeholder="Company or shop name"/></label>
+                    <label class="mi-field">Supplier address <span aria-hidden="true">*</span><textarea name="address" rows="3" maxlength="500" required placeholder="Full business address"></textarea></label>
+                    <button class="mi-button mi-button-primary" type="submit">Save supplier</button>
+                    <p class="mi-form-footnote">Adding a product with the same supplier and address will link it to this profile.</p>
+                </form>
+            </details>
+        </div>
+
+        <form class="mi-search mi-supplier-search" action="/manpower" method="get">
+            <input type="hidden" name="tab" value="suppliers"/>
+            <label class="sr-only" for="mi-supplier-search">Search suppliers and products</label>
+            <input id="mi-supplier-search" type="search" name="supplierSearch" value="@Model.SupplierSearch" placeholder="Search supplier, address or product"/>
+            <label class="sr-only" for="mi-supplier-stock-filter">Filter suppliers by stock</label>
+            <select id="mi-supplier-stock-filter" name="supplierStockFilter">
+                <option value="all" selected="@(Model.SupplierStockFilter == "all")">All suppliers</option>
+                <option value="in-stock" selected="@(Model.SupplierStockFilter == "in-stock")">Has stock</option>
+                <option value="out-of-stock" selected="@(Model.SupplierStockFilter == "out-of-stock")">Has out-of-stock products</option>
+                <option value="archived" selected="@(Model.SupplierStockFilter == "archived")">Has archived products</option>
+                <option value="no-active-products" selected="@(Model.SupplierStockFilter == "no-active-products")">No active products</option>
+            </select>
+            <button type="submit">Search</button>
+        </form>
+
+        @if (Model.InventorySuppliers.Count == 0)
+        {
+            <div class="mi-empty"><span aria-hidden="true">⌂</span><b>@(string.IsNullOrWhiteSpace(Model.SupplierSearch) ? "No suppliers yet" : "No suppliers match this search")</b>
+                <p>@(string.IsNullOrWhiteSpace(Model.SupplierSearch) ? "Add a supplier here or enter one while registering a product." : "Try a different supplier name, address, product or stock filter.")</p>
+                @if (string.IsNullOrWhiteSpace(Model.SupplierSearch)) { <a class="mi-button mi-button-primary" href="/manpower?tab=inventory-items">Add a product</a> }
+            </div>
+        }
+        else
+        {
+            <div class="mi-supplier-cards">
+                @foreach (var row in Model.InventorySuppliers)
+                {
+                    <a class="mi-supplier-card @(selectedId == row.Supplier.Id ? "selected" : "")"
+                       href="/manpower?tab=suppliers&amp;supplierId=@row.Supplier.Id&amp;supplierSearch=@Uri.EscapeDataString(Model.SupplierSearch)&amp;supplierStockFilter=@Model.SupplierStockFilter"
+                       aria-current="@(selectedId == row.Supplier.Id ? "page" : null)">
+                        <span class="mi-supplier-avatar" aria-hidden="true">@row.Supplier.Name[..1].ToUpperInvariant()</span>
+                        <span class="mi-supplier-card-copy">
+                            <b>@row.Supplier.Name</b>
+                            <small>@row.Supplier.Address</small>
+                            <span class="mi-supplier-tags"><span>@row.ActiveProductCount active products</span><span>@row.UnitsOnHand.ToString("N0") units</span></span>
+                        </span>
+                        <span class="mi-supplier-card-value"><b>@row.InventoryValue.ToString("N2", CultureInfo.InvariantCulture)</b><small>BDT estimated value</small><span aria-hidden="true">↗</span></span>
+                    </a>
+                }
+            </div>
+            <p class="mi-form-footnote">Showing up to 300 supplier profiles. Search supplier details, product names, or an exact unit price or quantity.</p>
+        }
+    </section>
+
+    <section class="mi-panel mi-supplier-detail" aria-labelledby="mi-supplier-detail-title">
+        @if (selected is null)
+        {
+            <div class="mi-empty mi-supplier-prompt"><span aria-hidden="true">⌕</span><b>Select a supplier</b><p>Choose a supplier card to review its profile, products, unit prices and stock.</p></div>
+        }
+        else
+        {
+            <div class="mi-supplier-profile-head">
+                <span class="mi-supplier-avatar large" aria-hidden="true">@selected.Supplier.Name[..1].ToUpperInvariant()</span>
+                <div><p class="mi-eyebrow">SUPPLIER PROFILE</p><h3 id="mi-supplier-detail-title">@selected.Supplier.Name</h3><p>@selected.Supplier.Address</p></div>
+            </div>
+            <div class="mi-supplier-stats">
+                <div><b>@selected.ProductCount</b><small>Total products</small></div>
+                <div><b>@selected.UnitsOnHand.ToString("N0")</b><small>Units available</small></div>
+                <div><b>@selected.InventoryValue.ToString("N2", CultureInfo.InvariantCulture)</b><small>Estimated stock value · BDT</small></div>
+                <div><b>@selected.UnpricedProductCount</b><small>Prices not recorded</small></div>
+            </div>
+
+            <details class="mi-supplier-edit">
+                <summary>Edit supplier details</summary>
+                <form action="/manpower/inventory/suppliers/save" method="post" class="mi-form">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@selected.Supplier.Id"/>
+                    <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(selected.Supplier.RowVersion)"/>
+                    <label class="mi-field">Supplier name <span aria-hidden="true">*</span><input name="name" value="@selected.Supplier.Name" maxlength="160" required/></label>
+                    <label class="mi-field">Supplier address <span aria-hidden="true">*</span><textarea name="address" rows="2" maxlength="500" required>@selected.Supplier.Address</textarea></label>
+                    <button class="mi-button mi-button-primary" type="submit">Save supplier profile</button>
+                    <p class="mi-form-footnote">Name and address changes are applied to every linked product and its current supplier details. Historical movement snapshots stay unchanged.</p>
+                </form>
+            </details>
+
+            @if (selected.ProductCount == 0)
+            {
+                <form action="/manpower/inventory/suppliers/delete" method="post" class="mi-supplier-delete" data-mi-confirm="Delete this supplier profile? This cannot be undone.">
+                    @Html.AntiForgeryToken()<input type="hidden" name="id" value="@selected.Supplier.Id"/>
+                    <button class="mi-icon-action danger" type="submit">Delete unused supplier</button>
+                </form>
+            }
+            else
+            {
+                <p class="mi-form-footnote mi-supplier-protected">Supplier deletion is disabled while products or inventory history are linked to this profile.</p>
+            }
+
+            <div class="mi-supplier-products-heading"><div><p class="mi-eyebrow">LINKED INVENTORY</p><h4>Products from this supplier</h4></div><a class="mi-subtle-link" href="/manpower?tab=inventory-items">Manage products</a></div>
+            <form class="mi-search mi-product-search" action="/manpower" method="get">
+                <input type="hidden" name="tab" value="suppliers"/><input type="hidden" name="supplierId" value="@selected.Supplier.Id"/>
+                <label class="sr-only" for="mi-supplier-product-search">Search this supplier's products</label>
+                <input id="mi-supplier-product-search" type="search" name="supplierProductSearch" value="@Model.SupplierProductSearch" placeholder="Name, supplier, address, exact price or quantity"/>
+                <label class="sr-only" for="mi-supplier-product-filter">Filter products</label>
+                <select id="mi-supplier-product-filter" name="supplierProductFilter">
+                    <option value="active" selected="@(Model.SupplierProductFilter == "active")">Active</option>
+                    <option value="in-stock" selected="@(Model.SupplierProductFilter == "in-stock")">In stock</option>
+                    <option value="out-of-stock" selected="@(Model.SupplierProductFilter == "out-of-stock")">Out of stock</option>
+                    <option value="archived" selected="@(Model.SupplierProductFilter == "archived")">Archived</option>
+                    <option value="all" selected="@(Model.SupplierProductFilter == "all")">All products</option>
+                </select>
+                <button type="submit">Filter</button>
+            </form>
+
+            @if (Model.SupplierInventoryItems.Count == 0)
+            {
+                <div class="mi-empty mi-empty-inline"><b>No products match this filter</b><p>Try another status or product search.</p></div>
+            }
+            else
+            {
+                <div class="mi-table-wrap mi-supplier-products-wrap" role="region" aria-label="Supplier products" tabindex="0">
+                    <table class="mi-ledger-table mi-supplier-products"><thead><tr><th>Product</th><th>Status</th><th>Unit price</th><th>Available</th><th>Estimated value</th><th>Shop card</th><th></th></tr></thead><tbody>
+                    @foreach (var item in Model.SupplierInventoryItems)
+                    {
+                        <tr>
+                            <td><span class="mi-supplier-product-cell"><img class="mi-item-thumb" src="/manpower/inventory/items/@item.Id/photo" alt="" loading="lazy"/><span><b>@item.Name</b><small>@item.ShopName</small></span></span></td>
+                            <td><span class="mi-status @(item.IsArchived ? "archived" : item.QuantityOnHand == 0 ? "empty" : "available")">@(item.IsArchived ? "Archived" : item.QuantityOnHand == 0 ? "Out of stock" : "Active")</span></td>
+                            <td>@Price(item.UnitPrice)</td>
+                            <td>@item.QuantityOnHand.ToString("N0")</td>
+                            <td>@(item.UnitPrice is decimal unitPrice ? (unitPrice * item.QuantityOnHand).ToString("N2", CultureInfo.InvariantCulture) + " BDT" : "Not recorded")</td>
+                            <td>@if (item.BusinessCardFileName is not null) { <a class="mi-icon-action" href="/manpower/inventory/items/@item.Id/business-card" target="_blank" rel="noopener">View card</a> } else { <span class="mi-muted-cell">Not added</span> }</td>
+                            <td>@if (!item.IsArchived) { <a class="mi-icon-action" href="/manpower?tab=inventory-items&amp;editItem=@item.Id">Edit</a> }</td>
+                        </tr>
+                    }
+                    </tbody></table>
+                </div>
+                @if (Model.SupplierInventoryItems.Count == 500) { <p class="mi-form-footnote">Showing the first 500 products. Use search and filters to narrow the list.</p> }
+            }
+        }
+    </section>
+</div>

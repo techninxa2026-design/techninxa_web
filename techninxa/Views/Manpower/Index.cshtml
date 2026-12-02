@@ -20,7 +20,7 @@
 <meta name="theme-color" content="#081B2F"/><title>Cytech Manpower · Workforce Operations</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet"/>
 <link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/><link rel="stylesheet" href="/css/manpower-design.css"/><link rel="stylesheet" href="/css/manpower-ux.css"/><link rel="stylesheet" href="/css/manpower-crm.css"/><link rel="stylesheet" href="/css/manpower-modern.css?v=20261202.1"/>
-@if(tab=="inventory"||tab=="inventory-items"){<link rel="stylesheet" href="/css/manpower-inventory.css?v=20261202.1"/>}
+@if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<link rel="stylesheet" href="/css/manpower-inventory.css?v=20261202.2"/>}
 </head>
 <body>
 <div class="mm-shell">
@@ -38,6 +38,7 @@
     <a class="@(tab=="records"?"active":"")" href="/manpower?tab=records"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9L15 3H9Z"/><path d="M15 3v6h6M7 14h10M7 18h6"/></svg></span> <span>Attendance records</span></a>
     <a class="@(tab=="inventory"?"active":"")" href="/manpower?tab=inventory"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 9-4 9 4-9 4-9-4Z"/><path d="M3 7v10l9 4 9-4V7M12 11v10M7.5 5 16.5 9"/></svg></span> <span>Stock overview</span></a>
     <a class="@(tab=="inventory-items"?"active":"")" href="/manpower?tab=inventory-items"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/><path d="M3 7v14h14"/></svg></span> <span>Item register</span></a>
+    <a class="@(tab=="suppliers"?"active":"")" href="/manpower?tab=suppliers"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-5h6v5M8 9h.01M12 9h.01M16 9h.01"/></svg></span> <span>Suppliers</span></a>
   } else if(Model.HasEngineerRole){
     <a class="@(tab=="approvals"?"active":"")" href="/manpower?tab=approvals"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><path d="m4 12 5 5L20 6"/><circle cx="12" cy="12" r="10"/></svg></span> <span>Approvals <strong class="mm-nav-count">@Model.Pending.Count()</strong></span></a>
   }
@@ -48,7 +49,7 @@
 <main class="mm-content">
  <form id="mm-global-antiforgery" hidden aria-hidden="true">@Html.AntiForgeryToken()</form>
  <header class="mm-top">
-  <div><p class="mm-eyebrow">CYTECH / OPERATIONS</p><h1>@(tab switch {"groups"=>"Group workspaces","notices"=>"Public notices","teams"=>"Team management","users"=>"Users & roles","accounts"=>"Accounts & payroll","records"=>"Attendance records","inventory"=>"Stock overview","inventory-items"=>"Inventory item register","approvals"=>"Engineering approvals","profile"=>"My profile",_=>"Workspace overview"})</h1></div>
+ <div><p class="mm-eyebrow">CYTECH / OPERATIONS</p><h1>@(tab switch {"groups"=>"Group workspaces","notices"=>"Public notices","teams"=>"Team management","users"=>"Users & roles","accounts"=>"Accounts & payroll","records"=>"Attendance records","inventory"=>"Stock overview","inventory-items"=>"Inventory item register","suppliers"=>"Supplier directory","approvals"=>"Engineering approvals","profile"=>"My profile",_=>"Workspace overview"})</h1></div>
   <a class="mm-user" title="Open your Manpower profile" href="/manpower?tab=profile"><span class="mm-avatar">@((username.Length>0?username[..1]:"C").ToUpperInvariant())</span><span><b>@username</b><small>@roleLabel</small></span></a>
  </header>
  @if(TempData["Error"] is string err){<div role="alert" class="mm-alert error">@err</div>}
@@ -75,6 +76,7 @@
    <a class="mm-tile" href="/manpower?tab=accounts"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M7 15h4"/></svg></span><b>Monthly accounts</b><small>Hours · Overtime · Gross wages</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
    <a class="mm-tile" href="/manpower?tab=records"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 3h9l5 5v13H6V3Z"/><path d="M15 3v6h5M9 13h8M9 17h6"/></svg></span><b>Attendance archive</b><small>Daily reports · Work Permit evidence</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
    <a class="mm-tile" href="/manpower?tab=inventory"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 9-4 9 4-9 4-9-4Z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/></svg></span><b>Company inventory</b><small>Available stock · Issues · Returns</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
+   <a class="mm-tile" href="/manpower?tab=suppliers"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-5h6v5M8 9h.01M12 9h.01M16 9h.01"/></svg></span><b>Supplier directory</b><small>Contacts · Products · Unit prices</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
    }
   </div>
   <h3 class="mm-heading">Latest attendance activity</h3>
@@ -500,6 +502,9 @@
  @if((tab=="inventory"||tab=="inventory-items")&&Model.Admin){
   @await Html.PartialAsync("_Inventory",Model)
  }
+ @if(tab=="suppliers"&&Model.Admin){
+  @await Html.PartialAsync("_Suppliers",Model)
+ }
  @if(tab=="users"&&Model.Admin){
   @await Html.PartialAsync("_Users",Model)
  }
@@ -569,5 +574,5 @@
  }
 </main></div>
 <script src="/js/manpower.js?v=20261202.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261202.1" defer></script>
-@if(tab=="inventory"||tab=="inventory-items"){<script src="/js/manpower-inventory.js?v=20261202.1" defer></script>}
+@if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<script src="/js/manpower-inventory.js?v=20261202.2" defer></script>}
 </body></html>

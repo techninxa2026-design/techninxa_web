@@ -10,12 +10,21 @@ public sealed partial class ManpowerApiController
     public sealed class InventoryItemInput
     {
         public string Name { get; set; } = "";
+        public Guid? SupplierId { get; set; }
         public string ShopName { get; set; } = "";
         public string ShopAddress { get; set; } = "";
+        public decimal? UnitPrice { get; set; }
         public int InitialQuantity { get; set; }
         public IFormFile? Photo { get; set; }
         public IFormFile? BusinessCard { get; set; }
         public bool RemoveBusinessCard { get; set; }
+        public string? RowVersion { get; set; }
+    }
+
+    public sealed class InventorySupplierInput
+    {
+        public string Name { get; set; } = "";
+        public string Address { get; set; } = "";
         public string? RowVersion { get; set; }
     }
 
@@ -29,6 +38,11 @@ public sealed partial class ManpowerApiController
         id = item.Id,
         name = item.Name,
         photoUrl = $"/api/v1/manpower/inventory/items/{item.Id}/photo",
+        supplierId = item.SupplierId,
+        supplierName = item.ShopName,
+        supplierAddress = item.ShopAddress,
+        unitPrice = item.UnitPrice,
+        // Keep these aliases while existing Flutter clients still send shop fields.
         shopName = item.ShopName,
         shopAddress = item.ShopAddress,
         businessCardUrl = item.BusinessCardFileName is null
@@ -38,6 +52,35 @@ public sealed partial class ManpowerApiController
         createdAtUtc = item.CreatedAtUtc,
         updatedAtUtc = item.UpdatedAtUtc,
         rowVersion = Convert.ToBase64String(item.RowVersion)
+    };
+
+    private static object InventorySupplierDto(MmInventorySupplierSummary summary) => new
+    {
+        id = summary.Supplier.Id,
+        name = summary.Supplier.Name,
+        address = summary.Supplier.Address,
+        productCount = summary.ProductCount,
+        activeProductCount = summary.ActiveProductCount,
+        inStockProductCount = summary.InStockProductCount,
+        outOfStockProductCount = summary.OutOfStockProductCount,
+        archivedProductCount = summary.ArchivedProductCount,
+        unpricedProductCount = summary.UnpricedProductCount,
+        unitsOnHand = summary.UnitsOnHand,
+        estimatedStockValue = summary.InventoryValue,
+        // Keep the initial supplier API field as an alias for early clients.
+        inventoryValue = summary.InventoryValue,
+        updatedAtUtc = summary.Supplier.UpdatedAtUtc,
+        rowVersion = Convert.ToBase64String(summary.Supplier.RowVersion)
+    };
+
+    private static object InventorySupplierProfileDto(MmInventorySupplier supplier) => new
+    {
+        id = supplier.Id,
+        name = supplier.Name,
+        address = supplier.Address,
+        createdAtUtc = supplier.CreatedAtUtc,
+        updatedAtUtc = supplier.UpdatedAtUtc,
+        rowVersion = Convert.ToBase64String(supplier.RowVersion)
     };
 
     private static object InventoryMovementDto(MmInventoryMovement movement, string? itemName = null) => new
@@ -84,6 +127,83 @@ public sealed partial class ManpowerApiController
         if (!actor.IsManpowerAdmin) return Forbid();
         var items = await inventory.GetItemsAsync(includeArchived, q, ct);
         return Ok(new { items = items.Select(InventoryItemDto) });
+    }
+
+    [HttpGet("inventory/suppliers")]
+    public async Task<IActionResult> InventorySuppliers([FromQuery] string? q = null,
+        [FromQuery] string? stock = "all", [FromQuery] int take = 300, CancellationToken ct = default)
+    {
+        var actor = await Current(ct);
+        if (actor is null) return Unauthorized();
+        if (!actor.IsManpowerAdmin) return Forbid();
+        var suppliers = await inventory.GetSuppliersAsync(q, stock, take, ct);
+        return Ok(new { suppliers = suppliers.Select(InventorySupplierDto) });
+    }
+
+    [HttpGet("inventory/suppliers/{id:guid}")]
+    public async Task<IActionResult> InventorySupplier(Guid id, [FromQuery] string? q = null,
+        [FromQuery] string? filter = "active", [FromQuery] int take = 500, CancellationToken ct = default)
+    {
+        var actor = await Current(ct);
+        if (actor is null) return Unauthorized();
+        if (!actor.IsManpowerAdmin) return Forbid();
+        var summary = await inventory.GetSupplierSummaryAsync(id, ct);
+        if (summary is null) return NotFound();
+        var items = await inventory.GetSupplierItemsAsync(id, q, filter, take, ct);
+        return Ok(new
+        {
+            supplier = InventorySupplierDto(summary),
+            profile = InventorySupplierProfileDto(summary.Supplier),
+            items = items.Select(InventoryItemDto)
+        });
+    }
+
+    [HttpPost("inventory/suppliers")]
+    public async Task<IActionResult> CreateInventorySupplier([FromBody] InventorySupplierInput input, CancellationToken ct)
+    {
+        var actor = await Current(ct);
+        if (actor is null) return Unauthorized();
+        if (!actor.IsManpowerAdmin) return Forbid();
+        try
+        {
+            var supplier = await inventory.CreateSupplierAsync(input.Name, input.Address, ct);
+            return Created($"/api/v1/manpower/inventory/suppliers/{supplier.Id}", InventorySupplierProfileDto(supplier));
+        }
+        catch (InventoryRuleException ex) { return InventoryApiError(ex); }
+    }
+
+    [HttpPut("inventory/suppliers/{id:guid}")]
+    public async Task<IActionResult> UpdateInventorySupplier(Guid id,
+        [FromBody] InventorySupplierInput input, CancellationToken ct)
+    {
+        var actor = await Current(ct);
+        if (actor is null) return Unauthorized();
+        if (!actor.IsManpowerAdmin) return Forbid();
+        if (string.IsNullOrWhiteSpace(input.RowVersion))
+            return Conflict(new { error = "Refresh this supplier before saving changes." });
+        byte[] version;
+        try { version = Convert.FromBase64String(input.RowVersion); }
+        catch (FormatException) { return Conflict(new { error = "Supplier version is invalid. Refresh and try again." }); }
+        try
+        {
+            return Ok(InventorySupplierProfileDto(await inventory.UpdateSupplierAsync(
+                id, input.Name, input.Address, version, ct)));
+        }
+        catch (InventoryRuleException ex) { return InventoryApiError(ex); }
+    }
+
+    [HttpDelete("inventory/suppliers/{id:guid}")]
+    public async Task<IActionResult> DeleteInventorySupplier(Guid id, CancellationToken ct)
+    {
+        var actor = await Current(ct);
+        if (actor is null) return Unauthorized();
+        if (!actor.IsManpowerAdmin) return Forbid();
+        try
+        {
+            await inventory.DeleteSupplierAsync(id, ct);
+            return NoContent();
+        }
+        catch (InventoryRuleException ex) { return InventoryApiError(ex); }
     }
 
     [HttpGet("inventory/items/{id:guid}")]
@@ -153,7 +273,8 @@ public sealed partial class ManpowerApiController
             photoName = await inventoryFiles.SaveAsync(input.Photo, ct);
             if (input.BusinessCard is { Length: > 0 }) cardName = await inventoryFiles.SaveAsync(input.BusinessCard, ct);
             var item = await inventory.CreateItemAsync(input.Name, input.ShopName, input.ShopAddress,
-                input.InitialQuantity, photoName, cardName, actor.Id, actor.Name, ct);
+                input.InitialQuantity, photoName, cardName, actor.Id, actor.Name, ct,
+                input.UnitPrice, input.SupplierId);
             photoName = null;
             cardName = null;
             return Created($"/api/v1/manpower/inventory/items/{item.Id}", InventoryItemDto(item));
@@ -200,7 +321,8 @@ public sealed partial class ManpowerApiController
             if (input.Photo is { Length: > 0 }) photoName = await inventoryFiles.SaveAsync(input.Photo, ct);
             if (input.BusinessCard is { Length: > 0 }) cardName = await inventoryFiles.SaveAsync(input.BusinessCard, ct);
             var updated = await inventory.UpdateItemAsync(id, input.Name, input.ShopName, input.ShopAddress,
-                photoName, cardName, input.RemoveBusinessCard, version, ct);
+                photoName, cardName, input.RemoveBusinessCard, version, ct,
+                input.UnitPrice, input.SupplierId);
             if (photoName is not null && photoName != existing.PhotoFileName) inventoryFiles.Delete(existing.PhotoFileName);
             if ((input.RemoveBusinessCard || cardName is not null) && existing.BusinessCardFileName != updated.BusinessCardFileName)
                 inventoryFiles.Delete(existing.BusinessCardFileName);
