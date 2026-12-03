@@ -139,7 +139,14 @@
                 <a href="/contact" data-primary-nav="contact" class="@(primarySection == "contact" ? "active" : "")" aria-current="@(primarySection == "contact" ? "page" : null)">Contact</a>
             </nav>
 
-            @if (ViewData["IsCorporatePage"] is true)
+            @if (ViewData["IsCorporatePage"] is true && requestPath.Equals("/", StringComparison.OrdinalIgnoreCase))
+            {
+                <div class="cy-home-nav-actions">
+                    <a class="nav-cta" href="/contact">Request a Quote <span><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span></a>
+                    <a class="cy-home-nav-app-link" href="#cy-home-app-download">Get the Android app <span aria-hidden="true">↓</span></a>
+                </div>
+            }
+            else if (ViewData["IsCorporatePage"] is true)
             {
                 <a class="nav-cta" href="/contact">Request a Quote <span><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span></a>
             }
