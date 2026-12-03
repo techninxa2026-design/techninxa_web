@@ -393,11 +393,11 @@ api("POST",f"/users/{api_new}/manage",{
 # Deleted users cannot revoke themselves, another user, or an administrator.
 api("DELETE",f"/users/{api_new}",bearer=sup_token,expected=403)
 api("DELETE",f"/users/{member_id}",bearer=admin_token,expected=403)
-archived=api("DELETE",f"/users/{api_new}",bearer=admin_token)
-assert archived["archived"] is True
+deleted=api("DELETE",f"/users/{api_new}",bearer=admin_token)
+assert deleted["deleted"] is True and deleted["archived"] is False
 api("GET","/auth/me",bearer=new_token,expected=401)
 assert all(p["id"]!=api_new for p in api("GET","/users",bearer=admin_token)["users"])
-assert next(p for p in api("GET","/bootstrap",bearer=admin_token)["people"] if p["id"]==api_new)["isDeleted"] is True
+assert all(p["id"]!=api_new for p in api("GET","/bootstrap",bearer=admin_token)["people"])
 api("DELETE",f"/users/{api_new}",bearer=admin_token,expected=404)
 
 
@@ -414,7 +414,7 @@ request(admin,"/manpower/groups/archive",(302,),{
 assert "QA Plant Alpha" in get(admin,"/manpower?tab=records")
 assert "QA Plant Alpha" in get(admin,"/manpower/print/monthly?month="+DATE[:7])
 
-# A web-admin deletion uses the same archive workflow. Preserve historical wages.
+# A web-admin deletion permanently removes the account. Preserve historical wages.
 html=get(admin,"/manpower?tab=users")
 request(admin,"/manpower/users/delete",(302,),{
     "id":eng_id,"confirmation":eng[2],TOKEN:token(html)})
@@ -422,7 +422,7 @@ html=get(admin,"/manpower?tab=users")
 assert eng[2] not in html
 api("GET","/auth/me",bearer=eng_token,expected=401)
 archived_payroll=get(admin,"/manpower/print/monthly?month="+DATE[:7])
-assert "QA Engineer" in archived_payroll, "Archived users must retain payroll history."
+assert "QA Engineer" in archived_payroll, "Permanently deleted accounts must retain payroll history."
 assert "QA Engineer" in get(admin,"/manpower?tab=records"), "Historical attendance must survive deletion."
 # Supply disposable test personas for browser acceptance checks. This file
 # stays only on the CI runner and is never included in an artifact or commit.
