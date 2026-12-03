@@ -12,7 +12,7 @@
 <title>Cytech Attendance @Model.Date.ToString("yyyy-MM-dd")</title><link rel="stylesheet" href="/css/manpower.css"/></head>
 <body class="mm-print-body"><header class="mm-print-toolbar"><a href="/manpower?tab=records">← Attendance records</a><button class="mm-button" onclick="window.print()">Print / Save PDF</button></header>
 <main class="mm-paper">
- <div class="mm-print-brand"><div><b>⬡ CYTECH ENGINEERING</b><small>OFFICIAL DAILY ATTENDANCE REGISTER</small></div><strong>@Model.Date.ToString("dd MMMM yyyy")</strong></div>
+ <div class="mm-print-brand"><div class="mm-print-brand__identity"><img class="mm-print-brand__logo" src="/assets/cytechlogo.jpg" alt="Cytech Engineering logo"/><div><b>CYTECH ENGINEERING</b><small>OFFICIAL DAILY ATTENDANCE REGISTER</small></div></div><strong>@Model.Date.ToString("dd MMMM yyyy")</strong></div>
  <h1>Daily attendance report</h1><p>Scope: @(Model.SelectedGroupId==null?"All work groups":Model.Groups.FirstOrDefault(g=>g.Id==Model.SelectedGroupId)?.Name??"Selected group")</p>
  <p class="mm-muted">Generated @DateTime.Now.ToString("dd MMM yyyy HH:mm") · Admin / Cytech Engineering</p>
  <div class="mm-print-stats"><span><b>@today.Count</b> Groups</span><span><b>@present</b> Present*</span><span><b>@absent</b> Absent*</span><span><b>@hours h</b> Total hours</span><span><b>@overtime h</b> Overtime</span></div>
