@@ -1,4 +1,30 @@
+.cy-home-nav-actions {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+}
+
+.cy-home-nav-app-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 6px;
+    color: #546574;
+    font-size: 10px;
+    font-weight: 750;
+    line-height: 1.2;
+    text-underline-offset: 3px;
+}
+
+.cy-home-nav-app-link:hover {
+    color: #96360f;
+    text-decoration: underline;
+}
+
 .cy-home-app-download {
+    scroll-margin-top: 170px;
     display: grid;
     grid-template-columns: 104px minmax(0, 1fr);
     align-items: center;
@@ -147,6 +173,12 @@
     border-color: #ff4b0b;
     background: #ff4b0b;
     color: #fff;
+}
+
+@media (max-width: 800px) {
+    .cy-home-nav-actions {
+        display: none;
+    }
 }
 
 @media (max-width: 560px) {
