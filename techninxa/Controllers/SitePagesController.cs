@@ -30,18 +30,25 @@ namespace techninxa.Controllers
         private readonly ApplicationDbContext _db;
         private readonly ILogger<SitePagesController> _logger;
         private readonly ProductCatalogue _catalogue;
+        private readonly IWebHostEnvironment _environment;
 
-        public SitePagesController(ApplicationDbContext db, ILogger<SitePagesController> logger, ProductCatalogue catalogue)
+        public SitePagesController(ApplicationDbContext db, ILogger<SitePagesController> logger, ProductCatalogue catalogue, IWebHostEnvironment environment)
         {
             _db = db;
             _logger = logger;
             _catalogue = catalogue;
+            _environment = environment;
         }
 
         public async Task<IActionResult> Home(CancellationToken ct)
         {
             SetPage("Engineering, Technology & Manpower Services",
                 "Cytech Engineering in Dhaka supplies industrial and electrical equipment and provides integration, installation, maintenance, networking, IT & IoT and manpower services.");
+            var webRoot = _environment.WebRootPath
+                ?? Path.Combine(_environment.ContentRootPath, "wwwroot");
+            var appPath = Path.Combine(webRoot, "uploads", "cytech-manpower.apk");
+            ViewData["AndroidAppAvailable"] =
+                System.IO.File.Exists(appPath) && new FileInfo(appPath).Length > 0;
             return View("Home", await _catalogue.ListAsync(ct));
         }
 
