@@ -11,6 +11,8 @@ The ASP.NET MVC portal and Flutter app share notification records in the Manpowe
 | `POST` | `/notifications` | Manpower Admin | Send an update to all active workers, one active group, or selected active workers. |
 | `POST` | `/notifications/{id}/read` | Recipient | Mark one notification as read. |
 | `POST` | `/notifications/read-all` | Signed-in worker | Mark the caller's unread notifications as read. |
+| `POST` | `/notifications/devices` | Signed-in Android app | Register or refresh the caller's FCM device token. |
+| `POST` | `/notifications/devices/unregister` | Signed-in Android app | Remove the caller's token during app logout. |
 
 `GET /notifications` returns `{ "unreadCount": 2, "notifications": [...] }`. Each row includes `id`, `title`, `message`, `category`, `priority`, `audienceType`, optional `groupId` and `groupName`, `createdByName`, `createdAt`, `isRead`, and optional `readAt`.
 
@@ -34,6 +36,16 @@ Categories are `general`, `operations`, `maintenance`, and `safety`. Priorities 
 
 The server stores one notification and a private recipient/read receipt per worker. Workers can only read or change their own receipts. Only Manpower Admin can send system updates. MVC uses the same service and tables, so messages and read status are shared between the portal and app.
 
+## Android push delivery
+
+Every newly saved notification receipt creates a SQL-backed push outbox job in the same save. This includes notifications created by MVC and by the versioned API, so a published notice or role-based activity reaches the signed-in Android devices of only its stored recipients. Browser push is not enabled. The existing in-app inbox remains the durable source of history and read status.
+
+The Android app registers its Firebase Cloud Messaging token with `POST /notifications/devices` after an authenticated session and notification permission are granted. It removes that token with `POST /notifications/devices/unregister` on logout. The server stores the token for delivery, indexes it using a SHA-256 hash, and never returns it from the API. A token registering under a different account on the same phone is reassigned to that account.
+
+Both device routes accept `{"token":"<firebase-registration-token>"}` and return `204 No Content` when successful. They require the existing Manpower bearer session.
+
+To enable the server transport, create a Firebase service-account JSON key and place it in the app's persistent `app-keys` volume as `/var/lib/techninxa/keys/firebase-service-account.json`. Set `FIREBASE_PROJECT_ID` in the deployment environment to the matching Firebase project ID, then recreate the app container. Do not commit or paste the service-account JSON into Git or application logs. If credentials are absent, the website/API and inbox continue to work while the worker leaves push jobs queued; jobs older than seven days expire.
+
 ## Automatic role-based activity
 
 Business actions in either MVC or the mobile API add activity notifications to the same database. Each event snapshots active person IDs, so users only see alerts that were routed to their account.
@@ -51,4 +63,4 @@ Business actions in either MVC or the mobile API add activity notifications to t
 
 Chat messages stay in the group conversation to avoid turning every chat post into a duplicate system alert. The corporate administrator view aggregates admin activity; worker accounts keep their own delivery and read receipts.
 
-This is an in-app inbox with unread badges. It refreshes while the web page is open and through the Android app's existing foreground sync. OS push delivery is not configured by these routes.
+This is an in-app inbox with unread badges. It refreshes while the web page is open and through the Android app's existing foreground sync. Android OS push uses Firebase Cloud Messaging when the client and server are configured; chat messages remain in group conversations and do not create system alerts.

@@ -15,6 +15,9 @@ services:
       CompanyChat__Username: "${CHAT_USERNAME:-}"
       CompanyChat__Password: "${CHAT_PASSWORD:-}"
       Manpower__EvidenceDirectory: /app/App_Data/Manpower/Permits
+      ManpowerPush__ServiceAccountPath: "${MANPOWER_PUSH_SERVICE_ACCOUNT_PATH:-/var/lib/techninxa/keys/firebase-service-account.json}"
+      ManpowerPush__ProjectId: "${FIREBASE_PROJECT_ID:-}"
+      ManpowerPush__PollSeconds: "15"
     volumes:
       - app-uploads:/app/wwwroot/uploads
       - app-keys:/var/lib/techninxa/keys

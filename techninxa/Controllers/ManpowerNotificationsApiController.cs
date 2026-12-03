@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 using Techninxa.Manpower;
 
 namespace techninxa.Controllers;
@@ -8,6 +9,63 @@ public sealed partial class ManpowerApiController {
     public sealed record NotificationInput(
         string Title,string Message,string? Category,string? Priority,string? Audience,
         Guid? GroupId,List<Guid>? RecipientIds);
+    public sealed record PushDeviceInput(string Token);
+
+    [HttpPost("notifications/devices")]
+    [EnableRateLimiting("public-write")]
+    public async Task<IActionResult> RegisterPushDevice([FromBody] PushDeviceInput input,
+        CancellationToken ct) {
+        var actor=await Current(ct);
+        if(actor==null)return Unauthorized();
+        var token=(input.Token??"").Trim();
+        if(token.Length is <20 or >4096)
+            return BadRequest(new{error="Provide a valid Android push registration token."});
+        var tokenHash=ManpowerPushTokens.Hash(token);
+        var device=await db.PushDevices.SingleOrDefaultAsync(row=>row.TokenHash==tokenHash,ct);
+        if(device is null) {
+            db.PushDevices.Add(new MmPushDevice {
+                PersonId=actor.Id,TokenHash=tokenHash,Token=token,
+                Platform="android",UpdatedAtUtc=DateTime.UtcNow
+            });
+            try { await db.SaveChangesAsync(ct); }
+            catch(DbUpdateException) {
+                // If two app callbacks register the same fresh token at once,
+                // resolve the unique-token race as an idempotent upsert.
+                db.ChangeTracker.Clear();
+                device=await db.PushDevices.SingleOrDefaultAsync(row=>row.TokenHash==tokenHash,ct);
+                if(device is null)throw;
+                device.PersonId=actor.Id;
+                device.Token=token;
+                device.Platform="android";
+                device.UpdatedAtUtc=DateTime.UtcNow;
+                await db.SaveChangesAsync(ct);
+            }
+        } else {
+            // A shared phone can change accounts; the token must only notify
+            // the account that authenticated most recently on this device.
+            device.PersonId=actor.Id;
+            device.Token=token;
+            device.Platform="android";
+            device.UpdatedAtUtc=DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+        }
+        return NoContent();
+    }
+
+    [HttpPost("notifications/devices/unregister")]
+    [EnableRateLimiting("public-write")]
+    public async Task<IActionResult> UnregisterPushDevice([FromBody] PushDeviceInput input,
+        CancellationToken ct) {
+        var actor=await Current(ct);
+        if(actor==null)return Unauthorized();
+        var token=(input.Token??"").Trim();
+        if(token.Length is <20 or >4096)
+            return BadRequest(new{error="Provide a valid Android push registration token."});
+        var tokenHash=ManpowerPushTokens.Hash(token);
+        await db.PushDevices.Where(row=>row.PersonId==actor.Id&&row.TokenHash==tokenHash)
+            .ExecuteDeleteAsync(ct);
+        return NoContent();
+    }
 
     [HttpGet("notifications")]
     public async Task<IActionResult> Notifications(bool unreadOnly=false,int take=100,

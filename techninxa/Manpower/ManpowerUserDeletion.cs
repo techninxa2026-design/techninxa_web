@@ -26,6 +26,9 @@ public static class ManpowerUserDeletion {
         db.NotificationRecipients.RemoveRange(await db.NotificationRecipients
             .Where(recipient=>recipient.PersonId==person.Id)
             .ToListAsync(cancellationToken));
+        db.PushDevices.RemoveRange(await db.PushDevices
+            .Where(device=>device.PersonId==person.Id)
+            .ToListAsync(cancellationToken));
         db.WorkNoticeMembers.RemoveRange(await db.WorkNoticeMembers
             .Where(member=>member.PersonId==person.Id)
             .ToListAsync(cancellationToken));
