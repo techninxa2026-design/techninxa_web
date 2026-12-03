@@ -8,7 +8,7 @@
 <title>Cytech Payroll @Model.MonthKey</title><link rel="stylesheet" href="/css/manpower.css"/></head>
 <body class="mm-print-body"><header class="mm-print-toolbar"><a href="/manpower?tab=accounts&amp;month=@Model.MonthKey">← Monthly accounts</a><button class="mm-button" onclick="window.print()">Print / Save PDF</button></header>
 <main class="mm-paper">
- <div class="mm-print-brand"><div><b>⬡ CYTECH ENGINEERING</b><small>MONTHLY GROSS WAGE REGISTER</small></div><strong>@Model.Month.ToString("MMMM yyyy")</strong></div>
+ <div class="mm-print-brand"><div class="mm-print-brand__identity"><img class="mm-print-brand__logo" src="/assets/cytechlogo.jpg" alt="Cytech Engineering logo"/><div><b>CYTECH ENGINEERING</b><small>MONTHLY GROSS WAGE REGISTER</small></div></div><strong>@Model.Month.ToString("MMMM yyyy")</strong></div>
  <h1>Monthly payroll report</h1>
  <p>Scope: @(Model.SelectedGroupId==null?"All groups":Model.Groups.FirstOrDefault(g=>g.Id==Model.SelectedGroupId)?.Name)</p>
  <p class="mm-muted">Generated @DateTime.Now.ToString("dd MMM yyyy HH:mm") · Wages in BDT</p>
