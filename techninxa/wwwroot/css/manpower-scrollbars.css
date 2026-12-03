@@ -1,0 +1,20 @@
+/* Shared scrollbar treatment for Manpower pages and their scrollable panels. */
+:root{scrollbar-color:#879bac #e8eef4;scrollbar-width:thin}
+*{scrollbar-color:#879bac #e8eef4;scrollbar-width:thin}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-track{background:#e8eef4;border-radius:999px}
+*::-webkit-scrollbar-thumb{background:#879bac;border:2px solid #e8eef4;border-radius:999px}
+*::-webkit-scrollbar-thumb:hover{background:#f05220}
+.mm-side{overflow:hidden}
+.mm-menu{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#71889c #0d2940;scrollbar-width:thin;scrollbar-gutter:stable}
+.mm-side *{scrollbar-color:#71889c #0d2940}
+.mm-side *::-webkit-scrollbar{width:8px;height:8px}
+.mm-side *::-webkit-scrollbar-track{background:#0d2940}
+.mm-side *::-webkit-scrollbar-thumb{background:#71889c;border:2px solid #0d2940}
+.mm-side *::-webkit-scrollbar-thumb:hover{background:#ff6737}
+@media(max-width:820px){
+ .mm-menu{flex:0 1 auto;min-height:auto;overflow-x:auto;overflow-y:hidden;scrollbar-color:#71889c #0d2940;scrollbar-width:thin;scrollbar-gutter:auto}
+ .mm-menu::-webkit-scrollbar{display:block;height:5px;width:5px}
+ .mm-group-list{scrollbar-width:thin;scrollbar-color:#71889c #0d2940}
+ .mm-group-list::-webkit-scrollbar{display:block;height:6px;width:6px}
+}

@@ -128,7 +128,8 @@ public sealed partial class ManpowerController : Controller
         string? supplierProductSearch=null,string? supplierProductFilter=null) {
         if(!SignedIn)return RedirectToAction("Login");
         if(((tab??"").StartsWith("inventory",StringComparison.OrdinalIgnoreCase)||
-            string.Equals(tab,"suppliers",StringComparison.OrdinalIgnoreCase))&&!Admin)return Denied();
+            string.Equals(tab,"suppliers",StringComparison.OrdinalIgnoreCase)||
+            string.Equals(tab,"worker-rates",StringComparison.OrdinalIgnoreCase))&&!Admin)return Denied();
         var page=await LoadPage(tab,groupId,date,q,month,archived,editItem,inventorySearch,
             supplierId,supplierSearch,supplierStockFilter,supplierProductSearch,supplierProductFilter);
         return View("Index",page);
@@ -214,6 +215,35 @@ public sealed partial class ManpowerController : Controller
         "all"=>"all","archived"=>"archived","in-stock"=>"in-stock",
         "out-of-stock"=>"out-of-stock",_=>"active"
     };
+    [HttpPost("worker-rates/save")]
+    public async Task<IActionResult> SaveWorkerRate(Guid id,decimal? hourlyRate) {
+        if(!Admin)return Denied();
+        var worker=await db.People.FindAsync(id);
+        if(worker==null||worker.DeletedAtUtc!=null||worker.IsManpowerAdmin||
+            !ManpowerRoles.IsPaidWorkerRole(worker.RequestedRole))return NotFound();
+        if(hourlyRate is null or <0 or >1000000 ||
+            decimal.Round(hourlyRate.Value,2)!=hourlyRate.Value) {
+            TempData["Error"]="Enter a valid hourly rate between 0 and 1,000,000 BDT, using up to two decimal places.";
+            return Back("worker-rates");
+        }
+        var rate=hourlyRate.Value;
+        var previousRate=worker.HourlyRate;
+        if(previousRate==rate) {
+            TempData["Success"]="The hourly rate is already up to date.";
+            return Back("worker-rates");
+        }
+        worker.HourlyRate=rate;
+        await db.SaveChangesAsync();
+        var rateText=rate.ToString("N2",CultureInfo.InvariantCulture);
+        await notifications.PublishSystemEventAsync("Hourly rate updated",
+            $"Your hourly rate was updated to BDT {rateText} per hour. The new rate applies to future attendance records.",
+            "operations","normal",UserId,ActorName,[worker.Id],ct:HttpContext.RequestAborted);
+        await notifications.PublishToAdminsAsync("Worker rate updated",
+            $"{ActorName} updated the hourly rate for {worker.Name} to BDT {rateText}.",
+            "operations","normal",UserId,ActorName,ct:HttpContext.RequestAborted);
+        TempData["Success"]="Worker rate saved. It applies to future attendance; saved historical rates remain unchanged.";
+        return Back("worker-rates");
+    }
     [HttpPost("workers/save")]
     public async Task<IActionResult> SaveWorker(Guid? id,string name,string username,decimal? hourlyRate,string? password,string? requestedRole,string? returnTab) {
         if(!Admin)return Denied();

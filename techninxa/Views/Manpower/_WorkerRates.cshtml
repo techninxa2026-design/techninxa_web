@@ -1,0 +1,94 @@
+@using System.Globalization
+@using Techninxa.Manpower
+@model ManpowerPage
+@{
+    var workers = Model.PaidWorkers;
+    var ratesSet = workers.Count(person => person.HourlyRate.HasValue);
+}
+
+<section class="mwr-page" aria-labelledby="mwr-title">
+    <div class="mwr-intro">
+        <div>
+            <p class="mm-eyebrow">PAYROLL / RATE DIRECTORY</p>
+            <h2 id="mwr-title">Worker rates</h2>
+            <p>Review each supervisor and member’s current hourly rate. Rate changes apply to future attendance; saved payroll history stays intact.</p>
+        </div>
+        <div class="mwr-summary" aria-label="Rate directory summary">
+            <div><strong>@workers.Count</strong><span>Paid workers</span></div>
+            <div><strong>@ratesSet</strong><span>Rates set</span></div>
+            <div><strong>@(workers.Count - ratesSet)</strong><span>Need a rate</span></div>
+        </div>
+    </div>
+
+    <section class="mwr-toolbar" aria-label="Find workers">
+        <label class="mwr-search"><span>Search workers</span>
+            <input type="search" data-worker-rate-search placeholder="Search by name, username or company" autocomplete="off"/>
+        </label>
+        <label><span>Worker role</span>
+            <select data-worker-rate-role-filter>
+                <option value="all">All paid roles</option>
+                <option value="supervisor">Supervisor</option>
+                <option value="member">Member</option>
+            </select>
+        </label>
+        <label><span>Account status</span>
+            <select data-worker-rate-status-filter>
+                <option value="all">All accounts</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+            </select>
+        </label>
+        <span class="mwr-result-count" aria-live="polite"><b data-worker-rate-count>@workers.Count</b> workers</span>
+    </section>
+
+    @if (workers.Count == 0)
+    {
+        <div class="mwr-empty" role="status"><span aria-hidden="true">₿</span><b>No paid workers yet</b><p>Registered supervisors and members will appear here.</p></div>
+    }
+    else
+    {
+        <div class="mwr-list" data-worker-rate-list>
+            @foreach (var worker in workers)
+            {
+                var workplace = Model.Workplace(worker.Id);
+                var roleLabel = ManpowerRoles.Label(worker.RequestedRole);
+                <article class="mwr-worker" data-worker-rate-row
+                         data-worker-rate-search="@($"{worker.Name} {worker.Username} {workplace}".ToLowerInvariant())"
+                         data-worker-rate-role="@worker.RequestedRole"
+                         data-worker-rate-active="@(worker.IsActive ? "active" : "inactive")">
+                    <div class="mwr-identity">
+                        <span class="mwr-avatar" aria-hidden="true">@worker.Name[..1].ToUpperInvariant()</span>
+                        <div class="mwr-person-copy">
+                            <div class="mwr-name-line"><h3>@worker.Name</h3><span class="mwr-role">@roleLabel</span>
+                                <span class="mwr-status @(worker.IsActive ? "active" : "inactive")">@(worker.IsActive ? "Active" : "Inactive")</span>
+                            </div>
+                            <p class="mwr-company"><b>Company / assignment</b><span>@workplace</span></p>
+                            <small class="mwr-username">@worker.Username</small>
+                        </div>
+                    </div>
+                    <div class="mwr-rate-block">
+                        <span>Current hourly rate</span>
+                        <strong>@(worker.HourlyRate?.ToString("N2", CultureInfo.InvariantCulture) ?? "Not set")</strong>
+                        <small>BDT / hour</small>
+                    </div>
+                    <details class="mwr-edit">
+                        <summary aria-label="Edit hourly rate for @worker.Name"><span aria-hidden="true">✎</span> Edit rate</summary>
+                        <form action="/manpower/worker-rates/save" method="post" class="mwr-edit-form">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@worker.Id"/>
+                            <label>Hourly rate <span>(BDT)</span>
+                                <input name="hourlyRate" type="number" min="0" max="1000000" step="0.01"
+                                       value="@worker.HourlyRate?.ToString(CultureInfo.InvariantCulture)" required inputmode="decimal"/>
+                            </label>
+                            <button class="mm-button" type="submit">Save rate</button>
+                            <small>Only this worker’s hourly rate will change. Existing attendance keeps its saved rate.</small>
+                        </form>
+                    </details>
+                </article>
+            }
+        </div>
+        <div class="mwr-empty mwr-no-results" data-worker-rate-no-results hidden role="status">
+            <b>No workers match these filters</b><p>Try a different name, role or account status.</p>
+        </div>
+    }
+</section>

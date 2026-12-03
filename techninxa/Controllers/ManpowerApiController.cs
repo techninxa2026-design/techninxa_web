@@ -634,6 +634,106 @@ public sealed partial class ManpowerApiController : ControllerBase
         });
     }
 
+    public sealed record WorkerRateUpdateInput(decimal? HourlyRate);
+
+    /// <summary>Admin-only rate directory for the mobile client.</summary>
+    [HttpGet("admin/worker-rates")]
+    public async Task<IActionResult> WorkerRates(CancellationToken ct)
+    {
+        var actor=await Current(ct);
+        if(actor==null)return Unauthorized();
+        if(!actor.IsManpowerAdmin)return Forbid();
+
+        var people=await db.People.AsNoTracking()
+            .Where(person=>!person.IsManpowerAdmin&&person.DeletedAtUtc==null&&
+                (person.RequestedRole==ManpowerRoles.Member||person.RequestedRole==ManpowerRoles.Supervisor))
+            .OrderBy(person=>person.Name).ToListAsync(ct);
+        var ids=people.Select(person=>person.Id).ToArray();
+
+        var noticeRows=await (from member in db.WorkNoticeMembers.AsNoTracking()
+            join notice in db.WorkNotices.AsNoTracking() on member.NoticeId equals notice.Id
+            where ids.Contains(member.PersonId)&&notice.Company!=""
+            orderby notice.CreatedAtUtc descending,notice.WorkDate descending
+            select new {member.PersonId,notice.Company,notice.Location,notice.CreatedAtUtc,notice.WorkDate})
+            .ToListAsync(ct);
+        var workplaceByPerson=new Dictionary<Guid,string>();
+        foreach(var notice in noticeRows)
+            if(!workplaceByPerson.ContainsKey(notice.PersonId))
+                workplaceByPerson[notice.PersonId]=string.IsNullOrWhiteSpace(notice.Location)
+                    ?notice.Company:$"{notice.Company} · {notice.Location}";
+        var peopleWithNoticeCompany=workplaceByPerson.Keys.ToHashSet();
+
+        var groupRows=await (from assignment in db.Assignments.AsNoTracking()
+            join groupRow in db.Groups.AsNoTracking() on assignment.GroupId equals groupRow.Id
+            where ids.Contains(assignment.PersonId)&&!groupRow.IsArchived
+            orderby groupRow.Name
+            select new {assignment.PersonId,groupRow.Name}).ToListAsync(ct);
+        foreach(var row in groupRows.Where(row=>!peopleWithNoticeCompany.Contains(row.PersonId))) {
+            if(!workplaceByPerson.TryGetValue(row.PersonId,out var current))
+                workplaceByPerson[row.PersonId]=row.Name;
+            else if(!current.Split(", ",StringSplitOptions.RemoveEmptyEntries).Contains(row.Name,StringComparer.OrdinalIgnoreCase))
+                workplaceByPerson[row.PersonId]=$"{current}, {row.Name}";
+        }
+
+        var teamRows=await (from member in db.TeamMembers.AsNoTracking()
+            join team in db.Teams.AsNoTracking() on member.TeamId equals team.Id
+            where ids.Contains(member.PersonId)
+            orderby team.Name
+            select new {member.PersonId,team.Name}).ToListAsync(ct);
+        var peopleWithGroups=groupRows.Select(row=>row.PersonId).ToHashSet();
+        foreach(var row in teamRows.Where(row=>!peopleWithNoticeCompany.Contains(row.PersonId)&&
+            !peopleWithGroups.Contains(row.PersonId))) {
+            if(!workplaceByPerson.TryGetValue(row.PersonId,out var current))
+                workplaceByPerson[row.PersonId]=row.Name;
+            else if(!current.Split(", ",StringSplitOptions.RemoveEmptyEntries).Contains(row.Name,StringComparer.OrdinalIgnoreCase))
+                workplaceByPerson[row.PersonId]=$"{current}, {row.Name}";
+        }
+
+        return Ok(new {
+            workers=people.Select(person=>new {
+                id=person.Id.ToString(),person.Name,person.Username,
+                role=person.RequestedRole,hourlyRate=person.HourlyRate,
+                person.IsActive,company=workplaceByPerson.GetValueOrDefault(person.Id,"Not assigned yet")
+            }),
+            rateUnit="BDT/hour",
+            effectivePolicy="Rate changes apply to future attendance. Existing attendance keeps its saved rate snapshot."
+        });
+    }
+
+    /// <summary>Updates only a paid worker's hourly rate; all profile and access fields are untouched.</summary>
+    [HttpPut("admin/worker-rates/{id:guid}")]
+    public async Task<IActionResult> UpdateWorkerRate(Guid id,[FromBody] WorkerRateUpdateInput input,
+        CancellationToken ct)
+    {
+        var actor=await Current(ct);
+        if(actor==null)return Unauthorized();
+        if(!actor.IsManpowerAdmin)return Forbid();
+        if(input.HourlyRate is null or <0 or >1000000||
+            decimal.Round(input.HourlyRate.Value,2)!=input.HourlyRate.Value)
+            return BadRequest(new {error="Hourly rate must be between 0 and 1,000,000 BDT, using up to two decimal places."});
+
+        var person=await db.People.SingleOrDefaultAsync(candidate=>candidate.Id==id&&
+            !candidate.IsManpowerAdmin&&candidate.DeletedAtUtc==null&&
+            (candidate.RequestedRole==ManpowerRoles.Member||candidate.RequestedRole==ManpowerRoles.Supervisor),ct);
+        if(person==null)return NotFound(new {error="Paid worker not found."});
+        var rate=input.HourlyRate.Value;
+        if(person.HourlyRate==rate)
+            return Ok(new {id=person.Id.ToString(),hourlyRate=person.HourlyRate,changed=false,
+                message="The hourly rate is already up to date."});
+
+        person.HourlyRate=rate;
+        await db.SaveChangesAsync(ct);
+        var rateText=rate.ToString("N2",CultureInfo.InvariantCulture);
+        await notifications.PublishSystemEventAsync("Hourly rate updated",
+            $"Your hourly rate was updated to BDT {rateText} per hour. The new rate applies to future attendance records.",
+            "operations","normal",actor.Id,actor.Name,[person.Id],ct:ct);
+        await notifications.PublishToAdminsAsync("Worker rate updated",
+            $"{actor.Name} updated the hourly rate for {person.Name} to BDT {rateText}.",
+            "operations","normal",actor.Id,actor.Name,ct:ct);
+        return Ok(new {id=person.Id.ToString(),hourlyRate=person.HourlyRate,changed=true,
+            message="Rate updated. Existing attendance rate snapshots remain unchanged."});
+    }
+
     [HttpPost("users/{id:guid}/manage")]
     public async Task<IActionResult> ManageUser(Guid id,[FromBody] UserManageInput input,CancellationToken ct)
     {

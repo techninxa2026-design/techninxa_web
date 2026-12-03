@@ -22,6 +22,8 @@
 <link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/><link rel="stylesheet" href="/css/manpower-design.css"/><link rel="stylesheet" href="/css/manpower-ux.css?v=20261202.2"/><link rel="stylesheet" href="/css/manpower-crm.css"/><link rel="stylesheet" href="/css/manpower-modern.css?v=20261202.1"/>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<link rel="stylesheet" href="/css/manpower-inventory.css?v=20261202.2"/>}
 @if(tab=="notifications"){<link rel="stylesheet" href="/css/manpower-notifications.css?v=20261202.1"/>}
+<link rel="stylesheet" href="/css/manpower-scrollbars.css?v=20261203.1"/>
+@if(tab=="worker-rates"){<link rel="stylesheet" href="/css/manpower-worker-rates.css?v=20261203.1"/>}
 </head>
 <body>
 <div class="mm-shell">
@@ -37,6 +39,7 @@
   @if(Model.Admin){
     <a class="@(tab=="users"?"active":"")" href="/manpower?tab=users"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2M18 3h3M19.5 1.5v3"/></svg></span> <span>Users &amp; roles</span></a>
     <a class="@(tab=="accounts"?"active":"")" href="/manpower?tab=accounts"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><rect x="2.5" y="6" width="19" height="15" rx="2"/><path d="M2.5 10h19M7 14h4M8 3h8"/></svg></span> <span>Accounts &amp; payroll</span></a>
+    <a class="@(tab=="worker-rates"?"active":"")" href="/manpower?tab=worker-rates"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><path d="M12 2v20M17 6.5C17 5.12 14.76 4 12 4S7 5.12 7 6.5 9.24 9 12 9s5 1.12 5 2.5S14.76 14 12 14s-5 1.12-5 2.5S9.24 19 12 19s5-1.12 5-2.5"/></svg></span> <span>Worker rates</span></a>
     <a class="@(tab=="records"?"active":"")" href="/manpower?tab=records"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9L15 3H9Z"/><path d="M15 3v6h6M7 14h10M7 18h6"/></svg></span> <span>Attendance records</span></a>
     <a class="@(tab=="inventory"?"active":"")" href="/manpower?tab=inventory"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 9-4 9 4-9 4-9-4Z"/><path d="M3 7v10l9 4 9-4V7M12 11v10M7.5 5 16.5 9"/></svg></span> <span>Stock overview</span></a>
     <a class="@(tab=="inventory-items"?"active":"")" href="/manpower?tab=inventory-items"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/><path d="M3 7v14h14"/></svg></span> <span>Item register</span></a>
@@ -51,7 +54,7 @@
 <main class="mm-content">
  <form id="mm-global-antiforgery" hidden aria-hidden="true">@Html.AntiForgeryToken()</form>
  <header class="mm-top">
- <div><p class="mm-eyebrow">CYTECH / OPERATIONS</p><h1>@(tab switch {"groups"=>"Group workspaces","notices"=>"Public notices","notifications"=>"Notifications","teams"=>"Team management","users"=>"Users & roles","accounts"=>"Accounts & payroll","records"=>"Attendance records","inventory"=>"Stock overview","inventory-items"=>"Inventory item register","suppliers"=>"Supplier directory","approvals"=>"Engineering approvals","profile"=>"My profile",_=>"Workspace overview"})</h1></div>
+ <div><p class="mm-eyebrow">CYTECH / OPERATIONS</p><h1>@(tab switch {"groups"=>"Group workspaces","notices"=>"Public notices","notifications"=>"Notifications","teams"=>"Team management","users"=>"Users & roles","accounts"=>"Accounts & payroll","worker-rates"=>"Worker rates","records"=>"Attendance records","inventory"=>"Stock overview","inventory-items"=>"Inventory item register","suppliers"=>"Supplier directory","approvals"=>"Engineering approvals","profile"=>"My profile",_=>"Workspace overview"})</h1></div>
   <div class="mm-top-actions">
    <a class="mm-notification-link" href="/manpower?tab=notifications" aria-label="Open notifications" title="Notifications">
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="M10 21h4"/></svg>
@@ -82,6 +85,7 @@
    <a class="mm-tile" href="/manpower?tab=teams"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5"/></svg></span><b>Manage teams</b><small>Members · Site assignments</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
    <a class="mm-tile" href="/manpower?tab=users"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0M19 3v4M17 5h4"/></svg></span><b>Users &amp; roles</b><small>Accounts · Access control</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
    <a class="mm-tile" href="/manpower?tab=accounts"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M7 15h4"/></svg></span><b>Monthly accounts</b><small>Hours · Overtime · Gross wages</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
+   <a class="mm-tile" href="/manpower?tab=worker-rates"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 2v20M17 6.5C17 5.12 14.76 4 12 4S7 5.12 7 6.5 9.24 9 12 9s5 1.12 5 2.5S14.76 14 12 14s-5 1.12-5 2.5S9.24 19 12 19s5-1.12 5-2.5"/></svg></span><b>Worker rates</b><small>Review and update hourly rates</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
    <a class="mm-tile" href="/manpower?tab=records"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 3h9l5 5v13H6V3Z"/><path d="M15 3v6h5M9 13h8M9 17h6"/></svg></span><b>Attendance archive</b><small>Daily reports · Work Permit evidence</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
    <a class="mm-tile" href="/manpower?tab=inventory"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 9-4 9 4-9 4-9-4Z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/></svg></span><b>Company inventory</b><small>Available stock · Issues · Returns</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
    <a class="mm-tile" href="/manpower?tab=suppliers"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-5h6v5M8 9h.01M12 9h.01M16 9h.01"/></svg></span><b>Supplier directory</b><small>Contacts · Products · Unit prices</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
@@ -513,6 +517,9 @@
  @if(tab=="suppliers"&&Model.Admin){
   @await Html.PartialAsync("_Suppliers",Model)
  }
+ @if(tab=="worker-rates"&&Model.Admin){
+  @await Html.PartialAsync("_WorkerRates",Model)
+ }
  @if(tab=="users"&&Model.Admin){
   @await Html.PartialAsync("_Users",Model)
  }
@@ -586,4 +593,5 @@
 </main></div>
 <script src="/js/manpower.js?v=20261202.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261202.1" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<script src="/js/manpower-inventory.js?v=20261202.2" defer></script>}
+@if(tab=="worker-rates"){<script src="/js/manpower-worker-rates.js?v=20261203.1" defer></script>}
 </body></html>
