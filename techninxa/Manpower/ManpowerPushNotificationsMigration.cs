@@ -12,12 +12,18 @@ IF OBJECT_ID(N'dbo.MmPushDevices',N'U') IS NULL CREATE TABLE dbo.MmPushDevices (
  Id uniqueidentifier NOT NULL CONSTRAINT PK_MmPushDevices PRIMARY KEY,
  PersonId uniqueidentifier NOT NULL,
  TokenHash nvarchar(64) NOT NULL,
- Token nvarchar(4096) NOT NULL,
+ Token nvarchar(max) NOT NULL,
  Platform nvarchar(16) NOT NULL,
  UpdatedAtUtc datetime2 NOT NULL,
  CONSTRAINT FK_MmPushDevices_Person FOREIGN KEY(PersonId)
    REFERENCES dbo.MmPeople(Id) ON DELETE CASCADE
 );
+IF EXISTS (
+ SELECT 1 FROM sys.columns
+ WHERE object_id=OBJECT_ID(N'dbo.MmPushDevices')
+   AND name=N'Token' AND max_length<>-1
+)
+ ALTER TABLE dbo.MmPushDevices ALTER COLUMN Token nvarchar(max) NOT NULL;
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.MmPushDevices') AND name='IX_MmPushDevices_TokenHash')
  CREATE UNIQUE INDEX IX_MmPushDevices_TokenHash ON dbo.MmPushDevices(TokenHash);
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.MmPushDevices') AND name='IX_MmPushDevices_PersonId_UpdatedAtUtc')
