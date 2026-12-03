@@ -3,6 +3,7 @@ using System.Globalization;
 namespace Techninxa.Manpower;
 
 public sealed class ManpowerPage {
+    private Dictionary<Guid,string>? workplaceCache;
     public bool Admin { get; set; }
     public bool SiteAdmin { get; set; }
     public Guid? UserId { get; set; }
@@ -43,6 +44,55 @@ public sealed class ManpowerPage {
     public string SupplierProductFilter { get; set; } = "active";
     public IEnumerable<MmInventoryItem> ActiveInventoryItems => InventoryItems.Where(item => !item.IsArchived);
     public MmInventoryItem? InventoryItem(Guid id) => InventoryItems.FirstOrDefault(item => item.Id == id);
+    public List<MmPerson> PaidWorkers => People
+        .Where(person => !person.IsManpowerAdmin && person.DeletedAtUtc == null &&
+            ManpowerRoles.IsPaidWorkerRole(person.RequestedRole))
+        .OrderBy(person => person.Name, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    public string Workplace(Guid personId) {
+        if (workplaceCache is null) {
+            workplaceCache = [];
+            var noticesById = Notices.Where(notice => !string.IsNullOrWhiteSpace(notice.Company))
+                .OrderByDescending(notice => notice.CreatedAtUtc).ThenByDescending(notice => notice.WorkDate)
+                .ToDictionary(notice => notice.Id);
+            var assignedNotices = NoticeMembers.Where(member => noticesById.ContainsKey(member.NoticeId))
+                .Select(member => new { member.PersonId, Notice = noticesById[member.NoticeId] })
+                .OrderByDescending(row => row.Notice.CreatedAtUtc).ThenByDescending(row => row.Notice.WorkDate);
+            foreach (var row in assignedNotices) {
+                if (workplaceCache.ContainsKey(row.PersonId)) continue;
+                workplaceCache[row.PersonId] = string.IsNullOrWhiteSpace(row.Notice.Location)
+                    ? row.Notice.Company : $"{row.Notice.Company} · {row.Notice.Location}";
+            }
+
+            var groupById = Groups.ToDictionary(group => group.Id);
+            var peopleWithNotice = workplaceCache.Keys.ToHashSet();
+            var peopleWithGroups = new HashSet<Guid>();
+            var groupNames = new Dictionary<Guid, HashSet<string>>();
+            foreach (var assignment in Assignments) {
+                if (peopleWithNotice.Contains(assignment.PersonId) ||
+                    !groupById.TryGetValue(assignment.GroupId, out var group)) continue;
+                peopleWithGroups.Add(assignment.PersonId);
+                if (!groupNames.TryGetValue(assignment.PersonId, out var names))
+                    groupNames[assignment.PersonId] = names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                names.Add(group.Name);
+            }
+            foreach (var (id, names) in groupNames)
+                workplaceCache[id] = string.Join(", ", names.OrderBy(name => name, StringComparer.OrdinalIgnoreCase));
+
+            var teamById = Teams.ToDictionary(team => team.Id);
+            var teamNames = new Dictionary<Guid, HashSet<string>>();
+            foreach (var member in TeamMembers) {
+                if (peopleWithNotice.Contains(member.PersonId) || peopleWithGroups.Contains(member.PersonId) ||
+                    !teamById.TryGetValue(member.TeamId, out var team)) continue;
+                if (!teamNames.TryGetValue(member.PersonId, out var names))
+                    teamNames[member.PersonId] = names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                names.Add(team.Name);
+            }
+            foreach (var (id, names) in teamNames)
+                workplaceCache[id] = string.Join(", ", names.OrderBy(name => name, StringComparer.OrdinalIgnoreCase));
+        }
+        return workplaceCache.GetValueOrDefault(personId, "Not assigned to a company yet");
+    }
     public long InventoryUnitsOnHand => ActiveInventoryItems.Sum(item => (long)item.QuantityOnHand);
     public int InventoryOutOfStockCount => ActiveInventoryItems.Count(item => item.QuantityOnHand == 0);
     public string Name(Guid? id)=>id==null?"Cytech Administrator":People.FirstOrDefault(x=>x.Id==id)?.Name??"Former member";
