@@ -11,8 +11,8 @@ The ASP.NET MVC portal and Flutter app share notification records in the Manpowe
 | `POST` | `/notifications` | Manpower Admin | Send an update to all active workers, one active group, or selected active workers. |
 | `POST` | `/notifications/{id}/read` | Recipient | Mark one notification as read. |
 | `POST` | `/notifications/read-all` | Signed-in worker | Mark the caller's unread notifications as read. |
-| `POST` | `/notifications/devices` | Signed-in Android app | Register or refresh the caller's FCM device token. |
-| `POST` | `/notifications/devices/unregister` | Signed-in Android app | Remove the caller's token during app logout. |
+| `POST` | `/notifications/devices` | Signed-in Android app | Register or refresh the caller's Firebase Installation ID (FID). |
+| `POST` | `/notifications/devices/unregister` | Signed-in Android app | Remove the caller's FID during app logout. |
 
 `GET /notifications` returns `{ "unreadCount": 2, "notifications": [...] }`. Each row includes `id`, `title`, `message`, `category`, `priority`, `audienceType`, optional `groupId` and `groupName`, `createdByName`, `createdAt`, `isRead`, and optional `readAt`.
 
@@ -40,9 +40,9 @@ The server stores one notification and a private recipient/read receipt per work
 
 Every newly saved notification receipt creates a SQL-backed push outbox job in the same save. This includes notifications created by MVC and by the versioned API, so a published notice or role-based activity reaches the signed-in Android devices of only its stored recipients. Browser push is not enabled. The existing in-app inbox remains the durable source of history and read status.
 
-The Android app registers its Firebase Cloud Messaging token with `POST /notifications/devices` after an authenticated session and notification permission are granted. It removes that token with `POST /notifications/devices/unregister` on logout. The server stores the token for delivery, indexes it using a SHA-256 hash, and never returns it from the API. A token registering under a different account on the same phone is reassigned to that account.
+The Android app registers its Firebase Installation ID (FID) with `POST /notifications/devices` after an authenticated session and notification permission are granted. It removes that FID with `POST /notifications/devices/unregister` on logout. The server stores the FID for delivery, indexes it using a SHA-256 hash, and never returns it from the API. A FID registering under a different account on the same phone is reassigned to that account. Existing legacy FCM registration tokens remain deliverable during migration.
 
-Both device routes accept `{"token":"<firebase-registration-token>"}` and return `204 No Content` when successful. They require the existing Manpower bearer session.
+Both device routes accept `{"fid":"<firebase-installation-id>"}` and return `204 No Content` when successful. For older app builds only, `{"token":"<legacy-fcm-registration-token>"}` remains supported. The routes require the existing Manpower bearer session.
 
 To enable the server transport, create a Firebase service-account JSON key and place it in the app's persistent `app-keys` volume as `/var/lib/techninxa/keys/firebase-service-account.json`. Set `FIREBASE_PROJECT_ID` in the deployment environment to the matching Firebase project ID, then recreate the app container. Do not commit or paste the service-account JSON into Git or application logs. If credentials are absent, the website/API and inbox continue to work while the worker leaves push jobs queued; jobs older than seven days expire.
 
