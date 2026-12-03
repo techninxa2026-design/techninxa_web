@@ -153,6 +153,7 @@ public sealed class MmPushDevice {
     [Key] public Guid Id { get; set; } = Guid.NewGuid();
     public Guid PersonId { get; set; }
     [MaxLength(64)] public string TokenHash { get; set; } = "";
+    [MaxLength(128)] public string? Fid { get; set; }
     [Column(TypeName="nvarchar(max)")] public string Token { get; set; } = "";
     [MaxLength(16)] public string Platform { get; set; } = "android";
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
