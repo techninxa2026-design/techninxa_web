@@ -54,11 +54,10 @@ public sealed class ManpowerPushSender {
 
     public bool IsEnabled => messaging is not null;
 
-    public Task<string> SendAsync(MmNotification notification, string token,
-        CancellationToken cancellationToken) {
+    public Task<string> SendAsync(MmNotification notification, string registrationId,
+        bool isFid, CancellationToken cancellationToken) {
         if (messaging is null) throw new InvalidOperationException("Firebase push is not configured.");
         var message = new Message {
-            Token = token,
             Notification = new FirebaseAdmin.Messaging.Notification {
                 Title = notification.Title,
                 Body = notification.Message
@@ -79,6 +78,13 @@ public sealed class ManpowerPushSender {
                 }
             }
         };
+        if (isFid) {
+            message.Fid = registrationId;
+        } else {
+#pragma warning disable CS0618
+            message.Token = registrationId;
+#pragma warning restore CS0618
+        }
         return messaging.SendAsync(message, cancellationToken);
     }
 }
@@ -175,7 +181,7 @@ public sealed class ManpowerPushOutboxWorker(
 
         var devices = await db.PushDevices.AsNoTracking()
             .Where(device => device.PersonId == jobRow.PersonId)
-            .Select(device => new { device.TokenHash, device.Token })
+            .Select(device => new { device.TokenHash, device.Token, device.Fid })
             .ToListAsync(ct);
         if (devices.Count == 0) {
             Complete(jobRow, "no-device", null);
@@ -203,10 +209,13 @@ public sealed class ManpowerPushOutboxWorker(
             .Where(delivery => delivery.OutboxId == jobId && delivery.Status == "pending" &&
                 delivery.NextAttemptAtUtc <= DateTime.UtcNow)
             .ToListAsync(ct);
-        var deviceByHash = devices.ToDictionary(device => device.TokenHash, device => device.Token,
-            StringComparer.Ordinal);
+        var deviceByHash = devices.ToDictionary(device => device.TokenHash, device => {
+            var isFid = !string.IsNullOrWhiteSpace(device.Fid);
+            return new PushTarget(isFid ? device.Fid! : device.Token, isFid);
+        }, StringComparer.Ordinal);
         foreach (var delivery in dueDeliveries) {
-            if (!deviceByHash.TryGetValue(delivery.TokenHash, out var token) ||
+            if (!deviceByHash.TryGetValue(delivery.TokenHash, out var target) ||
+                string.IsNullOrWhiteSpace(target.RegistrationId) ||
                 !await db.PushDevices.AnyAsync(device => device.PersonId == jobRow.PersonId &&
                     device.TokenHash == delivery.TokenHash, ct)) {
                 delivery.Status = "invalid";
@@ -216,7 +225,7 @@ public sealed class ManpowerPushOutboxWorker(
             }
 
             try {
-                await sender.SendAsync(notification, token, ct);
+                await sender.SendAsync(notification, target.RegistrationId, target.IsFid, ct);
                 delivery.Status = "sent";
                 delivery.SentAtUtc = DateTime.UtcNow;
                 delivery.LastError = null;
@@ -225,7 +234,7 @@ public sealed class ManpowerPushOutboxWorker(
             } catch (FirebaseMessagingException exception) when
                 (exception.MessagingErrorCode == MessagingErrorCode.Unregistered) {
                 delivery.Status = "invalid";
-                delivery.LastError = "Firebase reports that this device token has expired.";
+                delivery.LastError = "Firebase reports that this device registration has expired.";
                 var expiredDevice = await db.PushDevices.SingleOrDefaultAsync(device =>
                     device.PersonId == jobRow.PersonId && device.TokenHash == delivery.TokenHash, ct);
                 if (expiredDevice is not null) db.PushDevices.Remove(expiredDevice);
@@ -271,6 +280,8 @@ public sealed class ManpowerPushOutboxWorker(
 
     private static TimeSpan RetryDelay(int attempts) => TimeSpan.FromSeconds(
         Math.Min(3600, 15 * Math.Pow(2, Math.Clamp(attempts - 1, 0, 8))));
+
+    private sealed record PushTarget(string RegistrationId,bool IsFid);
 
     private static void Complete(MmPushOutbox job, string status, string? error) {
         job.Status = status;
