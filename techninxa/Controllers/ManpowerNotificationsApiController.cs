@@ -9,7 +9,18 @@ public sealed partial class ManpowerApiController {
     public sealed record NotificationInput(
         string Title,string Message,string? Category,string? Priority,string? Audience,
         Guid? GroupId,List<Guid>? RecipientIds);
-    public sealed record PushDeviceInput(string Token);
+    public sealed record PushDeviceInput(string? Fid,string? Token);
+    private sealed record PushDeviceRegistration(string Hash,string? Fid,string? Token);
+
+    private static PushDeviceRegistration? ParsePushDevice(PushDeviceInput input) {
+        var fid=string.IsNullOrWhiteSpace(input.Fid)?null:input.Fid.Trim();
+        var token=string.IsNullOrWhiteSpace(input.Token)?null:input.Token.Trim();
+        if((fid is null)==(token is null))return null;
+        if(fid is not null&&(fid.Length<10||fid.Length>128))return null;
+        if(token is not null&&(token.Length<20||token.Length>4096))return null;
+        var registration=fid??token!;
+        return new PushDeviceRegistration(ManpowerPushTokens.Hash(registration),fid,token);
+    }
 
     [HttpPost("notifications/devices")]
     [EnableRateLimiting("public-write")]
@@ -17,14 +28,14 @@ public sealed partial class ManpowerApiController {
         CancellationToken ct) {
         var actor=await Current(ct);
         if(actor==null)return Unauthorized();
-        var token=(input.Token??"").Trim();
-        if(token.Length is <20 or >4096)
-            return BadRequest(new{error="Provide a valid Android push registration token."});
-        var tokenHash=ManpowerPushTokens.Hash(token);
-        var device=await db.PushDevices.SingleOrDefaultAsync(row=>row.TokenHash==tokenHash,ct);
+        var registration=ParsePushDevice(input);
+        if(registration is null)
+            return BadRequest(new{error="Provide one valid Firebase installation ID (fid) or legacy FCM token (token)."});
+        var device=await db.PushDevices.SingleOrDefaultAsync(row=>row.TokenHash==registration.Hash,ct);
         if(device is null) {
             db.PushDevices.Add(new MmPushDevice {
-                PersonId=actor.Id,TokenHash=tokenHash,Token=token,
+                PersonId=actor.Id,TokenHash=registration.Hash,Fid=registration.Fid,
+                Token=registration.Token??"",
                 Platform="android",UpdatedAtUtc=DateTime.UtcNow
             });
             try { await db.SaveChangesAsync(ct); }
@@ -32,10 +43,11 @@ public sealed partial class ManpowerApiController {
                 // If two app callbacks register the same fresh token at once,
                 // resolve the unique-token race as an idempotent upsert.
                 db.ChangeTracker.Clear();
-                device=await db.PushDevices.SingleOrDefaultAsync(row=>row.TokenHash==tokenHash,ct);
+                device=await db.PushDevices.SingleOrDefaultAsync(row=>row.TokenHash==registration.Hash,ct);
                 if(device is null)throw;
                 device.PersonId=actor.Id;
-                device.Token=token;
+                device.Fid=registration.Fid;
+                device.Token=registration.Token??"";
                 device.Platform="android";
                 device.UpdatedAtUtc=DateTime.UtcNow;
                 await db.SaveChangesAsync(ct);
@@ -44,7 +56,8 @@ public sealed partial class ManpowerApiController {
             // A shared phone can change accounts; the token must only notify
             // the account that authenticated most recently on this device.
             device.PersonId=actor.Id;
-            device.Token=token;
+            device.Fid=registration.Fid;
+            device.Token=registration.Token??"";
             device.Platform="android";
             device.UpdatedAtUtc=DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
@@ -58,11 +71,10 @@ public sealed partial class ManpowerApiController {
         CancellationToken ct) {
         var actor=await Current(ct);
         if(actor==null)return Unauthorized();
-        var token=(input.Token??"").Trim();
-        if(token.Length is <20 or >4096)
-            return BadRequest(new{error="Provide a valid Android push registration token."});
-        var tokenHash=ManpowerPushTokens.Hash(token);
-        await db.PushDevices.Where(row=>row.PersonId==actor.Id&&row.TokenHash==tokenHash)
+        var registration=ParsePushDevice(input);
+        if(registration is null)
+            return BadRequest(new{error="Provide one valid Firebase installation ID (fid) or legacy FCM token (token)."});
+        await db.PushDevices.Where(row=>row.PersonId==actor.Id&&row.TokenHash==registration.Hash)
             .ExecuteDeleteAsync(ct);
         return NoContent();
     }
