@@ -148,6 +148,41 @@ public sealed class MmNotificationRecipient {
     public DateTime? ReadAtUtc { get; set; }
 }
 
+[Table("MmPushDevices")]
+public sealed class MmPushDevice {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid PersonId { get; set; }
+    [MaxLength(64)] public string TokenHash { get; set; } = "";
+    [MaxLength(4096)] public string Token { get; set; } = "";
+    [MaxLength(16)] public string Platform { get; set; } = "android";
+    public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+[Table("MmPushOutbox")]
+public sealed class MmPushOutbox {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid NotificationId { get; set; }
+    public Guid PersonId { get; set; }
+    [MaxLength(20)] public string Status { get; set; } = "pending";
+    public int Attempts { get; set; }
+    public DateTime NextAttemptAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? CompletedAtUtc { get; set; }
+    [MaxLength(1000)] public string? LastError { get; set; }
+}
+
+[Table("MmPushDeliveries")]
+public sealed class MmPushDelivery {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid OutboxId { get; set; }
+    [MaxLength(64)] public string TokenHash { get; set; } = "";
+    [MaxLength(20)] public string Status { get; set; } = "pending";
+    public int Attempts { get; set; }
+    public DateTime NextAttemptAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? SentAtUtc { get; set; }
+    [MaxLength(1000)] public string? LastError { get; set; }
+}
+
 [Table("MmSettings")]
 public sealed class MmSettings {
     [Key] public int Id { get; set; } = 1;
@@ -221,6 +256,9 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
     public DbSet<MmWorkNoticeMember> WorkNoticeMembers => Set<MmWorkNoticeMember>();
     public DbSet<MmNotification> Notifications => Set<MmNotification>();
     public DbSet<MmNotificationRecipient> NotificationRecipients => Set<MmNotificationRecipient>();
+    public DbSet<MmPushDevice> PushDevices => Set<MmPushDevice>();
+    public DbSet<MmPushOutbox> PushOutbox => Set<MmPushOutbox>();
+    public DbSet<MmPushDelivery> PushDeliveries => Set<MmPushDelivery>();
     public DbSet<MmSettings> Settings => Set<MmSettings>();
     public DbSet<MmInventoryItem> InventoryItems => Set<MmInventoryItem>();
     public DbSet<MmInventorySupplier> InventorySuppliers => Set<MmInventorySupplier>();
@@ -251,6 +289,12 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
             .HasForeignKey(x=>x.NotificationId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmNotificationRecipient>().HasOne<MmPerson>().WithMany()
             .HasForeignKey(x=>x.PersonId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmPushDevice>().HasOne<MmPerson>().WithMany().HasForeignKey(x=>x.PersonId)
+            .OnDelete(DeleteBehavior.Cascade);
+        b.Entity<MmPushOutbox>().HasOne<MmNotificationRecipient>().WithMany()
+            .HasForeignKey(x=>new{x.NotificationId,x.PersonId}).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<MmPushDelivery>().HasOne<MmPushOutbox>().WithMany()
+            .HasForeignKey(x=>x.OutboxId).OnDelete(DeleteBehavior.Cascade);
         b.Entity<MmApiSession>().HasOne<MmPerson>().WithMany().HasForeignKey(x=>x.PersonId)
             .OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmInventoryMovement>().HasOne<MmInventoryItem>().WithMany()
@@ -266,6 +310,12 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
         b.Entity<MmWorkNoticeMember>().HasIndex(x=>new{x.NoticeId,x.PersonId}).IsUnique();
         b.Entity<MmNotification>().HasIndex(x=>x.CreatedAtUtc);
         b.Entity<MmNotificationRecipient>().HasIndex(x=>new{x.PersonId,x.ReadAtUtc});
+        b.Entity<MmPushDevice>().HasIndex(x=>x.TokenHash).IsUnique();
+        b.Entity<MmPushDevice>().HasIndex(x=>new{x.PersonId,x.UpdatedAtUtc});
+        b.Entity<MmPushOutbox>().HasIndex(x=>new{x.Status,x.NextAttemptAtUtc});
+        b.Entity<MmPushOutbox>().HasIndex(x=>new{x.NotificationId,x.PersonId}).IsUnique();
+        b.Entity<MmPushDelivery>().HasIndex(x=>new{x.OutboxId,x.TokenHash}).IsUnique();
+        b.Entity<MmPushDelivery>().HasIndex(x=>new{x.OutboxId,x.Status,x.NextAttemptAtUtc});
         b.Entity<MmApproval>().HasIndex(x=>new{x.AttendanceId,x.EngineerId}).IsUnique();
         b.Entity<MmAttendance>().HasIndex(x=>new{x.GroupId,x.WorkDate,x.PublishedAtUtc});
         b.Entity<MmAttendanceLine>().HasIndex(x=>new{x.AttendanceId,x.PersonId}).IsUnique();
@@ -276,5 +326,42 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
         b.Entity<MmInventoryMovement>().HasIndex(x=>x.RelatedMovementId);
         b.Entity<MmInventoryMovement>().HasIndex(x=>x.IdempotencyKey).IsUnique()
             .HasFilter("[IdempotencyKey] IS NOT NULL");
+    }
+
+    // Couple each new inbox receipt to its durable push job in the same SQL
+    // transaction. This covers MVC and API event producers without requiring
+    // every controller to implement its own push-delivery logic.
+    private void AddPushJobsForNewRecipients() {
+        ChangeTracker.DetectChanges();
+        var pending = ChangeTracker.Entries<MmPushOutbox>()
+            .Where(entry => entry.State != EntityState.Deleted)
+            .Select(entry => (entry.Entity.NotificationId, entry.Entity.PersonId))
+            .ToHashSet();
+        var newRecipients = ChangeTracker.Entries<MmNotificationRecipient>()
+            .Where(entry => entry.State == EntityState.Added)
+            .Select(entry => entry.Entity)
+            .Where(recipient => pending.Add((recipient.NotificationId, recipient.PersonId)))
+            .ToArray();
+        if (newRecipients.Length == 0) return;
+        PushOutbox.AddRange(newRecipients.Select(recipient => new MmPushOutbox {
+            NotificationId = recipient.NotificationId,
+            PersonId = recipient.PersonId,
+            CreatedAtUtc = DateTime.UtcNow,
+            NextAttemptAtUtc = DateTime.UtcNow
+        }));
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess) {
+        AddPushJobsForNewRecipients();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
+        SaveChangesAsync(true, cancellationToken);
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default) {
+        AddPushJobsForNewRecipients();
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 }
