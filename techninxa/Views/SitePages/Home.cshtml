@@ -67,24 +67,38 @@
                         Request a quote <span class="cy-home-arrow" aria-hidden="true"></span>
                     </a>
                 </div>
-                <section class="cy-home-app-download" id="cy-home-app-download" aria-labelledby="cy-home-app-title">
-                    <div class="cy-home-app-download__qr">
-                        <img src="~/assets/cytech-manpower-download.svg" asp-append-version="true"
-                             alt="QR code to download the Cytech Manpower Android app"
-                             width="152" height="152" loading="lazy" decoding="async" />
-                    </div>
-                    <div class="cy-home-app-download__copy">
-                        <span class="cy-home-app-download__eyebrow">CYTECH MANPOWER · ANDROID</span>
-                        <h2 id="cy-home-app-title">Scan to download our app</h2>
-                        <p>Open the camera on your Android phone, or download the installer directly.</p>
-                        <a class="cy-home-app-download__button" href="/download-app">
-                            Download Android app
-                            <svg aria-hidden="true" viewBox="0 0 20 20" focusable="false">
-                                <path d="M10 2.5v10m0 0 4-4m-4 4-4-4M3.5 13.5v3h13v-3" />
-                            </svg>
-                        </a>
-                    </div>
-                </section>
+                @if (ViewData["AndroidAppAvailable"] is true)
+                {
+                    <section class="cy-home-app-download" id="cy-home-app-download" aria-labelledby="cy-home-app-title">
+                        <div class="cy-home-app-download__qr">
+                            <img src="~/assets/cytech-manpower-download.svg" asp-append-version="true"
+                                 alt="QR code to download the Cytech Manpower Android app"
+                                 width="152" height="152" loading="lazy" decoding="async" />
+                        </div>
+                        <div class="cy-home-app-download__copy">
+                            <span class="cy-home-app-download__eyebrow">CYTECH MANPOWER · ANDROID</span>
+                            <h2 id="cy-home-app-title">Scan to download our app</h2>
+                            <p>Open the camera on your Android phone, or download the installer directly.</p>
+                            <a class="cy-home-app-download__button" href="/download-app">
+                                Download Android app
+                                <svg aria-hidden="true" viewBox="0 0 20 20" focusable="false">
+                                    <path d="M10 2.5v10m0 0 4-4m-4 4-4-4M3.5 13.5v3h13v-3" />
+                                </svg>
+                            </a>
+                        </div>
+                    </section>
+                }
+                else
+                {
+                    <section class="cy-home-app-download cy-home-app-download--unavailable"
+                             id="cy-home-app-download" aria-labelledby="cy-home-app-title">
+                        <div class="cy-home-app-download__copy" role="status">
+                            <span class="cy-home-app-download__eyebrow">CYTECH MANPOWER · ANDROID</span>
+                            <h2 id="cy-home-app-title">The app installer is being prepared</h2>
+                            <p>The QR code and direct Android download will appear here when the installer is available.</p>
+                        </div>
+                    </section>
+                }
             </div>
 
             <ul class="cy-home-highlights" aria-label="Service areas">

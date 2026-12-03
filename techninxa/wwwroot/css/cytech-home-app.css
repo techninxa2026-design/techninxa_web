@@ -210,3 +210,16 @@
         transition: none;
     }
 }
+
+
+.cy-home-app-download--unavailable {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.cy-home-app-download--unavailable .cy-home-app-download__copy {
+    max-width: 430px;
+}
+
+.cy-home-app-download--unavailable .cy-home-app-download__copy p {
+    margin-bottom: 0;
+}
