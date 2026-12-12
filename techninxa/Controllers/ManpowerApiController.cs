@@ -259,7 +259,8 @@ public sealed partial class ManpowerApiController : ControllerBase
     public sealed record MessageInput(string Text);
     public sealed record ComplaintStatusInput(string Status);
     public sealed record NoticeInput(string Company,string Location,DateTime Date,
-        string ReportingTime,string? Instructions,List<Guid> MemberIds,Guid? TeamId=null);
+        string ReportingTime,string? Instructions,List<Guid> MemberIds,Guid? TeamId=null,
+        List<Guid>? PermanentMemberIds=null);
     public sealed record WorkerInput(Guid? Id,string Name,string Username,string? Password,decimal? HourlyRate,string? RequestedRole=null);
     public sealed record RateInput(decimal Multiplier);
 
@@ -543,7 +544,11 @@ public sealed partial class ManpowerApiController : ControllerBase
             return BadRequest(new{error="Choose active workers who already belong to a team."});
         try {
         await using var transaction=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
-        await scheduling.CheckNoticeAsync(actor.Id,actor.IsManpowerAdmin,input.TeamId,input.Date,ids,ct);
+        await scheduling.CheckNoticeAsync(actor.Id,actor.IsManpowerAdmin,input.TeamId,input.Date,ids,
+            input.Company,input.Location,ct);
+        await permanentWork.ApplyNoticePermissionsAsync(actor.Id,actor.IsManpowerAdmin,input.TeamId,
+            input.Date,ids,(input.PermanentMemberIds??[]).Distinct().ToList(),
+            input.Company,input.Location,ct);
         var n=new MmWorkNotice{AuthorId=actor.Id,AuthorName=actor.Name,TeamId=input.TeamId,
             Company=input.Company.Trim(),Location=input.Location.Trim(),WorkDate=input.Date.Date,
             ReportingTime=input.ReportingTime.Trim(),Instructions=(input.Instructions??"").Trim()};
