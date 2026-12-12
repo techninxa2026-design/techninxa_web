@@ -1,0 +1,129 @@
+@using System.Globalization
+@using Techninxa.Manpower
+@model ManpowerPage
+@{
+    var ownAppeals=Model.Appeals.Where(a=>a.MemberId==Model.UserId).ToList();
+    var memberGroups=Model.MemberAppealGroups.ToList();
+}
+@if(Model.Tab=="home"){
+    @if(Model.CanAppeal){
+        <section class="mm-schedule-callout mm-schedule-member">
+            <div><p class="mm-eyebrow">MEMBER SELF-SERVICE</p><h3>Need to appeal a work date?</h3>
+                <p>Submit an illness, urgent, family or other appeal. Engineer review followed by Admin approval is required.</p>
+                @if(ownAppeals.Any()){<small>Latest request: @ownAppeals[0].WorkDate.ToString("dd MMM yyyy") · @ownAppeals[0].Status.Replace("_"," ")</small>}
+            </div>
+            <div class="mm-schedule-actions"><button type="button" class="mm-button" data-mm-open-appeal>+ New appeal</button>
+                <a class="mm-button secondary" href="/manpower?tab=appeals">My appeals</a></div>
+        </section>
+    }
+    @if(Model.HasEngineerRole&&Model.PendingEngineerAppeals>0){
+        <a href="/manpower?tab=appeals" class="mm-schedule-alert"><b>@Model.PendingEngineerAppeals new member appeal(s) await Engineer review</b><span>Review requests and approve or reject →</span></a>
+    }
+    @if(Model.Admin&&Model.PendingAdminAppeals>0){
+        <a href="/manpower?tab=appeals" class="mm-schedule-alert"><b>@Model.PendingAdminAppeals appeal(s) await final Admin approval</b><span>Review Engineer decisions and approve or reject →</span></a>
+    }
+}
+@if(Model.Tab=="appeals"){
+    <section class="mm-schedule-page">
+        <header class="mm-schedule-title"><div><p class="mm-eyebrow">WORKFORCE / REQUESTS</p>
+            <h2>@(Model.Admin?"Member appeals · Administration":Model.HasEngineerRole?"Member appeals · Engineer review":"My appeals")</h2>
+            <p>Appeals are not approved until both the assigned Engineer and Admin approve. Rejected and cancelled requests remain visible in the audit history.</p></div>
+            @if(Model.CanAppeal){<button type="button" class="mm-button" data-mm-open-appeal>+ Submit appeal</button>}
+        </header>
+        @if(!Model.Appeals.Any()){<div class="mm-panel-empty"><b>No appeals yet</b><p>Member requests and their review history will appear here.</p></div>}
+        <div class="mm-appeal-grid">
+        @foreach(var appeal in Model.Appeals){
+            var statusLabel=appeal.Status switch {
+                "approved"=>"Fully approved", "pending_engineer"=>"Awaiting Engineer",
+                "pending_admin"=>"Awaiting Admin", "rejected"=>"Rejected",
+                "cancelled"=>"Cancelled",_=>"Unknown"
+            };
+            <article class="mm-appeal-card">
+                <div class="mm-row"><div><p class="mm-eyebrow">@Model.Name(appeal.MemberId) · @(Model.Groups.FirstOrDefault(g=>g.Id==appeal.GroupId)?.Name??"Archived group")</p>
+                    <h3>@(Model.AppealReasons.GetValueOrDefault(appeal.Category,appeal.Category))</h3></div>
+                    <span class="mm-appeal-status mm-appeal-@appeal.Status">@statusLabel</span></div>
+                <dl class="mm-appeal-facts"><div><dt>Work date</dt><dd>@appeal.WorkDate.ToString("dd MMM yyyy")</dd></div>
+                    <div><dt>Requested</dt><dd>@appeal.CreatedAtUtc.ToString("dd MMM yyyy HH:mm") UTC</dd></div></dl>
+                @if(!string.IsNullOrWhiteSpace(appeal.Explanation)){<p class="mm-appeal-explanation">@appeal.Explanation</p>}
+                <div class="mm-appeal-stages">
+                    <div><span>Engineer</span><b>@appeal.EngineerDecision</b>@if(appeal.EngineerDecidedAtUtc is DateTime ed){<small>@ed.ToString("dd MMM HH:mm") UTC</small>}</div>
+                    <div><span>Admin</span><b>@appeal.AdminDecision</b>@if(appeal.AdminDecidedAtUtc is DateTime ad){<small>@ad.ToString("dd MMM HH:mm") UTC</small>}</div>
+                </div>
+                @if(appeal.MemberId==Model.UserId&&appeal.Status is "pending_engineer" or "pending_admin"){
+                    <form method="post" action="/manpower/appeals/cancel" class="mm-appeal-actions">
+                        @Html.AntiForgeryToken()<input type="hidden" name="id" value="@appeal.Id"/>
+                        <button type="submit" class="mm-button secondary" data-mm-confirm-action="Cancel this appeal?">Cancel appeal</button>
+                    </form>
+                }
+                @if(!Model.Admin&&Model.HasEngineerRole&&appeal.Status=="pending_engineer"&&
+                    Model.Assignments.Any(a=>a.GroupId==appeal.GroupId&&a.PersonId==Model.UserId&&a.Role=="engineer")){
+                    <form method="post" action="/manpower/appeals/engineer" class="mm-appeal-actions">
+                        @Html.AntiForgeryToken()<input type="hidden" name="id" value="@appeal.Id"/>
+                        <button type="submit" class="mm-button" name="approve" value="true" data-mm-confirm-action="Approve this appeal at Engineer stage?">Engineer approve</button>
+                        <button type="submit" class="mm-button secondary" name="approve" value="false" data-mm-confirm-action="Reject this appeal?">Reject</button>
+                    </form>
+                }
+                @if(Model.Admin&&appeal.Status=="pending_admin"){
+                    <form method="post" action="/manpower/appeals/admin" class="mm-appeal-actions">
+                        @Html.AntiForgeryToken()<input type="hidden" name="id" value="@appeal.Id"/>
+                        <button type="submit" class="mm-button" name="approve" value="true" data-mm-confirm-action="Give final Admin approval?">Admin approve</button>
+                        <button type="submit" class="mm-button secondary" name="approve" value="false" data-mm-confirm-action="Reject this appeal at Admin stage?">Reject</button>
+                    </form>
+                }
+            </article>
+        }
+        </div>
+    </section>
+}
+@if(Model.Tab=="availability"&&Model.CanViewAvailability){
+    <section class="mm-schedule-page">
+        <header class="mm-schedule-title"><div><p class="mm-eyebrow">WORKFORCE / DAILY PLANNING</p><h2>Worker availability</h2>
+            <p>Confirmed work notices reserve a worker for the entire selected date. Pending appeals do not change availability; fully approved appeals mark the member unavailable.</p></div>
+            <form method="get" action="/manpower" class="mm-availability-date">
+                <input type="hidden" name="tab" value="availability"/>
+                <label>Work date<input aria-label="Availability date" type="date" name="date" value="@Model.Date.ToString("yyyy-MM-dd")" required/></label>
+                <button class="mm-button">Check date</button>
+            </form>
+        </header>
+        <div class="mm-availability-summary"><span><b>@Model.Availability.Count(w=>w.Available)</b> Available</span><span><b>@Model.Availability.Count(w=>!w.Available)</b> Unavailable</span><span><b>@Model.Availability.Count</b> Workers</span></div>
+        <div class="mm-availability-list">
+            @if(!Model.Availability.Any()){<div class="mm-panel-empty"><b>No registered team workers</b><p>Active assigned workforce members will appear here.</p></div>}
+            @foreach(var worker in Model.Availability){
+                <div class="mm-availability-row">
+                    <span class="mm-avatar" aria-hidden="true">@worker.WorkerName[..1].ToUpperInvariant()</span>
+                    <div><b>@worker.WorkerName</b>
+                        @if(!worker.Available&&worker.Status=="approved_leave"){<small>Approved leave</small>}
+                        else if(!worker.Available && worker.TeamName is not null){<small>Working with @worker.TeamName@if(Model.Admin&&worker.Company is not null){<text> · @worker.Company</text>}</small>}
+                        else if(!worker.Available){<small>Assigned work · details private</small>}
+                    </div>
+                    <span class="mm-availability-pill @(worker.Available?"available":"unavailable")">@(worker.Available?"Available":"Not available")</span>
+                </div>
+            }
+        </div>
+        <p class="mm-schedule-privacy">Team and client details are disclosed only to authorized members of the assigned team. Other teams see availability status only.</p>
+    </section>
+}
+@if((Model.Tab=="home"||Model.Tab=="appeals")&&Model.CanAppeal){
+    <dialog id="mm-appeal-dialog" class="mm-appeal-dialog" aria-labelledby="mm-appeal-title">
+        <div class="mm-appeal-dialog-head"><div><p class="mm-eyebrow">MEMBER REQUEST</p>
+            <h2 id="mm-appeal-title">Submit an appeal</h2>
+            <p>Select your reason and date. Your Engineer reviews first, then Admin.</p></div>
+            <button type="button" aria-label="Close appeal form" data-mm-close-appeal class="mm-appeal-close">×</button></div>
+        <form action="/manpower/appeals/submit" method="post" class="mm-form mm-appeal-form">
+            @Html.AntiForgeryToken()
+            <label>Group / reviewing Engineer<select name="groupId" required>
+                @foreach(var group in memberGroups){<option value="@group.Id">@group.Name</option>}
+            </select></label>
+            <label>Appeal date<input name="workDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")"
+                min="@DateTime.Today.AddDays(-7).ToString("yyyy-MM-dd")" max="@DateTime.Today.AddDays(90).ToString("yyyy-MM-dd")" required/></label>
+            <label>Reason<select name="category" required>
+                <option value="">Select a reason</option>
+                @foreach(var item in Model.AppealReasons){<option value="@item.Key">@item.Value</option>}
+            </select></label>
+            <label>Additional details (required for Other)<textarea name="explanation" rows="3" maxlength="1000" placeholder="Add any relevant context without including unnecessary personal information"></textarea></label>
+            <p class="mm-appeal-hint">You may cancel while either approval is pending. An Engineer approval alone is not a final approval.</p>
+            <div class="mm-appeal-actions"><button type="button" class="mm-button secondary" data-mm-close-appeal>Close</button>
+                <button class="mm-button" type="submit">Submit appeal</button></div>
+        </form>
+    </dialog>
+}
