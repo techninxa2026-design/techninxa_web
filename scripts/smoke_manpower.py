@@ -439,6 +439,23 @@ api("POST","/notices",{
     "company":"Other customer","location":"Temporary site","date":DAY9,
     "teamId":home_team,"reportingTime":"08:00","memberIds":[member_id]
 },bearer=sup_token,expected=409)
+# A corporate website Administrator without a Manpower bearer identity also
+# requires one-time Engineer consent; site admins may not bypass the lock.
+request(admin,"/manpower/permanent-work/requests",(302,),[
+    ("teamId",home_team),("workDate",DAY10),
+    ("company","Admin project"),("location","Site Z"),
+    ("members",member_id),(TOKEN,token(get(admin,"/manpower?tab=notices")))])
+corporate_request=next(r for r in api("GET","/permanent-work",bearer=eng_token)["requests"]
+    if r["date"]==DAY10)
+assert corporate_request["requesterName"]=="Cytech Administrator"
+api("POST",f"/permanent-work/requests/{corporate_request['id']}/review",
+    {"approve":True},bearer=eng_token)
+request(admin,"/manpower/notices/save",(302,),[
+    ("teamId",home_team),("workDate",DAY10),
+    ("company","Admin project"),("location","Site Z"),
+    ("reportingTime","08:00"),("members",member_id),
+    (TOKEN,token(get(admin,"/manpower?tab=notices")))])
+assert api("GET","/permanent-work",bearer=eng_token)["requests"][0]["status"]=="used"
 # MVC release action uses the same server rules and antiforgery as the mobile API.
 request(eng[3],"/manpower/permanent-work/toggle",(302,),{
     "workerId":member_id,"company":"QA Testing Ltd","location":"North work site",
