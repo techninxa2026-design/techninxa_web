@@ -90,7 +90,7 @@ if (edge)
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    foreach (var (name, limit) in new[] { ("login", 10), ("public-write", 20) })
+    foreach (var (name, limit) in new[] { ("login", 10), ("public-write", 20), ("appeal-write", 60) })
         options.AddPolicy(name, context => RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions
