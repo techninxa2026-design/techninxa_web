@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/><link rel="stylesheet" href="/css/manpower-design.css"/><link rel="stylesheet" href="/css/manpower-ux.css?v=20261202.2"/><link rel="stylesheet" href="/css/manpower-crm.css"/><link rel="stylesheet" href="/css/manpower-modern.css?v=20261202.1"/>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<link rel="stylesheet" href="/css/manpower-inventory.css?v=20261202.2"/>}
 @if(tab=="notifications"){<link rel="stylesheet" href="/css/manpower-notifications.css?v=20261202.1"/>}
-<link rel="stylesheet" href="/css/manpower-scrollbars.css?v=20261203.1"/>
+<link rel="stylesheet" href="/css/manpower-scrollbars.css?v=20261203.1"/><link rel="stylesheet" href="/css/manpower-scheduling.css?v=20261212.1"/>
 @if(tab=="worker-rates"){<link rel="stylesheet" href="/css/manpower-worker-rates.css?v=20261203.1"/>}
 </head>
 <body>
@@ -34,6 +34,12 @@
   <a class="@(tab=="home"?"active":"")" href="/manpower?tab=home"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg></span> <span>Overview</span></a>
   <a class="@(tab=="groups"?"active":"")" href="/manpower?tab=groups"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> <span>Groups &amp; chat</span></a>
   <a class="@(tab=="notices"?"active":"")" href="/manpower?tab=notices"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2ZM18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/></svg></span> <span>Public notices</span></a>
+  @if(Model.CanAppeal||Model.HasEngineerRole||Model.Admin){
+   <a class="@(tab=="appeals"?"active":"")" href="/manpower?tab=appeals"><span class="mm-nav-icon" aria-hidden="true">✉</span> <span>Appeals</span></a>
+  }
+  @if(Model.CanViewAvailability){
+   <a class="@(tab=="availability"?"active":"")" href="/manpower?tab=availability"><span class="mm-nav-icon" aria-hidden="true">◷</span> <span>Worker availability</span></a>
+  }
   <a class="@(tab=="notifications"?"active":"")" href="/manpower?tab=notifications"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="M10 21h4"/></svg></span> <span>Notifications <strong class="mm-nav-count" data-mm-unread-count aria-label="Unread notifications" hidden="@(Model.UnreadNotificationCount==0)">@(Model.UnreadNotificationCount>99?"99+":Model.UnreadNotificationCount.ToString(CultureInfo.InvariantCulture))</strong></span></a>
   <a class="@(tab=="teams"?"active":"")" href="/manpower?tab=teams"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 11h18M8 15h3M8 18h6"/></svg></span> <span>Teams</span></a>
   @if(Model.Admin){
@@ -54,7 +60,7 @@
 <main class="mm-content">
  <form id="mm-global-antiforgery" hidden aria-hidden="true">@Html.AntiForgeryToken()</form>
  <header class="mm-top">
- <div><p class="mm-eyebrow">CYTECH / OPERATIONS</p><h1>@(tab switch {"groups"=>"Group workspaces","notices"=>"Public notices","notifications"=>"Notifications","teams"=>"Team management","users"=>"Users & roles","accounts"=>"Accounts & payroll","worker-rates"=>"Worker rates","records"=>"Attendance records","inventory"=>"Stock overview","inventory-items"=>"Inventory item register","suppliers"=>"Supplier directory","approvals"=>"Engineering approvals","profile"=>"My profile",_=>"Workspace overview"})</h1></div>
+ <div><p class="mm-eyebrow">CYTECH / OPERATIONS</p><h1>@(tab switch {"groups"=>"Group workspaces","notices"=>"Public notices","notifications"=>"Notifications","teams"=>"Team management","users"=>"Users & roles","accounts"=>"Accounts & payroll","worker-rates"=>"Worker rates","records"=>"Attendance records","inventory"=>"Stock overview","inventory-items"=>"Inventory item register","suppliers"=>"Supplier directory","approvals"=>"Engineering approvals","appeals"=>"Member appeals","availability"=>"Worker availability","profile"=>"My profile",_=>"Workspace overview"})</h1></div>
   <div class="mm-top-actions">
    <a class="mm-notification-link" href="/manpower?tab=notifications" aria-label="Open notifications" title="Notifications">
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="M10 21h4"/></svg>
@@ -77,6 +83,7 @@
   @if(Model.HasEngineerRole&&Model.Pending.Any()){
     <a class="mm-warning" href="/manpower?tab=approvals"><span>⚠</span><div><b>ACTION REQUIRED — @Model.Pending.Count() attendance approval(s) pending</b><small>Review your assigned groups, permits and hours</small></div><b>›</b></a>
   }
+  <partial name="_Scheduling" model="Model"/>
   <h3 class="mm-heading">Quick operations</h3>
   <div class="mm-grid mm-quick-grid">
    <a class="mm-tile mm-accent" href="/manpower?tab=groups"><span class="mm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 5h16v12H8l-4 3V5Z"/><path d="M8 9h8M8 13h5"/></svg></span><b>Group workspace</b><small>Chat · Attendance · Issues</small><span class="mm-tile-corner" aria-hidden="true">↗</span></a>
@@ -101,6 +108,7 @@
    </article>
   }</div>
  }
+ @if(tab=="appeals"||tab=="availability"){<partial name="_Scheduling" model="Model"/>}
  @if(tab=="groups"){
   <section class="mm-groups-overview" aria-label="Group workspace summary">
    <div class="mm-groups-overview-intro">
@@ -435,6 +443,10 @@
     <form action="/manpower/notices/save" method="post" class="mm-form mm-notice-form">@Html.AntiForgeryToken()
      <div class="mm-form-section-heading"><span>01</span><div><b>Work details</b><small>Provide the information workers need before arriving.</small></div></div>
      <div class="mm-notice-fields">
+      <label>Responsible team<select name="teamId" data-mm-notice-team required>
+        <option value="">Choose the team assigning this work</option>
+        @foreach(var team in Model.Teams){<option value="@team.Id">@team.Name</option>}
+      </select></label>
       <label>Company name<input name="company" maxlength="160" required placeholder="e.g. Project or client name" autocomplete="organization"/></label>
       <label>Work location<input name="location" maxlength="250" required placeholder="Site address or meeting point" autocomplete="street-address"/></label>
       <label>Work date<input type="date" name="workDate" required value="@DateTime.Today.ToString("yyyy-MM-dd")"/></label>
@@ -445,11 +457,11 @@
       <div class="mm-picker-toolbar"><label class="mm-picker-search">Find a team member<input type="search" data-mm-picker-search placeholder="Search by name" autocomplete="off"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
       <div class="mm-picker-tools"><span>Select people who should receive this notice.</span><div><button type="button" data-mm-select-visible>Select visible</button><button type="button" data-mm-clear-selection>Clear selection</button></div></div>
       <div class="mm-checkboxes mm-picker-options">
-       @if(noticeWorkers.Any()){@foreach(var person in noticeWorkers){<label class="mm-check mm-picker-option"><input type="checkbox" name="members" value="@person.Id"/><span class="mm-picker-avatar" aria-hidden="true">@person.Name[..1].ToUpperInvariant()</span><span class="mm-worker-name">@person.Name</span><span class="mm-picker-check" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-8"/></svg></span></label>}}
+       @if(noticeWorkers.Any()){@foreach(var person in noticeWorkers){<label class="mm-check mm-picker-option"><input type="checkbox" name="members" value="@person.Id" data-mm-worker-teams="@string.Join(",",Model.TeamMembers.Where(m=>m.PersonId==person.Id&&Model.Teams.Any(t=>t.Id==m.TeamId)).Select(m=>m.TeamId))"/><span class="mm-picker-avatar" aria-hidden="true">@person.Name[..1].ToUpperInvariant()</span><span class="mm-worker-name">@person.Name</span><span class="mm-picker-check" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-8"/></svg></span></label>}}
        else{<div class="mm-picker-empty">Add an active worker to a team before publishing a notice.</div>}
       </div><p class="mm-picker-feedback" data-mm-picker-feedback>@(noticeWorkers.Any()?"Choose at least one team member before publishing.":"No eligible team members yet.")</p>
      </fieldset>
-     <div class="mm-notice-form-actions"><p>Only the selected workers will see this notice in their Manpower account.</p><button class="mm-button" type="submit">Publish official notice <span aria-hidden="true">↗</span></button></div>
+     <div class="mm-notice-form-actions"><p>Only selected workers will receive this notice. The date will be reserved in Worker availability; overlapping bookings and approved leave are blocked.</p><button class="mm-button" type="submit">Publish official notice <span aria-hidden="true">↗</span></button></div>
     </form>
    </details>
   }
@@ -591,7 +603,7 @@
   </section>
  }
 </main></div>
-<script src="/js/manpower.js?v=20261202.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261202.1" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
+<script src="/js/manpower.js?v=20261202.1" defer></script><script src="/js/manpower-scheduling.js?v=20261212.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261202.1" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<script src="/js/manpower-inventory.js?v=20261202.2" defer></script>}
 @if(tab=="worker-rates"){<script src="/js/manpower-worker-rates.js?v=20261203.1" defer></script>}
 </body></html>
