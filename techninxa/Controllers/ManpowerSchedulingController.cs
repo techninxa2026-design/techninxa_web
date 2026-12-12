@@ -8,7 +8,7 @@ namespace techninxa.Controllers;
 // Business decisions are centralized in ManpowerSchedulingService.
 public sealed partial class ManpowerController {
     [HttpPost("appeals/submit")]
-    [EnableRateLimiting("public-write")]
+    [EnableRateLimiting("appeal-write")]
     public async Task<IActionResult> SubmitAppeal(Guid groupId,DateTime workDate,
         string category,string? explanation) {
         if(UserId is not Guid memberId || Admin)return Denied();
@@ -23,7 +23,7 @@ public sealed partial class ManpowerController {
     }
 
     [HttpPost("appeals/cancel")]
-    [EnableRateLimiting("public-write")]
+    [EnableRateLimiting("appeal-write")]
     public async Task<IActionResult> CancelAppeal(Guid id) {
         if(UserId is not Guid memberId || Admin)return Denied();
         try {
@@ -36,7 +36,7 @@ public sealed partial class ManpowerController {
     }
 
     [HttpPost("appeals/engineer")]
-    [EnableRateLimiting("public-write")]
+    [EnableRateLimiting("appeal-write")]
     public async Task<IActionResult> ReviewAppealEngineer(Guid id,bool approve) {
         if(UserId is not Guid engineerId || Admin)return Denied();
         try {
@@ -51,7 +51,7 @@ public sealed partial class ManpowerController {
     }
 
     [HttpPost("appeals/admin")]
-    [EnableRateLimiting("public-write")]
+    [EnableRateLimiting("appeal-write")]
     public async Task<IActionResult> ReviewAppealAdmin(Guid id,bool approve) {
         if(!Admin)return Denied();
         try {
