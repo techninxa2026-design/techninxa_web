@@ -7,7 +7,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date
+from datetime import date, timedelta
 from html import unescape
 from uuid import uuid4
 from pathlib import Path
@@ -17,6 +17,13 @@ from PIL import Image, ImageDraw, ImageFont
 BASE = "http://127.0.0.1:" + os.environ.get("WEB_PORT", "8105")
 TOKEN = "__RequestVerificationToken"
 DATE = date.today().isoformat()
+DAY1 = (date.today()+timedelta(days=1)).isoformat()
+DAY2 = (date.today()+timedelta(days=2)).isoformat()
+DAY3 = (date.today()+timedelta(days=3)).isoformat()
+DAY4 = (date.today()+timedelta(days=4)).isoformat()
+DAY5 = (date.today()+timedelta(days=5)).isoformat()
+DAY6 = (date.today()+timedelta(days=6)).isoformat()
+DAY7 = (date.today()+timedelta(days=7)).isoformat()
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
@@ -258,6 +265,86 @@ outsider_token=api("POST","/auth/login",
 assert all(g["id"]!=group_id for g in api("GET","/bootstrap",bearer=outsider_token)["groups"])
 assert api("POST","/auth/login",{"username":sup[2],"password":"wrong"},
     expected=401)["error"]
+# Appeals are group-member requests with independent Engineer and Admin stages.
+member_token=api("POST","/auth/login",{
+    "username":member[2],"password":"SmokePassword#2026"})["token"]
+eng_token=api("POST","/auth/login",{
+    "username":eng[2],"password":"SmokePassword#2026"})["token"]
+api("GET","/availability?date="+DATE,bearer=outsider_token,expected=403)
+assert "Worker availability" in get(sup[3],"/manpower?tab=availability&date="+DATE)
+assert "Submit an appeal" in get(member[3],"/manpower"), "Member overview must have the appeal popup"
+api("POST","/appeals",{
+    "groupId":group_id,"workDate":DAY3,"category":"illness",
+    "explanation":"Unwell; request time off."
+},bearer=sup_token,expected=403)
+created=api("POST","/appeals",{
+    "groupId":group_id,"workDate":DAY3,"category":"illness",
+    "explanation":"Unwell; request time off."
+},bearer=member_token,expected=201)
+appeal_id=created["id"]
+assert created["status"]=="pending_engineer"
+api("POST","/appeals",{
+    "groupId":group_id,"workDate":DAY3,"category":"illness"
+},bearer=member_token,expected=409)
+assert "Unwell; request time off." in get(eng[3],"/manpower?tab=appeals")
+api("POST",f"/appeals/{appeal_id}/engineer",{"approve":True},
+    bearer=sup_token,expected=403)
+api("POST",f"/appeals/{appeal_id}/admin",{"approve":True},
+    bearer=eng_token,expected=403)
+engineer_review=api("POST",f"/appeals/{appeal_id}/engineer",{"approve":True},
+    bearer=eng_token)
+assert engineer_review["status"]=="pending_admin"
+assert engineer_review["adminDecision"]=="pending"
+api("POST",f"/appeals/{appeal_id}/engineer",{"approve":True},
+    bearer=eng_token,expected=409)
+assert "Awaiting Admin" in get(admin,"/manpower?tab=appeals")
+request(admin,"/manpower/appeals/admin",(302,),{
+    "id":appeal_id,"approve":"true",TOKEN:token(get(admin,"/manpower?tab=appeals"))})
+assert api("GET","/appeals",bearer=member_token)["appeals"][0]["status"]=="approved"
+leave=api("GET","/availability?date="+DAY3,bearer=sup_token)["workers"]
+assert next(w for w in leave if w["id"]==member_id)["status"]=="approved_leave"
+api("POST","/notices",{
+    "company":"Rejected because on leave","location":"Test","date":DAY3,
+    "reportingTime":"08:00","memberIds":[member_id]
+},bearer=sup_token,expected=409)
+
+# First-stage rejection is terminal and cannot be overridden by Admin.
+rejected=api("POST","/appeals",{
+    "groupId":group_id,"workDate":DAY4,"category":"urgent_personal"
+},bearer=member_token,expected=201)["id"]
+api("POST",f"/appeals/{rejected}/engineer",{"approve":False},bearer=eng_token)
+assert next(a for a in api("GET","/appeals",bearer=member_token)["appeals"]
+    if a["id"]==rejected)["status"]=="rejected"
+request(admin,"/manpower/appeals/admin",(302,),{
+    "id":rejected,"approve":"true",TOKEN:token(get(admin,"/manpower?tab=appeals"))})
+assert next(a for a in api("GET","/appeals",bearer=member_token)["appeals"]
+    if a["id"]==rejected)["status"]=="rejected"
+
+# A member can cancel an outstanding request even after Engineer approval.
+cancelled=api("POST","/appeals",{
+    "groupId":group_id,"workDate":DAY5,"category":"family_emergency"
+},bearer=member_token,expected=201)["id"]
+api("POST",f"/appeals/{cancelled}/engineer",{"approve":True},bearer=eng_token)
+api("POST",f"/appeals/{cancelled}/cancel",bearer=sup_token,expected=403)
+assert api("POST",f"/appeals/{cancelled}/cancel",
+    bearer=member_token)["status"]=="cancelled"
+api("POST",f"/appeals/{cancelled}/admin",{"approve":True},
+    bearer=eng_token,expected=403)
+api("POST",f"/appeals/{cancelled}/engineer",{"approve":True},
+    bearer=eng_token,expected=409)
+api("POST",f"/appeals/{appeal_id}/cancel",bearer=member_token,expected=409)
+
+# Admin-stage rejection also ends the request and is visible to the member.
+final_reject=api("POST","/appeals",{
+    "groupId":group_id,"workDate":DAY6,"category":"medical_appointment"
+},bearer=member_token,expected=201)["id"]
+api("POST",f"/appeals/{final_reject}/engineer",{"approve":True},
+    bearer=eng_token)
+request(admin,"/manpower/appeals/admin",(302,),{
+    "id":final_reject,"approve":"false",TOKEN:token(get(admin,"/manpower?tab=appeals"))})
+assert next(a for a in api("GET","/appeals",bearer=member_token)["appeals"]
+    if a["id"]==final_reject)["status"]=="rejected"
+
 # Corporate admin alone can promote a registered person to mobile Manpower Admin.
 html=get(admin,"/manpower?tab=accounts")
 request(admin,"/manpower/accounts/admin-role",(302,),{
@@ -306,12 +393,50 @@ complaint=api("POST",f"/groups/{api_group}/complaints",
 api("POST",f"/groups/{api_group}/complaints/{complaint}/status",
     {"status":"Under Review"},bearer=admin_token)
 notice=api("POST","/notices",{"company":"API Work Ltd","location":"Plant 7",
-    "date":DATE,"reportingTime":"08:30","instructions":"Safety check",
-    "memberIds":[sup_id,eng_id]},bearer=admin_token)
+    "date":DAY1,"reportingTime":"08:30","instructions":"Safety check",
+    "teamId":api_team,"memberIds":[sup_id,eng_id]},bearer=admin_token)
 assert notice["id"]
 assert any(n["id"]==notice["id"] for n in
     api("GET","/bootstrap",bearer=eng_token)["workNotices"])
 assert "API Work Ltd" in get(sup[3],"/manpower?tab=notices"), "Flutter notice must render in MVC"
+# Same-team supervisors see the assigned team, never the other team's work.
+visible=api("GET","/availability?date="+DAY1,bearer=sup_token)["workers"]
+assert next(w for w in visible if w["id"]==sup_id)["teamName"]=="API integration crew"
+assert not next(w for w in visible if w["id"]==sup_id)["available"]
+api("POST","/notices",{
+    "company":"Double book","location":"Blocked","date":DAY1,
+    "teamId":api_team,"reportingTime":"09:00","memberIds":[sup_id]
+},bearer=admin_token,expected=409)
+# Engineer can publish for a team they belong to, but not for other teams.
+created_by_engineer=api("POST","/notices",{
+    "company":"Engineer work notice","location":"Field B","date":DAY2,
+    "teamId":api_team,"reportingTime":"08:00","memberIds":[sup_id]
+},bearer=eng_token)
+assert created_by_engineer["id"]
+assert "Engineer work notice" in get(sup[3],"/manpower?tab=notices")
+api("POST","/notices",{
+    "company":"Not our team","location":"Forbidden","date":DAY7,
+    "teamId":api_team,"reportingTime":"08:00","memberIds":[outsider_id]
+},bearer=eng_token,expected=400)
+# Outside Engineer can see a busy worker but no details of another team.
+private_team=api("POST","/teams",{"name":"Private Team R","description":"Privacy test",
+    "memberIds":[outsider_id]},bearer=admin_token)["id"]
+private_group=api("POST","/groups",{"name":"Private Group R",
+    "description":"Separate work scope"},bearer=admin_token)["id"]
+api("PUT",f"/groups/{private_group}/assignments",{"members":[{
+    "personId":outsider_id,"role":"engineer","assignedOn":DATE}]},bearer=admin_token)
+hidden=api("GET","/availability?date="+DAY1,bearer=outsider_token)["workers"]
+worker_in_other_team=next(w for w in hidden if w["id"]==sup_id)
+assert worker_in_other_team["available"] is False
+assert worker_in_other_team["teamName"] is None
+assert worker_in_other_team["company"] is None
+assert "API integration crew" not in get(outsider[3],
+    "/manpower?tab=availability&date="+DAY1)
+# New engineer also cannot publish to the original team without membership.
+api("POST","/notices",{
+    "company":"Unauthorized","location":"Forbidden","date":DAY7,
+    "teamId":api_team,"reportingTime":"08:00","memberIds":[sup_id]
+},bearer=outsider_token,expected=403)
 api("POST","/settings/overtime",{"multiplier":1.5},bearer=admin_token)
 api("POST","/workers",{"name":"Invalid Role Worker",
     "username":"invalid_role_"+random,"password":"StrongPassword123!",
