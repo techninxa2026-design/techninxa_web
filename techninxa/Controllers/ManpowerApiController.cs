@@ -26,11 +26,13 @@ public sealed partial class ManpowerApiController : ControllerBase
     private readonly ManpowerInventoryService inventory;
     private readonly ManpowerInventoryFiles inventoryFiles;
     private readonly ManpowerNotificationService notifications;
+    private readonly ManpowerSchedulingService scheduling;
     private readonly ILogger<ManpowerApiController> logger;
 
     public ManpowerApiController(ManpowerDbContext db, ManpowerPermitReader reader,
         ManpowerInventoryService inventory, ManpowerInventoryFiles inventoryFiles,
         ManpowerNotificationService notifications,
+        ManpowerSchedulingService scheduling,
         ILogger<ManpowerApiController> logger)
     {
         this.db = db;
@@ -38,6 +40,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         this.inventory = inventory;
         this.inventoryFiles = inventoryFiles;
         this.notifications = notifications;
+        this.scheduling = scheduling;
         this.logger = logger;
     }
 
@@ -77,9 +80,7 @@ public sealed partial class ManpowerApiController : ControllerBase
     private bool Engineer(MmPerson p, Guid groupId) => !p.IsManpowerAdmin &&
         db.Groups.Any(g=>g.Id==groupId&&!g.IsArchived) &&
         db.Assignments.Any(a=>a.GroupId==groupId&&a.PersonId==p.Id&&a.Role=="engineer");
-    private bool NoticePublisher(MmPerson p) => p.IsManpowerAdmin ||
-        db.Assignments.Any(a=>a.PersonId==p.Id&&a.Role=="supervisor"&&
-            db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived));
+    private bool NoticePublisher(MmPerson p) => scheduling.CanPublishNotice(p.Id,p.IsManpowerAdmin);
     private object PublicPerson(MmPerson p, bool admin) => new {
         id=p.Id.ToString(), name=p.Name, username=p.Username, isAdmin=p.IsManpowerAdmin,
         hourlyRate=admin?p.HourlyRate:null, requestedRole=p.RequestedRole,
