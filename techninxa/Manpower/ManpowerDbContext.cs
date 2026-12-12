@@ -309,8 +309,8 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
             .OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmWorkNoticeMember>().HasOne<MmWorkNotice>().WithMany().HasForeignKey(x=>x.NoticeId)
             .OnDelete(DeleteBehavior.Restrict);
-        b.Entity<MmWorkNotice>().HasOne<MmTeam>().WithMany().HasForeignKey(x=>x.TeamId)
-            .OnDelete(DeleteBehavior.Restrict);
+        // Notice TeamId is a historical snapshot. A team may be deleted later;
+        // availability will then withhold team details instead of losing the booking.
         // MemberId is deliberately a snapshot, not an FK: account deletion retains
         // an anonymized appeal audit without blocking user deletion.
         b.Entity<MmAppeal>().HasOne<MmGroup>().WithMany().HasForeignKey(x=>x.GroupId)
