@@ -1,0 +1,47 @@
+@model Techninxa.Manpower.ManpowerPage
+<section class="mm-permanent-section" aria-label="Permanent workforce and Engineer consent">
+ <div class="mm-permanent-heading"><div><p class="mm-eyebrow">ENGINEER / WORKFORCE PROTECTION</p><h2>Permanent workers & site approvals</h2><p>Mark workers as permanent when publishing a company notice. An outside-company or different-site assignment needs one-time approval from their owning Engineer.</p></div><span class="mm-pill">@Model.PermanentRequests.Count(r=>r.Status=="pending") pending</span></div>
+ @if(Model.CanManagePermanent||Model.Admin){
+  <section class="mm-permanent-panel" aria-label="Owned permanent workers">
+   <h3>@(Model.Admin?"Permanent worker audit":"Your permanent workforce")</h3>
+   @if(!Model.PermanentWorkers.Any()){<p class="mm-muted">No permanent workers assigned yet. Select a worker and check Make permanent in a new work notice.</p>}
+   @foreach(var worker in Model.PermanentWorkers){
+    <div class="mm-permanent-entry">
+     <div><strong>@Model.Name(worker.WorkerId)</strong><p>@worker.Company · @worker.Location</p><small>Assigned @worker.CreatedAtUtc.ToString("dd MMM yyyy")</small></div>
+     @if(Model.CanManagePermanent&&worker.EngineerId==Model.UserId){
+      <form method="post" action="/manpower/permanent-work/toggle" class="mm-permanent-actions">@Html.AntiForgeryToken()
+       <input type="hidden" name="workerId" value="@worker.WorkerId"/>
+       <input type="hidden" name="company" value="@worker.Company"/>
+       <input type="hidden" name="location" value="@worker.Location"/>
+       <input type="hidden" name="active" value="false"/>
+       <button class="mm-button secondary" data-mm-confirm-action="Release this permanent worker? Future outside-site bookings will no longer require your approval." type="submit">Remove permanent</button>
+      </form>
+     }else if(Model.Admin){<small>Engineer: @Model.Name(worker.EngineerId)</small>}
+    </div>
+   }
+  </section>
+ }
+ <section class="mm-permanent-panel" aria-label="Engineer site approval requests">
+  <h3>Outside-site approval requests</h3>
+  @if(!Model.PermanentRequests.Any()){<p class="mm-muted">No approval requests yet. Requests submitted from the work notice form appear here.</p>}
+  @foreach(var request in Model.PermanentRequests){
+   var canReview=Model.CanManagePermanent&&request.EngineerId==Model.UserId&&request.Status=="pending";
+   <article class="mm-permanent-entry">
+    <div><strong>@Model.Name(request.WorkerId)</strong><p>@request.Company · @request.Location</p>
+     <small>@request.WorkDate.ToString("dd MMM yyyy") · Requested by @Model.Name(request.RequesterId)</small>
+     <span class="mm-permanent-status">@request.Status.ToUpperInvariant()</span>
+    </div>
+    @if(canReview){
+     <div class="mm-permanent-actions">
+      <form method="post" action="/manpower/permanent-work/requests/review">@Html.AntiForgeryToken()
+       <input type="hidden" name="id" value="@request.Id"/><input type="hidden" name="approve" value="true"/>
+       <button class="mm-button" type="submit">Approve once</button></form>
+      <form method="post" action="/manpower/permanent-work/requests/review">@Html.AntiForgeryToken()
+       <input type="hidden" name="id" value="@request.Id"/><input type="hidden" name="approve" value="false"/>
+       <button class="mm-button secondary" type="submit">Reject</button></form>
+     </div>
+    }
+   </article>
+  }
+ </section>
+</section>
