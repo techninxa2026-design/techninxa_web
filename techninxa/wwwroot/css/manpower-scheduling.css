@@ -90,3 +90,26 @@
     .mm-appeal-form{padding:16px}
     .mm-appeal-card{padding:14px}
 }
+
+/* Permanent workforce ownership and audited outside-site consent. */
+.mm-permanent-worker-row{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;border:1px solid var(--mm-border,#dce5e7);border-radius:14px;padding:.45rem .7rem}
+.mm-permanent-worker-row .mm-permanent-member{flex:1;min-width:180px;border:0;padding:.35rem}
+.mm-permanent-toggle{display:flex;align-items:center;gap:.42rem;font-size:.82rem;font-weight:750;color:#176a5c;cursor:pointer;white-space:nowrap}
+.mm-permanent-toggle input{accent-color:#176a5c;width:17px;height:17px}
+.mm-permanent-toggle:has(input:disabled){opacity:.5;cursor:not-allowed}
+.mm-permanent-badge{border-radius:999px;background:#e0f5e9;color:#176a5c;padding:.22rem .55rem;font-size:.75rem;font-weight:750}
+.mm-permanent-section{display:grid;gap:1.1rem;margin:1.6rem 0}
+.mm-permanent-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem}
+.mm-permanent-heading h2{margin:.15rem 0;font-size:clamp(1.3rem,2.1vw,1.8rem)}
+.mm-permanent-heading p{max-width:65ch;line-height:1.5}
+.mm-permanent-panel{padding:1.15rem;border:1px solid #dce6e4;border-radius:20px;background:var(--mm-surface,#fff);box-shadow:0 7px 28px rgba(22,75,67,.04)}
+.mm-permanent-panel h3{margin:0 0 .8rem}
+.mm-permanent-entry{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:1rem 0;border-top:1px solid #edf1f1;flex-wrap:wrap}
+.mm-permanent-entry strong{font-weight:850}
+.mm-permanent-entry p{margin:.3rem 0;color:#475b63;overflow-wrap:anywhere}
+.mm-permanent-entry small{color:#61747b}
+.mm-permanent-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.mm-permanent-actions form{margin:0}
+.mm-permanent-status{display:inline-block;margin-left:.5rem;padding:.2rem .5rem;border-radius:999px;background:#eef2f2;font-size:.7rem;font-weight:800}
+.mm-notice-form-actions{flex-wrap:wrap}
+@media(max-width:600px){.mm-permanent-entry,.mm-permanent-heading{align-items:stretch;flex-direction:column}.mm-permanent-actions{width:100%}.mm-permanent-actions button{min-height:44px}.mm-permanent-worker-row{align-items:flex-start}}
