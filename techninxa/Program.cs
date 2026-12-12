@@ -49,6 +49,7 @@ builder.Services.AddScoped<ManpowerInventoryFiles>();
 builder.Services.AddScoped<ManpowerInventoryService>();
 builder.Services.AddScoped<ManpowerNotificationService>();
 builder.Services.AddScoped<ManpowerSchedulingService>();
+builder.Services.AddScoped<ManpowerPermanentWorkService>();
 builder.Services.AddSingleton<ManpowerPushSender>();
 builder.Services.AddHostedService<ManpowerPushOutboxWorker>();
 builder.Services.AddScoped<ProductCatalogue>();
