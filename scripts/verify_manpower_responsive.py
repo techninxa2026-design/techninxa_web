@@ -329,7 +329,7 @@ def verify_role_journeys(browser):
             notice=page.goto(BASE+"/manpower?tab=notices")
             assert notice.status==200
             may_publish_notice=page.locator('form[action="/manpower/notices/save"]').count()>0
-            assert may_publish_notice==(role=="supervisor"),(role,"work notice permission")
+            assert may_publish_notice==(role in ("supervisor","engineer")),(role,"work notice permission")
             print("PASS signed-in role browser",role,flush=True)
         finally:ctx.close()
 
