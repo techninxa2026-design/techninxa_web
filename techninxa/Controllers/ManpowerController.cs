@@ -23,12 +23,14 @@ public sealed partial class ManpowerController : Controller
     private readonly ManpowerInventoryFiles inventoryFiles;
     private readonly ManpowerNotificationService notifications;
     private readonly ManpowerSchedulingService scheduling;
+    private readonly ManpowerPermanentWorkService permanentWork;
     private readonly ILogger<ManpowerController> logger;
 
     public ManpowerController(ManpowerDbContext db, ManpowerPermitReader reader,
         ManpowerInventoryService inventory, ManpowerInventoryFiles inventoryFiles,
         ManpowerNotificationService notifications,
         ManpowerSchedulingService scheduling,
+        ManpowerPermanentWorkService permanentWork,
         ILogger<ManpowerController> logger)
     {
         this.db = db;
@@ -37,6 +39,7 @@ public sealed partial class ManpowerController : Controller
         this.inventoryFiles = inventoryFiles;
         this.notifications = notifications;
         this.scheduling = scheduling;
+        this.permanentWork = permanentWork;
         this.logger = logger;
     }
 
