@@ -22,11 +22,13 @@ public sealed partial class ManpowerController : Controller
     private readonly ManpowerInventoryService inventory;
     private readonly ManpowerInventoryFiles inventoryFiles;
     private readonly ManpowerNotificationService notifications;
+    private readonly ManpowerSchedulingService scheduling;
     private readonly ILogger<ManpowerController> logger;
 
     public ManpowerController(ManpowerDbContext db, ManpowerPermitReader reader,
         ManpowerInventoryService inventory, ManpowerInventoryFiles inventoryFiles,
         ManpowerNotificationService notifications,
+        ManpowerSchedulingService scheduling,
         ILogger<ManpowerController> logger)
     {
         this.db = db;
@@ -34,6 +36,7 @@ public sealed partial class ManpowerController : Controller
         this.inventory = inventory;
         this.inventoryFiles = inventoryFiles;
         this.notifications = notifications;
+        this.scheduling = scheduling;
         this.logger = logger;
     }
 
@@ -61,8 +64,7 @@ public sealed partial class ManpowerController : Controller
         .Select(a=>a.Role).FirstOrDefault()??"";
     private bool Supervisor(Guid group)=>Admin||Member(group)&&Role(group)=="supervisor";
     private bool Engineer(Guid group)=>!Admin&&Member(group)&&Role(group)=="engineer";
-    private bool NoticePublisher()=>Admin||UserId!=null&&db.Assignments.Any(a=>a.PersonId==UserId&&a.Role=="supervisor"&&
-        db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived));
+    private bool NoticePublisher()=>scheduling.CanPublishNotice(UserId,Admin);
 
     [HttpGet("login")]
     public IActionResult Login()=>SignedIn?RedirectToAction("Index"):View("Login");
@@ -127,6 +129,8 @@ public sealed partial class ManpowerController : Controller
         Guid? supplierId=null,string? supplierSearch=null,string? supplierStockFilter=null,
         string? supplierProductSearch=null,string? supplierProductFilter=null) {
         if(!SignedIn)return RedirectToAction("Login");
+        if(string.Equals(tab,"availability",StringComparison.OrdinalIgnoreCase) &&
+            !scheduling.CanViewAvailability(UserId,Admin))return Denied();
         if(((tab??"").StartsWith("inventory",StringComparison.OrdinalIgnoreCase)||
             string.Equals(tab,"suppliers",StringComparison.OrdinalIgnoreCase)||
             string.Equals(tab,"worker-rates",StringComparison.OrdinalIgnoreCase))&&!Admin)return Denied();
@@ -170,6 +174,10 @@ public sealed partial class ManpowerController : Controller
                 .OrderByDescending(n=>n.WorkDate).ToListAsync();
         var notices=p.Notices.Select(n=>n.Id).ToList();
         p.NoticeMembers=await db.WorkNoticeMembers.Where(m=>notices.Contains(m.NoticeId)).ToListAsync();
+        if(p.Tab is "home" or "appeals")
+            p.Appeals=await scheduling.AppealsAsync(UserId,Admin,HttpContext.RequestAborted);
+        if(p.Tab=="availability")
+            p.Availability=await scheduling.AvailabilityAsync(UserId,Admin,p.Date,HttpContext.RequestAborted);
         if(UserId is Guid notificationPersonId) {
             p.UnreadNotificationCount=await notifications.CountUnreadAsync(notificationPersonId,HttpContext.RequestAborted);
             if(p.Tab=="notifications")
@@ -633,7 +641,7 @@ public sealed partial class ManpowerController : Controller
     }
     [HttpPost("notices/save")]
     public async Task<IActionResult> Notice(string company,string location,DateTime workDate,
-        string reportingTime,string? instructions,Guid[]? members) {
+        string reportingTime,string? instructions,Guid[]? members,Guid? teamId) {
         if(!NoticePublisher())return Denied();
         var workers=(members??[]).Distinct().ToArray();
         if(string.IsNullOrWhiteSpace(company)||company.Length>160||string.IsNullOrWhiteSpace(location)||
@@ -644,7 +652,10 @@ public sealed partial class ManpowerController : Controller
            .Distinct().CountAsync()!=workers.Length||
            await db.People.CountAsync(p=>workers.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null)!=workers.Length)
             return BadRequest("Choose active workers who already belong to a team.");
-        var n=new MmWorkNotice{AuthorId=UserId,AuthorName=ActorName,Company=company.Trim(),
+        try {
+        await using var transaction=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        await scheduling.CheckNoticeAsync(UserId,Admin,teamId,workDate,workers,HttpContext.RequestAborted);
+        var n=new MmWorkNotice{AuthorId=UserId,AuthorName=ActorName,TeamId=teamId,Company=company.Trim(),
             Location=location.Trim(),WorkDate=workDate.Date,ReportingTime=reportingTime,
             Instructions=(instructions??"").Trim()};
         db.WorkNotices.Add(n);
@@ -655,7 +666,14 @@ public sealed partial class ManpowerController : Controller
         await notifications.EnqueueSystemEventAsync("New work notice",
             $"{n.Company} assigned you to {n.Location} on {n.WorkDate:dd MMM yyyy} at {n.ReportingTime}. Open Public notices for the instructions.",
             "operations","important",UserId,ActorName,recipients,ct:HttpContext.RequestAborted);
-        await db.SaveChangesAsync();return Back("notices");
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        TempData["Success"]="Work notice published and the selected workers marked unavailable on "+workDate.ToString("dd MMM yyyy")+".";
+        return Back("notices");
+        } catch(WorkforceRuleException ex) {
+            TempData["Error"]=ex.Message;
+            return Back("notices");
+        }
     }
     [HttpPost("accounts/policy")]
     public async Task<IActionResult> Policy(decimal multiplier) {

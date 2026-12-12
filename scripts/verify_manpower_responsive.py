@@ -17,7 +17,7 @@ OUT = Path("/tmp/cy-previews")
 OUT.mkdir(parents=True, exist_ok=True)
 WIDTHS = (360, 390, 768, 820, 1024, 1440)
 WORKER_TABS = ("home", "groups", "teams", "notices", "profile")
-ADMIN_TABS = ("home", "groups", "teams", "notices", "accounts", "records", "users", "profile")
+ADMIN_TABS = ("home", "groups", "teams", "notices", "accounts", "records", "users", "profile", "appeals", "availability")
 
 
 def verify(page, role, tabs):
@@ -329,7 +329,28 @@ def verify_role_journeys(browser):
             notice=page.goto(BASE+"/manpower?tab=notices")
             assert notice.status==200
             may_publish_notice=page.locator('form[action="/manpower/notices/save"]').count()>0
-            assert may_publish_notice==(role=="supervisor"),(role,"work notice permission")
+            assert may_publish_notice==(role in ("supervisor","engineer")),(role,"work notice permission")
+            availability_link=page.locator('nav.mm-menu a[href*="tab=availability"]')
+            assert (availability_link.count()>0)==(role in ("supervisor","engineer")),(
+                role,"availability access")
+            appeal_link=page.locator('nav.mm-menu a[href*="tab=appeals"]')
+            assert (appeal_link.count()>0)==(role in ("member","engineer")),(
+                role,"appeal navigation")
+            if role=="engineer":
+                assert page.locator('select[name="teamId"]').count()==1
+                assert page.goto(BASE+"/manpower?tab=availability").status==200
+                assert page.goto(BASE+"/manpower?tab=appeals").status==200
+            if role=="member":
+                assert page.goto(BASE+"/manpower?tab=availability").status==403
+                assert page.goto(BASE+"/manpower?tab=home").status==200
+                trigger=page.locator('[data-mm-open-appeal]').first
+                assert trigger.is_visible()
+                trigger.click()
+                dialog=page.locator('#mm-appeal-dialog')
+                assert dialog.is_visible()
+                assert dialog.locator('select[name="category"] option').count()>=6
+                dialog.locator('[data-mm-close-appeal]').first.click()
+                assert not dialog.is_visible()
             print("PASS signed-in role browser",role,flush=True)
         finally:ctx.close()
 

@@ -26,11 +26,13 @@ public sealed partial class ManpowerApiController : ControllerBase
     private readonly ManpowerInventoryService inventory;
     private readonly ManpowerInventoryFiles inventoryFiles;
     private readonly ManpowerNotificationService notifications;
+    private readonly ManpowerSchedulingService scheduling;
     private readonly ILogger<ManpowerApiController> logger;
 
     public ManpowerApiController(ManpowerDbContext db, ManpowerPermitReader reader,
         ManpowerInventoryService inventory, ManpowerInventoryFiles inventoryFiles,
         ManpowerNotificationService notifications,
+        ManpowerSchedulingService scheduling,
         ILogger<ManpowerApiController> logger)
     {
         this.db = db;
@@ -38,6 +40,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         this.inventory = inventory;
         this.inventoryFiles = inventoryFiles;
         this.notifications = notifications;
+        this.scheduling = scheduling;
         this.logger = logger;
     }
 
@@ -77,9 +80,7 @@ public sealed partial class ManpowerApiController : ControllerBase
     private bool Engineer(MmPerson p, Guid groupId) => !p.IsManpowerAdmin &&
         db.Groups.Any(g=>g.Id==groupId&&!g.IsArchived) &&
         db.Assignments.Any(a=>a.GroupId==groupId&&a.PersonId==p.Id&&a.Role=="engineer");
-    private bool NoticePublisher(MmPerson p) => p.IsManpowerAdmin ||
-        db.Assignments.Any(a=>a.PersonId==p.Id&&a.Role=="supervisor"&&
-            db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived));
+    private bool NoticePublisher(MmPerson p) => scheduling.CanPublishNotice(p.Id,p.IsManpowerAdmin);
     private object PublicPerson(MmPerson p, bool admin) => new {
         id=p.Id.ToString(), name=p.Name, username=p.Username, isAdmin=p.IsManpowerAdmin,
         hourlyRate=admin?p.HourlyRate:null, requestedRole=p.RequestedRole,
@@ -244,7 +245,7 @@ public sealed partial class ManpowerApiController : ControllerBase
             complaints=complaints.Select(c=>new{id=c.Id.ToString(),groupId=c.GroupId.ToString(),
                 authorId=c.AuthorId.ToString(),c.Text,c.Status,createdAt=Iso(c.CreatedAtUtc)}),
             workNotices=notices.Select(n=>new{id=n.Id.ToString(),authorId=n.AuthorId?.ToString()??"",
-                n.Company,n.Location,date=Day(n.WorkDate),n.ReportingTime,n.Instructions,
+                teamId=n.TeamId?.ToString(),n.Company,n.Location,date=Day(n.WorkDate),n.ReportingTime,n.Instructions,
                 createdAt=Iso(n.CreatedAtUtc),
                 memberIds=noticeMembers.Where(m=>m.NoticeId==n.Id).Select(m=>m.PersonId.ToString())})
         });
@@ -255,7 +256,7 @@ public sealed partial class ManpowerApiController : ControllerBase
     public sealed record MessageInput(string Text);
     public sealed record ComplaintStatusInput(string Status);
     public sealed record NoticeInput(string Company,string Location,DateTime Date,
-        string ReportingTime,string? Instructions,List<Guid> MemberIds);
+        string ReportingTime,string? Instructions,List<Guid> MemberIds,Guid? TeamId=null);
     public sealed record WorkerInput(Guid? Id,string Name,string Username,string? Password,decimal? HourlyRate,string? RequestedRole=null);
     public sealed record RateInput(decimal Multiplier);
 
@@ -537,7 +538,10 @@ public sealed partial class ManpowerApiController : ControllerBase
               .Distinct().CountAsync(ct)!=ids.Count||
            await db.People.CountAsync(p=>ids.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null,ct)!=ids.Count)
             return BadRequest(new{error="Choose active workers who already belong to a team."});
-        var n=new MmWorkNotice{AuthorId=actor.Id,AuthorName=actor.Name,
+        try {
+        await using var transaction=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
+        await scheduling.CheckNoticeAsync(actor.Id,actor.IsManpowerAdmin,input.TeamId,input.Date,ids,ct);
+        var n=new MmWorkNotice{AuthorId=actor.Id,AuthorName=actor.Name,TeamId=input.TeamId,
             Company=input.Company.Trim(),Location=input.Location.Trim(),WorkDate=input.Date.Date,
             ReportingTime=input.ReportingTime.Trim(),Instructions=(input.Instructions??"").Trim()};
         db.WorkNotices.Add(n);
@@ -547,7 +551,12 @@ public sealed partial class ManpowerApiController : ControllerBase
         await notifications.EnqueueSystemEventAsync("New work notice",
             $"{n.Company} assigned you to {n.Location} on {n.WorkDate:dd MMM yyyy} at {n.ReportingTime}. Open Public notices for the instructions.",
             "operations","important",actor.Id,actor.Name,recipients,ct:ct);
-        await db.SaveChangesAsync(ct);return Ok(new{id=n.Id.ToString()});
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Ok(new{id=n.Id.ToString()});
+        } catch(WorkforceRuleException ex) {
+            return StatusCode(ex.StatusCode,new{error=ex.Message});
+        }
     }
     [HttpPost("workers")]
     public async Task<IActionResult> SaveWorker([FromBody] WorkerInput input,CancellationToken ct)

@@ -25,6 +25,17 @@ public sealed class ManpowerPage {
     public List<MmComplaint> Complaints { get; set; } = [];
     public List<MmWorkNotice> Notices { get; set; } = [];
     public List<MmWorkNoticeMember> NoticeMembers { get; set; } = [];
+    public List<MmAppeal> Appeals { get; set; } = [];
+    public List<WorkerAvailability> Availability { get; set; } = [];
+    public static IReadOnlyDictionary<string,string> AppealReasons => ManpowerSchedulingService.AppealCategories;
+    public IEnumerable<MmGroup> MemberAppealGroups => Groups.Where(g=>!Admin&&
+        Assignments.Any(a=>a.GroupId==g.Id&&a.PersonId==UserId&&a.Role=="member"));
+    public bool CanAppeal => MemberAppealGroups.Any();
+    public bool CanViewAvailability => Admin||Assignments.Any(a=>a.PersonId==UserId &&
+        (a.Role=="supervisor"||a.Role=="engineer") && Groups.Any(g=>g.Id==a.GroupId));
+    public int PendingEngineerAppeals => Appeals.Count(a=>a.Status=="pending_engineer" &&
+        !Admin&&Assignments.Any(m=>m.GroupId==a.GroupId&&m.PersonId==UserId&&m.Role=="engineer"));
+    public int PendingAdminAppeals => Admin ? Appeals.Count(a=>a.Status=="pending_admin") : 0;
     public List<ManpowerNotificationInboxItem> NotificationInbox { get; set; } = [];
     public List<ManpowerNotificationSentItem> SentNotifications { get; set; } = [];
     public int UnreadNotificationCount { get; set; }
@@ -99,8 +110,8 @@ public sealed class ManpowerPage {
     public string Role(Guid group)=>Admin?"admin":Assignments.FirstOrDefault(a=>a.GroupId==group&&a.PersonId==UserId)?.Role??"";
     public bool CanPublish(Guid group)=>Admin||Role(group)=="supervisor";
     public bool CanComplain(Guid group)=>!Admin&&Role(group)=="engineer";
-    public bool CanWorkNotice=>Admin||Assignments.Any(a=>a.PersonId==UserId&&a.Role=="supervisor"&&
-        Groups.Any(g=>g.Id==a.GroupId));
+    public bool CanWorkNotice=>Admin||Assignments.Any(a=>a.PersonId==UserId&&
+        (a.Role=="supervisor"||a.Role=="engineer")&&Groups.Any(g=>g.Id==a.GroupId));
     public bool HasEngineerRole=>!Admin&&Assignments.Any(a=>a.PersonId==UserId&&a.Role=="engineer"&&
         Groups.Any(g=>g.Id==a.GroupId));
     public bool CanApprove(MmAttendance a)=>!Admin&&!a.IsSuperseded&&a.PublishedById!=UserId&&

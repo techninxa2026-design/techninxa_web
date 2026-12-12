@@ -116,10 +116,37 @@ public sealed class MmWorkNotice {
     [MaxLength(160)] public string Company { get; set; } = "";
     [MaxLength(250)] public string Location { get; set; } = "";
     public DateTime WorkDate { get; set; }
+    // Null only for legacy notices; team-specific disclosure is disabled then.
+    public Guid? TeamId { get; set; }
     [MaxLength(20)] public string ReportingTime { get; set; } = "";
     [MaxLength(1500)] public string Instructions { get; set; } = "";
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 }
+// Appeals are durable requests. A two-stage approval is effective only when
+// EngineerDecision and AdminDecision are both approved and not cancelled.
+[Table("MmAppeals")]
+public sealed class MmAppeal {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid MemberId { get; set; }
+    public Guid GroupId { get; set; }
+    public DateTime WorkDate { get; set; }
+    [MaxLength(40)] public string Category { get; set; } = "";
+    [MaxLength(1000)] public string Explanation { get; set; } = "";
+    [MaxLength(12)] public string EngineerDecision { get; set; } = "pending";
+    public Guid? EngineerId { get; set; }
+    public DateTime? EngineerDecidedAtUtc { get; set; }
+    [MaxLength(12)] public string AdminDecision { get; set; } = "pending";
+    public Guid? AdminId { get; set; }
+    public DateTime? AdminDecidedAtUtc { get; set; }
+    public DateTime? CancelledAtUtc { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    [Timestamp] public byte[] RowVersion { get; set; } = [];
+    [NotMapped] public string Status => CancelledAtUtc != null ? "cancelled" :
+        EngineerDecision == "rejected" || AdminDecision == "rejected" ? "rejected" :
+        EngineerDecision == "approved" && AdminDecision == "approved" ? "approved" :
+        EngineerDecision == "approved" ? "pending_admin" : "pending_engineer";
+}
+
 [Table("MmWorkNoticeMembers")]
 public sealed class MmWorkNoticeMember {
     [Key] public Guid Id { get; set; } = Guid.NewGuid();
@@ -254,6 +281,7 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
     public DbSet<MmApproval> Approvals => Set<MmApproval>();
     public DbSet<MmComplaint> Complaints => Set<MmComplaint>();
     public DbSet<MmWorkNotice> WorkNotices => Set<MmWorkNotice>();
+    public DbSet<MmAppeal> Appeals => Set<MmAppeal>();
     public DbSet<MmWorkNoticeMember> WorkNoticeMembers => Set<MmWorkNoticeMember>();
     public DbSet<MmNotification> Notifications => Set<MmNotification>();
     public DbSet<MmNotificationRecipient> NotificationRecipients => Set<MmNotificationRecipient>();
@@ -280,6 +308,12 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
         b.Entity<MmApproval>().HasOne<MmAttendance>().WithMany().HasForeignKey(x=>x.AttendanceId)
             .OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmWorkNoticeMember>().HasOne<MmWorkNotice>().WithMany().HasForeignKey(x=>x.NoticeId)
+            .OnDelete(DeleteBehavior.Restrict);
+        // Notice TeamId is a historical snapshot. A team may be deleted later;
+        // availability will then withhold team details instead of losing the booking.
+        // MemberId is deliberately a snapshot, not an FK: account deletion retains
+        // an anonymized appeal audit without blocking user deletion.
+        b.Entity<MmAppeal>().HasOne<MmGroup>().WithMany().HasForeignKey(x=>x.GroupId)
             .OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmNotification>().HasOne<MmGroup>().WithMany().HasForeignKey(x=>x.GroupId)
             .OnDelete(DeleteBehavior.Restrict);
@@ -309,6 +343,9 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
         b.Entity<MmTeamMember>().HasIndex(x=>new{x.TeamId,x.PersonId}).IsUnique();
         b.Entity<MmAssignment>().HasIndex(x=>new{x.GroupId,x.PersonId}).IsUnique();
         b.Entity<MmWorkNoticeMember>().HasIndex(x=>new{x.NoticeId,x.PersonId}).IsUnique();
+        b.Entity<MmWorkNotice>().HasIndex(x=>new{x.WorkDate,x.TeamId});
+        b.Entity<MmAppeal>().HasIndex(x=>new{x.MemberId,x.WorkDate,x.CreatedAtUtc});
+        b.Entity<MmAppeal>().HasIndex(x=>new{x.GroupId,x.EngineerDecision,x.AdminDecision});
         b.Entity<MmNotification>().HasIndex(x=>x.CreatedAtUtc);
         b.Entity<MmNotificationRecipient>().HasIndex(x=>new{x.PersonId,x.ReadAtUtc});
         b.Entity<MmPushDevice>().HasIndex(x=>x.TokenHash).IsUnique();

@@ -48,6 +48,7 @@ builder.Services.AddScoped<ManpowerPermitReader>();
 builder.Services.AddScoped<ManpowerInventoryFiles>();
 builder.Services.AddScoped<ManpowerInventoryService>();
 builder.Services.AddScoped<ManpowerNotificationService>();
+builder.Services.AddScoped<ManpowerSchedulingService>();
 builder.Services.AddSingleton<ManpowerPushSender>();
 builder.Services.AddHostedService<ManpowerPushOutboxWorker>();
 builder.Services.AddScoped<ProductCatalogue>();
@@ -89,7 +90,7 @@ if (edge)
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    foreach (var (name, limit) in new[] { ("login", 10), ("public-write", 20) })
+    foreach (var (name, limit) in new[] { ("login", 10), ("public-write", 20), ("appeal-write", 60) })
         options.AddPolicy(name, context => RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions
