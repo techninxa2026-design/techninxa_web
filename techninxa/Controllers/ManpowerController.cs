@@ -177,6 +177,10 @@ public sealed partial class ManpowerController : Controller
                 .OrderByDescending(n=>n.WorkDate).ToListAsync();
         var notices=p.Notices.Select(n=>n.Id).ToList();
         p.NoticeMembers=await db.WorkNoticeMembers.Where(m=>notices.Contains(m.NoticeId)).ToListAsync();
+        if(p.Tab=="notices"&&permanentWork.CanSchedule(UserId,Admin)) {
+            p.PermanentWorkers=await permanentWork.VisiblePermanentAsync(UserId,Admin,HttpContext.RequestAborted);
+            p.PermanentRequests=await permanentWork.VisibleRequestsAsync(UserId,Admin,HttpContext.RequestAborted);
+        }
         if(p.Tab is "home" or "appeals")
             p.Appeals=await scheduling.AppealsAsync(UserId,Admin,HttpContext.RequestAborted);
         if(p.Tab=="availability")
