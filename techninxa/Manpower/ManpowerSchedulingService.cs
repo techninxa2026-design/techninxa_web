@@ -183,6 +183,14 @@ public sealed class ManpowerSchedulingService(
         string stage,bool approve,CancellationToken ct=default) {
         var appeal=await db.Appeals.SingleOrDefaultAsync(a=>a.Id==id,ct);
         if(appeal is null)throw new WorkforceRuleException(404,"Appeal not found.");
+        // Authorize before disclosing workflow state. Unauthorized users must
+        // never learn whether a guessed appeal ID was approved or cancelled.
+        if(stage=="engineer"&&!CanEngineerReview(reviewerId,admin,appeal.GroupId))
+            throw new WorkforceRuleException(403,"Only an assigned group Engineer may review this appeal.");
+        if(stage=="admin"&&!admin)
+            throw new WorkforceRuleException(403,"Admin approval is required.");
+        if(stage is not ("admin" or "engineer"))
+            throw new WorkforceRuleException(400,"Invalid approval stage.");
         if(appeal.Status is "cancelled" or "rejected" or "approved")
             throw new WorkforceRuleException(409,"This appeal is already finalized.");
         if(stage=="engineer") {
