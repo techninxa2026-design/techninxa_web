@@ -24,13 +24,16 @@
   if(!team||!picker)return;
   const all=[...picker.querySelectorAll('input[name=members]')];
   const status=picker.querySelector('[data-mm-picker-count]');
+  const search=picker.querySelector('[data-mm-picker-search]');
   const apply=()=>{
     let total=0;let selected=0;
+    const q=search?.value.trim().toLocaleLowerCase()||'';
     for(const input of all){
       const eligible=Boolean(team.value&&input.dataset.mmWorkerTeams?.split(',').includes(team.value));
       input.disabled=!eligible;
       if(!eligible)input.checked=false;
-      input.closest('.mm-picker-option').hidden=!eligible;
+      const row=input.closest('.mm-picker-option');
+      row.hidden=!eligible||(q.length>0&&!row.textContent.toLocaleLowerCase().includes(q));
       if(eligible){total++;if(input.checked)selected++;}
     }
     if(status)status.textContent=selected+' selected · '+total+' eligible for chosen team';
@@ -40,6 +43,8 @@
       'Choose the responsible team to see eligible workers.';
   };
   team.addEventListener('change',apply);
+  // The shared worker search runs first; reapply the team filter afterwards.
+  search?.addEventListener('input',apply);
   picker.addEventListener('change',e=>{if(e.target.matches('input[name=members]'))apply();});
   apply();
 })();
