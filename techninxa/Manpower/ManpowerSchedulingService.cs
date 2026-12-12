@@ -139,6 +139,13 @@ public sealed class ManpowerSchedulingService(
         var clean=(explanation??"").Trim();
         if(clean.Length>1000 || category=="other"&&clean.Length<5)
             throw new WorkforceRuleException(400,"Provide a short explanation (up to 1,000 characters).");
+        // Without an assigned Engineer the required first approval is impossible.
+        // Reject the request instead of leaving a member with an unreviewable appeal.
+        var engineerIds=await notifications.GetActiveGroupRecipientIdsAsync(
+            groupId,["engineer"],memberId,ct);
+        if(engineerIds.Count==0)
+            throw new WorkforceRuleException(409,
+                "This group needs an assigned Engineer before appeals can be reviewed.");
         // Read and insert while holding SERIALIZABLE isolation to prevent
         // duplicate active appeals for the same member/group/date.
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
@@ -151,7 +158,6 @@ public sealed class ManpowerSchedulingService(
         db.Appeals.Add(appeal);
         var memberName=await db.People.Where(p=>p.Id==memberId)
             .Select(p=>p.Name).FirstOrDefaultAsync(ct)??"A member";
-        var engineerIds=await notifications.GetActiveGroupRecipientIdsAsync(groupId,["engineer"],memberId,ct);
         var adminIds=await notifications.GetActiveAdminIdsAsync(memberId,ct);
         await notifications.EnqueueSystemEventAsync("New member appeal",
             $"{memberName} submitted an appeal. Open Appeals to review.",
