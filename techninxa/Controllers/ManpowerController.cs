@@ -635,7 +635,7 @@ public sealed partial class ManpowerController : Controller
     }
     [HttpPost("notices/save")]
     public async Task<IActionResult> Notice(string company,string location,DateTime workDate,
-        string reportingTime,string? instructions,Guid[]? members) {
+        string reportingTime,string? instructions,Guid[]? members,Guid? teamId) {
         if(!NoticePublisher())return Denied();
         var workers=(members??[]).Distinct().ToArray();
         if(string.IsNullOrWhiteSpace(company)||company.Length>160||string.IsNullOrWhiteSpace(location)||
@@ -646,7 +646,10 @@ public sealed partial class ManpowerController : Controller
            .Distinct().CountAsync()!=workers.Length||
            await db.People.CountAsync(p=>workers.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null)!=workers.Length)
             return BadRequest("Choose active workers who already belong to a team.");
-        var n=new MmWorkNotice{AuthorId=UserId,AuthorName=ActorName,Company=company.Trim(),
+        try {
+        await using var transaction=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        await scheduling.CheckNoticeAsync(UserId,Admin,teamId,workDate,workers,HttpContext.RequestAborted);
+        var n=new MmWorkNotice{AuthorId=UserId,AuthorName=ActorName,TeamId=teamId,Company=company.Trim(),
             Location=location.Trim(),WorkDate=workDate.Date,ReportingTime=reportingTime,
             Instructions=(instructions??"").Trim()};
         db.WorkNotices.Add(n);
@@ -657,7 +660,14 @@ public sealed partial class ManpowerController : Controller
         await notifications.EnqueueSystemEventAsync("New work notice",
             $"{n.Company} assigned you to {n.Location} on {n.WorkDate:dd MMM yyyy} at {n.ReportingTime}. Open Public notices for the instructions.",
             "operations","important",UserId,ActorName,recipients,ct:HttpContext.RequestAborted);
-        await db.SaveChangesAsync();return Back("notices");
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        TempData["Success"]="Work notice published and the selected workers marked unavailable on "+workDate.ToString("dd MMM yyyy")+".";
+        return Back("notices");
+        } catch(WorkforceRuleException ex) {
+            TempData["Error"]=ex.Message;
+            return Back("notices");
+        }
     }
     [HttpPost("accounts/policy")]
     public async Task<IActionResult> Policy(decimal multiplier) {
