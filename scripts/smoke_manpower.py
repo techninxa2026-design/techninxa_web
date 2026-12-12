@@ -4,6 +4,7 @@ import io
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -237,11 +238,20 @@ def api(method, path, payload=None, bearer=None, expected=200):
     req=urllib.request.Request(BASE+"/api/v1/manpower"+path,
         data=None if payload is None else json.dumps(payload).encode(),
         headers=headers,method=method)
-    try: resp=urllib.request.urlopen(req,timeout=40)
-    except urllib.error.HTTPError as e: resp=e
-    with resp: data=resp.read()
-    assert resp.status==expected,(method,path,resp.status,expected,data[:350])
-    return json.loads(data) if data else {}
+    for attempt in range(2):
+        # CI uses one shared IP for many authenticated test personas.
+        # Respect the real production login cap rather than weakening it.
+        try: resp=urllib.request.urlopen(req,timeout=40)
+        except urllib.error.HTTPError as e: resp=e
+        with resp: data=resp.read()
+        if (resp.status==429 and method=="POST" and path=="/auth/login"
+                and expected==200 and attempt==0):
+            print("CI waiting for login rate limit window",flush=True)
+            time.sleep(65)
+            continue
+        assert resp.status==expected,(method,path,resp.status,expected,data[:350])
+        return json.loads(data) if data else {}
+    raise AssertionError("Login exceeded its permitted retry")
 
 api("GET","/bootstrap",expected=401)
 api("POST","/auth/register",{
