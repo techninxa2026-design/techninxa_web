@@ -371,6 +371,12 @@ owned=api("GET","/permanent-work",bearer=eng_token)
 assert len(owned["permanent"])==1 and owned["permanent"][0]["workerId"]==member_id
 assert owned["permanent"][0]["location"]=="North work site"
 assert "Make permanent" in get(eng[3],"/manpower?tab=notices")
+restricted=next(w for w in api("GET","/availability?date="+DAY10,
+    bearer=sup_token)["workers"] if w["id"]==member_id)
+assert restricted["status"]=="permanent_approval_required"
+assert not restricted["available"] and restricted["teamName"] is None and restricted["company"] is None
+assert next(w for w in api("GET","/availability?date="+DAY10,
+    bearer=eng_token)["workers"] if w["id"]==member_id)["available"]
 assert "Remove permanent" in get(eng[3],"/manpower?tab=notices")
 api("POST","/permanent-work/toggle",{
     "workerId":member_id,"teamId":home_team,"company":"QA Testing Ltd",
@@ -384,6 +390,10 @@ api("POST","/notices",{
     "company":"QA Testing Ltd","location":"Different site","date":DAY8,
     "teamId":home_team,"reportingTime":"08:00","memberIds":[member_id]
 },bearer=sup_token,expected=409)
+api("POST","/permanent-work/requests",{
+    "company":"Outside Customer","location":"South construction yard","workDate":DAY8,
+    "memberIds":[member_id]
+},bearer=sup_token,expected=400)
 api("POST","/permanent-work/requests",{
     "company":"Outside Customer","location":"South construction yard","workDate":DAY8,
     "teamId":home_team,"memberIds":[member_id]
