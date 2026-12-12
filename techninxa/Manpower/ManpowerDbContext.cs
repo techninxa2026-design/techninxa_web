@@ -311,8 +311,8 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
             .OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmWorkNotice>().HasOne<MmTeam>().WithMany().HasForeignKey(x=>x.TeamId)
             .OnDelete(DeleteBehavior.Restrict);
-        b.Entity<MmAppeal>().HasOne<MmPerson>().WithMany().HasForeignKey(x=>x.MemberId)
-            .OnDelete(DeleteBehavior.Restrict);
+        // MemberId is deliberately a snapshot, not an FK: account deletion retains
+        // an anonymized appeal audit without blocking user deletion.
         b.Entity<MmAppeal>().HasOne<MmGroup>().WithMany().HasForeignKey(x=>x.GroupId)
             .OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmNotification>().HasOne<MmGroup>().WithMany().HasForeignKey(x=>x.GroupId)
