@@ -22,11 +22,13 @@ public sealed partial class ManpowerController : Controller
     private readonly ManpowerInventoryService inventory;
     private readonly ManpowerInventoryFiles inventoryFiles;
     private readonly ManpowerNotificationService notifications;
+    private readonly ManpowerSchedulingService scheduling;
     private readonly ILogger<ManpowerController> logger;
 
     public ManpowerController(ManpowerDbContext db, ManpowerPermitReader reader,
         ManpowerInventoryService inventory, ManpowerInventoryFiles inventoryFiles,
         ManpowerNotificationService notifications,
+        ManpowerSchedulingService scheduling,
         ILogger<ManpowerController> logger)
     {
         this.db = db;
@@ -34,6 +36,7 @@ public sealed partial class ManpowerController : Controller
         this.inventory = inventory;
         this.inventoryFiles = inventoryFiles;
         this.notifications = notifications;
+        this.scheduling = scheduling;
         this.logger = logger;
     }
 
@@ -61,8 +64,7 @@ public sealed partial class ManpowerController : Controller
         .Select(a=>a.Role).FirstOrDefault()??"";
     private bool Supervisor(Guid group)=>Admin||Member(group)&&Role(group)=="supervisor";
     private bool Engineer(Guid group)=>!Admin&&Member(group)&&Role(group)=="engineer";
-    private bool NoticePublisher()=>Admin||UserId!=null&&db.Assignments.Any(a=>a.PersonId==UserId&&a.Role=="supervisor"&&
-        db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived));
+    private bool NoticePublisher()=>scheduling.CanPublishNotice(UserId,Admin);
 
     [HttpGet("login")]
     public IActionResult Login()=>SignedIn?RedirectToAction("Index"):View("Login");
