@@ -88,8 +88,8 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
         foreach(var owner in permanents) {
             if(owner.EngineerId==actor || SameSite(owner.Company,owner.Location,company,location))
                 continue;
-            if(actor is not Guid requester || !approvals.Any(r=>
-                r.EngineerId==owner.EngineerId&&r.WorkerId==owner.WorkerId&&
+            var requester=actor??(admin?Guid.Empty:throw new WorkforceRuleException(403,"Sign in to request Engineer approval."));
+            if(!approvals.Any(r=>r.EngineerId==owner.EngineerId&&r.WorkerId==owner.WorkerId&&
                 MatchesRequest(r,requester,teamId,company,location,date)))
                 throw new WorkforceRuleException(409,
                     "A selected permanent worker requires their Engineer's approval for this site. Request approval before publishing.");
@@ -114,7 +114,7 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
             if(owner.EngineerId==actor || SameSite(owner.Company,owner.Location,company,location))
                 continue;
             var permit=approvals.First(r=>r.EngineerId==owner.EngineerId&&
-                r.WorkerId==owner.WorkerId&&MatchesRequest(r,actor!.Value,teamId,company,location,date));
+                r.WorkerId==owner.WorkerId&&MatchesRequest(r,actor??Guid.Empty,teamId,company,location,date));
             permit.Status="used";permit.ConsumedAtUtc=DateTime.UtcNow;
         }
         foreach(var worker in markPermanent.Distinct()) {
@@ -202,8 +202,8 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
         if(teamId is null)
             throw new WorkforceRuleException(400,"Choose a team before requesting outside-site approval.");
         await ValidateTeamAsync(actor,admin,teamId,workers,ct);
-        if(actor is not Guid requester)
-            throw new WorkforceRuleException(403,"A named account must request Engineer permission.");
+        var requester=actor??(admin?Guid.Empty:throw new WorkforceRuleException(403,
+            "Sign in to request Engineer approval."));
         if(day.Date<DateTime.Today)
             throw new WorkforceRuleException(400,"Approval requests must be for today or a future work date.");
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
@@ -225,11 +225,13 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
                 WorkerId=p.WorkerId,EngineerId=p.EngineerId,RequesterId=requester,
                 TeamId=teamId,Company=company.Trim(),Location=location.Trim(),WorkDate=day.Date
             });
-            var requesterName=await db.People.Where(x=>x.Id==requester)
-                .Select(x=>x.Name).FirstOrDefaultAsync(ct)??"A scheduler";
+            var requesterName=requester==Guid.Empty?"Cytech Administrator":
+                await db.People.Where(x=>x.Id==requester)
+                    .Select(x=>x.Name).FirstOrDefaultAsync(ct)??"A scheduler";
             await notifications.EnqueueSystemEventAsync("Permanent worker approval requested",
                 $"{requesterName} requested a temporary site assignment for a permanent worker on {day:dd MMM yyyy}. Review it under Public notices.",
-                "operations","important",requester,requesterName,[p.EngineerId],ct:ct);
+                "operations","important",requester==Guid.Empty?null:requester,
+                requesterName,[p.EngineerId],ct:ct);
             count++;
         }
         if(count==0)
@@ -261,7 +263,8 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
         await notifications.EnqueueSystemEventAsync(approve?"Outside work approved":"Outside work declined",
             approve?"Engineer granted one-time approval. Publish your work notice for the approved site and date.":
                 "Engineer declined your permanent worker assignment request.",
-            "operations","important",engineer,"Engineer",[request.RequesterId],ct:ct);
+            "operations","important",engineer,"Engineer",
+            request.RequesterId==Guid.Empty?[]:[request.RequesterId],ct:ct);
         await SaveAsync(ct);
     }
 
