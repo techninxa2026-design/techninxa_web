@@ -40,7 +40,7 @@
             };
             <article class="mm-appeal-card">
                 <div class="mm-row"><div><p class="mm-eyebrow">@Model.Name(appeal.MemberId) · @(Model.Groups.FirstOrDefault(g=>g.Id==appeal.GroupId)?.Name??"Archived group")</p>
-                    <h3>@(Model.AppealReasons.GetValueOrDefault(appeal.Category,appeal.Category))</h3></div>
+                    <h3>@(ManpowerPage.AppealReasons.GetValueOrDefault(appeal.Category,appeal.Category))</h3></div>
                     <span class="mm-appeal-status mm-appeal-@appeal.Status">@statusLabel</span></div>
                 <dl class="mm-appeal-facts"><div><dt>Work date</dt><dd>@appeal.WorkDate.ToString("dd MMM yyyy")</dd></div>
                     <div><dt>Requested</dt><dd>@appeal.CreatedAtUtc.ToString("dd MMM yyyy HH:mm") UTC</dd></div></dl>
@@ -118,7 +118,7 @@
                 min="@DateTime.Today.AddDays(-7).ToString("yyyy-MM-dd")" max="@DateTime.Today.AddDays(90).ToString("yyyy-MM-dd")" required/></label>
             <label>Reason<select name="category" required>
                 <option value="">Select a reason</option>
-                @foreach(var item in Model.AppealReasons){<option value="@item.Key">@item.Value</option>}
+                @foreach(var item in ManpowerPage.AppealReasons){<option value="@item.Key">@item.Value</option>}
             </select></label>
             <label>Additional details (required for Other)<textarea name="explanation" rows="3" maxlength="1000" placeholder="Add any relevant context without including unnecessary personal information"></textarea></label>
             <p class="mm-appeal-hint">You may cancel while either approval is pending. An Engineer approval alone is not a final approval.</p>
