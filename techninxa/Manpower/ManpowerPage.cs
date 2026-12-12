@@ -26,6 +26,9 @@ public sealed class ManpowerPage {
     public List<MmWorkNotice> Notices { get; set; } = [];
     public List<MmWorkNoticeMember> NoticeMembers { get; set; } = [];
     public List<MmAppeal> Appeals { get; set; } = [];
+    public List<MmPermanentWorker> PermanentWorkers { get; set; } = [];
+    public List<MmPermanentWorkRequest> PermanentRequests { get; set; } = [];
+    public bool CanManagePermanent => HasEngineerRole;
     public List<WorkerAvailability> Availability { get; set; } = [];
     public static IReadOnlyDictionary<string,string> AppealReasons => ManpowerSchedulingService.AppealCategories;
     public IEnumerable<MmGroup> MemberAppealGroups => Groups.Where(g=>!Admin&&
@@ -106,7 +109,7 @@ public sealed class ManpowerPage {
     }
     public long InventoryUnitsOnHand => ActiveInventoryItems.Sum(item => (long)item.QuantityOnHand);
     public int InventoryOutOfStockCount => ActiveInventoryItems.Count(item => item.QuantityOnHand == 0);
-    public string Name(Guid? id)=>id==null?"Cytech Administrator":People.FirstOrDefault(x=>x.Id==id)?.Name??"Former member";
+    public string Name(Guid? id)=>id==null||id==Guid.Empty?"Cytech Administrator":People.FirstOrDefault(x=>x.Id==id)?.Name??"Former member";
     public string Role(Guid group)=>Admin?"admin":Assignments.FirstOrDefault(a=>a.GroupId==group&&a.PersonId==UserId)?.Role??"";
     public bool CanPublish(Guid group)=>Admin||Role(group)=="supervisor";
     public bool CanComplain(Guid group)=>!Admin&&Role(group)=="engineer";

@@ -25,6 +25,9 @@ DAY4 = (date.today()+timedelta(days=4)).isoformat()
 DAY5 = (date.today()+timedelta(days=5)).isoformat()
 DAY6 = (date.today()+timedelta(days=6)).isoformat()
 DAY7 = (date.today()+timedelta(days=7)).isoformat()
+DAY8 = (date.today()+timedelta(days=8)).isoformat()
+DAY9 = (date.today()+timedelta(days=9)).isoformat()
+DAY10 = (date.today()+timedelta(days=10)).isoformat()
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
@@ -354,6 +357,115 @@ request(admin,"/manpower/appeals/admin",(302,),{
     "id":final_reject,"approve":"false",TOKEN:token(get(admin,"/manpower?tab=appeals"))})
 assert next(a for a in api("GET","/appeals",bearer=member_token)["appeals"]
     if a["id"]==final_reject)["status"]=="rejected"
+
+# Engineer-owned permanent staff cannot accept a different company OR worksite
+# without that exact Engineer approving worker, requester, team, location and date.
+home_team=next(t["id"] for t in worker_boot["teams"] if t["name"]=="QA Work Team")
+claimed=api("POST","/notices",{
+    "company":"QA Testing Ltd","location":"North work site","date":DAY7,
+    "teamId":home_team,"reportingTime":"08:00",
+    "memberIds":[member_id],"permanentMemberIds":[member_id]
+},bearer=eng_token)
+assert claimed["id"]
+owned=api("GET","/permanent-work",bearer=eng_token)
+assert len(owned["permanent"])==1 and owned["permanent"][0]["workerId"]==member_id
+assert owned["permanent"][0]["location"]=="North work site"
+assert "Make permanent" in get(eng[3],"/manpower?tab=notices")
+restricted=next(w for w in api("GET","/availability?date="+DAY10,
+    bearer=sup_token)["workers"] if w["id"]==member_id)
+assert restricted["status"]=="permanent_approval_required"
+assert not restricted["available"] and restricted["teamName"] is None and restricted["company"] is None
+assert next(w for w in api("GET","/availability?date="+DAY10,
+    bearer=eng_token)["workers"] if w["id"]==member_id)["available"]
+assert "Remove permanent" in get(eng[3],"/manpower?tab=notices")
+api("POST","/permanent-work/toggle",{
+    "workerId":member_id,"teamId":home_team,"company":"QA Testing Ltd",
+    "location":"North work site","active":True
+},bearer=sup_token,expected=403)
+api("POST","/notices",{
+    "company":"Outside Customer","location":"North work site","date":DAY8,
+    "teamId":home_team,"reportingTime":"08:00","memberIds":[member_id]
+},bearer=sup_token,expected=409)
+api("POST","/notices",{
+    "company":"QA Testing Ltd","location":"Different site","date":DAY8,
+    "teamId":home_team,"reportingTime":"08:00","memberIds":[member_id]
+},bearer=sup_token,expected=409)
+api("POST","/permanent-work/requests",{
+    "company":"Outside Customer","location":"South construction yard","workDate":DAY8,
+    "memberIds":[member_id]
+},bearer=sup_token,expected=400)
+api("POST","/permanent-work/requests",{
+    "company":"Outside Customer","location":"South construction yard","workDate":DAY8,
+    "teamId":home_team,"memberIds":[member_id]
+},bearer=sup_token,expected=201)
+asked=api("GET","/permanent-work",bearer=eng_token)["requests"]
+assert len(asked)==1 and asked[0]["status"]=="pending"
+request_id=asked[0]["id"]
+borrower_view=api("GET","/permanent-work",bearer=sup_token)
+assert borrower_view["permanent"]==[]
+assert len(borrower_view["requests"])==1 and borrower_view["requests"][0]["ownRequest"]
+assert "North work site" not in json.dumps(borrower_view), "Do not reveal permanent Engineer's worksite."
+api("POST",f"/permanent-work/requests/{request_id}/review",{
+    "approve":True
+},bearer=sup_token,expected=403)
+api("POST",f"/permanent-work/requests/{request_id}/review",{
+    "approve":True
+},bearer=member_token,expected=403)
+api("POST","/notices",{
+    "company":"Outside Customer","location":"South construction yard","date":DAY8,
+    "teamId":home_team,"reportingTime":"08:00","memberIds":[member_id]
+},bearer=sup_token,expected=409)
+api("POST",f"/permanent-work/requests/{request_id}/review",{
+    "approve":True
+},bearer=eng_token)
+api("POST",f"/permanent-work/requests/{request_id}/review",{
+    "approve":True
+},bearer=eng_token,expected=409)
+api("POST","/notices",{
+    "company":"Outside Customer","location":"Different yard","date":DAY8,
+    "teamId":home_team,"reportingTime":"08:00","memberIds":[member_id]
+},bearer=sup_token,expected=409)
+allowed=api("POST","/notices",{
+    "company":"Outside Customer","location":"South construction yard","date":DAY8,
+    "teamId":home_team,"reportingTime":"08:00","memberIds":[member_id]
+},bearer=sup_token)
+assert allowed["id"]
+assert api("GET","/permanent-work",bearer=eng_token)["requests"][0]["status"]=="used"
+api("POST","/notices",{
+    "company":"Outside Customer","location":"South construction yard","date":DAY8,
+    "teamId":home_team,"reportingTime":"11:00","memberIds":[member_id]
+},bearer=sup_token,expected=409)
+api("POST","/notices",{
+    "company":"Other customer","location":"Temporary site","date":DAY9,
+    "teamId":home_team,"reportingTime":"08:00","memberIds":[member_id]
+},bearer=sup_token,expected=409)
+# A corporate website Administrator without a Manpower bearer identity also
+# requires one-time Engineer consent; site admins may not bypass the lock.
+request(admin,"/manpower/permanent-work/requests",(302,),[
+    ("teamId",home_team),("workDate",DAY10),
+    ("company","Admin project"),("location","Site Z"),
+    ("members",member_id),(TOKEN,token(get(admin,"/manpower?tab=notices")))])
+corporate_request=next(r for r in api("GET","/permanent-work",bearer=eng_token)["requests"]
+    if r["date"]==DAY10)
+assert corporate_request["requesterName"]=="Cytech Administrator"
+api("POST",f"/permanent-work/requests/{corporate_request['id']}/review",
+    {"approve":True},bearer=eng_token)
+request(admin,"/manpower/notices/save",(302,),[
+    ("teamId",home_team),("workDate",DAY10),
+    ("company","Admin project"),("location","Site Z"),
+    ("reportingTime","08:00"),("members",member_id),
+    (TOKEN,token(get(admin,"/manpower?tab=notices")))])
+assert api("GET","/permanent-work",bearer=eng_token)["requests"][0]["status"]=="used"
+# MVC release action uses the same server rules and antiforgery as the mobile API.
+request(eng[3],"/manpower/permanent-work/toggle",(302,),{
+    "workerId":member_id,"company":"QA Testing Ltd","location":"North work site",
+    "active":"false",TOKEN:token(get(eng[3],"/manpower?tab=notices"))})
+assert api("GET","/permanent-work",bearer=eng_token)["permanent"]==[]
+api("POST","/notices",{
+    "company":"Other customer","location":"Temporary site","date":DAY9,
+    "teamId":home_team,"reportingTime":"08:00","memberIds":[member_id]
+},bearer=sup_token)
+print("PASS permanent Engineer ownership, approvals, location binding, one-use and release",flush=True)
 
 # Corporate admin alone can promote a registered person to mobile Manpower Admin.
 html=get(admin,"/manpower?tab=accounts")

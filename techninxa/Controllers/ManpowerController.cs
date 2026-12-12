@@ -23,12 +23,14 @@ public sealed partial class ManpowerController : Controller
     private readonly ManpowerInventoryFiles inventoryFiles;
     private readonly ManpowerNotificationService notifications;
     private readonly ManpowerSchedulingService scheduling;
+    private readonly ManpowerPermanentWorkService permanentWork;
     private readonly ILogger<ManpowerController> logger;
 
     public ManpowerController(ManpowerDbContext db, ManpowerPermitReader reader,
         ManpowerInventoryService inventory, ManpowerInventoryFiles inventoryFiles,
         ManpowerNotificationService notifications,
         ManpowerSchedulingService scheduling,
+        ManpowerPermanentWorkService permanentWork,
         ILogger<ManpowerController> logger)
     {
         this.db = db;
@@ -37,6 +39,7 @@ public sealed partial class ManpowerController : Controller
         this.inventoryFiles = inventoryFiles;
         this.notifications = notifications;
         this.scheduling = scheduling;
+        this.permanentWork = permanentWork;
         this.logger = logger;
     }
 
@@ -174,6 +177,10 @@ public sealed partial class ManpowerController : Controller
                 .OrderByDescending(n=>n.WorkDate).ToListAsync();
         var notices=p.Notices.Select(n=>n.Id).ToList();
         p.NoticeMembers=await db.WorkNoticeMembers.Where(m=>notices.Contains(m.NoticeId)).ToListAsync();
+        if(p.Tab=="notices"&&permanentWork.CanSchedule(UserId,Admin)) {
+            p.PermanentWorkers=await permanentWork.VisiblePermanentAsync(UserId,Admin,HttpContext.RequestAborted);
+            p.PermanentRequests=await permanentWork.VisibleRequestsAsync(UserId,Admin,HttpContext.RequestAborted);
+        }
         if(p.Tab is "home" or "appeals")
             p.Appeals=await scheduling.AppealsAsync(UserId,Admin,HttpContext.RequestAborted);
         if(p.Tab=="availability")
@@ -641,7 +648,8 @@ public sealed partial class ManpowerController : Controller
     }
     [HttpPost("notices/save")]
     public async Task<IActionResult> Notice(string company,string location,DateTime workDate,
-        string reportingTime,string? instructions,Guid[]? members,Guid? teamId) {
+        string reportingTime,string? instructions,Guid[]? members,Guid? teamId,
+        Guid[]? permanentMembers) {
         if(!NoticePublisher())return Denied();
         var workers=(members??[]).Distinct().ToArray();
         if(string.IsNullOrWhiteSpace(company)||company.Length>160||string.IsNullOrWhiteSpace(location)||
@@ -654,7 +662,10 @@ public sealed partial class ManpowerController : Controller
             return BadRequest("Choose active workers who already belong to a team.");
         try {
         await using var transaction=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-        await scheduling.CheckNoticeAsync(UserId,Admin,teamId,workDate,workers,HttpContext.RequestAborted);
+        await scheduling.CheckNoticeAsync(UserId,Admin,teamId,workDate,workers,
+            company,location,HttpContext.RequestAborted);
+        await permanentWork.ApplyNoticePermissionsAsync(UserId,Admin,teamId,workDate,
+            workers,(permanentMembers??[]).Distinct().ToArray(),company,location,HttpContext.RequestAborted);
         var n=new MmWorkNotice{AuthorId=UserId,AuthorName=ActorName,TeamId=teamId,Company=company.Trim(),
             Location=location.Trim(),WorkDate=workDate.Date,ReportingTime=reportingTime,
             Instructions=(instructions??"").Trim()};

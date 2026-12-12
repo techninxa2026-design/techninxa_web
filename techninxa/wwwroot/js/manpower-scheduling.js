@@ -34,6 +34,11 @@
       if(!eligible)input.checked=false;
       const row=input.closest('.mm-picker-option');
       row.hidden=!eligible||(q.length>0&&!row.textContent.toLocaleLowerCase().includes(q));
+      const permanent=row.querySelector('input[name=permanentMembers]');
+      if(permanent){
+        permanent.disabled=!eligible||!input.checked;
+        if(permanent.disabled)permanent.checked=false;
+      }
       if(eligible){total++;if(input.checked)selected++;}
     }
     if(status)status.textContent=selected+' selected · '+total+' eligible for chosen team';

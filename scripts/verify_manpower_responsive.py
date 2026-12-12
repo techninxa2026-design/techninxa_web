@@ -338,6 +338,22 @@ def verify_role_journeys(browser):
                 role,"appeal navigation")
             if role=="engineer":
                 assert page.locator('select[name="teamId"]').count()==1
+                assert page.locator('input[name="permanentMembers"]').count()>0
+                assert page.locator('form[action="/manpower/permanent-work/requests"]').count()==0, (
+                    "Use the request button's formaction in the work-notice form")
+                page.locator('#mm-create-notice').evaluate("el => el.open=true")
+                page.locator('select[name="teamId"]').select_option(index=1)
+                eligible=page.locator('input[name="members"]:not([disabled])').first
+                worker_id=eligible.get_attribute("value")
+                flag=page.locator('input[name="permanentMembers"][value="'+worker_id+'"]')
+                assert flag.is_disabled()
+                eligible.check()
+                assert flag.is_enabled()
+                flag.check()
+                assert flag.is_checked()
+                eligible.uncheck()
+                assert flag.is_disabled() and not flag.is_checked()
+                assert page.locator('button[formaction="/manpower/permanent-work/requests"]').count()==1
                 assert page.goto(BASE+"/manpower?tab=availability").status==200
                 assert page.goto(BASE+"/manpower?tab=appeals").status==200
             if role=="member":

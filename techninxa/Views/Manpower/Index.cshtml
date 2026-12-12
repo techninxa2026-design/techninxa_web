@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/><link rel="stylesheet" href="/css/manpower-design.css"/><link rel="stylesheet" href="/css/manpower-ux.css?v=20261202.2"/><link rel="stylesheet" href="/css/manpower-crm.css"/><link rel="stylesheet" href="/css/manpower-modern.css?v=20261202.1"/>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<link rel="stylesheet" href="/css/manpower-inventory.css?v=20261202.2"/>}
 @if(tab=="notifications"){<link rel="stylesheet" href="/css/manpower-notifications.css?v=20261202.1"/>}
-<link rel="stylesheet" href="/css/manpower-scrollbars.css?v=20261203.1"/><link rel="stylesheet" href="/css/manpower-scheduling.css?v=20261212.1"/>
+<link rel="stylesheet" href="/css/manpower-scrollbars.css?v=20261203.1"/><link rel="stylesheet" href="/css/manpower-scheduling.css?v=20261213.1"/>
 @if(tab=="worker-rates"){<link rel="stylesheet" href="/css/manpower-worker-rates.css?v=20261203.1"/>}
 </head>
 <body>
@@ -457,14 +457,21 @@
       <div class="mm-picker-toolbar"><label class="mm-picker-search">Find a team member<input type="search" data-mm-picker-search placeholder="Search by name" autocomplete="off"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
       <div class="mm-picker-tools"><span>Select people who should receive this notice.</span><div><button type="button" data-mm-select-visible>Select visible</button><button type="button" data-mm-clear-selection>Clear selection</button></div></div>
       <div class="mm-checkboxes mm-picker-options">
-       @if(noticeWorkers.Any()){@foreach(var person in noticeWorkers){<label class="mm-check mm-picker-option"><input type="checkbox" name="members" value="@person.Id" data-mm-worker-teams="@string.Join(",",Model.TeamMembers.Where(m=>m.PersonId==person.Id&&Model.Teams.Any(t=>t.Id==m.TeamId)).Select(m=>m.TeamId))"/><span class="mm-picker-avatar" aria-hidden="true">@person.Name[..1].ToUpperInvariant()</span><span class="mm-worker-name">@person.Name</span><span class="mm-picker-check" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-8"/></svg></span></label>}}
+       @if(noticeWorkers.Any()){@foreach(var person in noticeWorkers){
+         <div class="mm-permanent-worker-row mm-picker-option">
+          <label class="mm-check mm-permanent-member"><input type="checkbox" name="members" value="@person.Id" data-mm-worker-teams="@string.Join(",",Model.TeamMembers.Where(m=>m.PersonId==person.Id&&Model.Teams.Any(t=>t.Id==m.TeamId)).Select(m=>m.TeamId))"/><span class="mm-picker-avatar" aria-hidden="true">@person.Name[..1].ToUpperInvariant()</span><span class="mm-worker-name">@person.Name</span><span class="mm-picker-check" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-8"/></svg></span></label>
+          @if(Model.CanManagePermanent){<label class="mm-permanent-toggle" title="Only an assigned Engineer can create permanent ownership"><input type="checkbox" name="permanentMembers" value="@person.Id" disabled/> Make permanent</label>}
+          @if(Model.PermanentWorkers.Any(p=>p.WorkerId==person.Id)){<small class="mm-permanent-badge">Permanent</small>}
+         </div>
+        }}
        else{<div class="mm-picker-empty">Add an active worker to a team before publishing a notice.</div>}
       </div><p class="mm-picker-feedback" data-mm-picker-feedback>@(noticeWorkers.Any()?"Choose at least one team member before publishing.":"No eligible team members yet.")</p>
      </fieldset>
-     <div class="mm-notice-form-actions"><p>Only selected workers will receive this notice. The date will be reserved in Worker availability; overlapping bookings and approved leave are blocked.</p><button class="mm-button" type="submit">Publish official notice <span aria-hidden="true">↗</span></button></div>
+     <div class="mm-notice-form-actions"><p>Permanent workers require the owning Engineer's approval before work at another company or site. Request permission first.</p><button class="mm-button secondary" type="submit" formaction="/manpower/permanent-work/requests">Request Engineer approval</button><button class="mm-button" type="submit">Publish official notice <span aria-hidden="true">↗</span></button></div>
     </form>
    </details>
   }
+  @if(Model.CanWorkNotice){<partial name="_PermanentWork" model="Model"/>}
   @if(!Model.Notices.Any()){
    <div class="mm-notices-empty"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4zM8 3v4M16 3v4M4 9h16M8 13h3M8 16h6"/></svg></span><div><b>No work notices yet</b><p>Published site instructions and assignments will appear here.</p></div></div>
   }
@@ -603,7 +610,7 @@
   </section>
  }
 </main></div>
-<script src="/js/manpower.js?v=20261202.1" defer></script><script src="/js/manpower-scheduling.js?v=20261212.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261202.1" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
+<script src="/js/manpower.js?v=20261202.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261202.1" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<script src="/js/manpower-inventory.js?v=20261202.2" defer></script>}
 @if(tab=="worker-rates"){<script src="/js/manpower-worker-rates.js?v=20261203.1" defer></script>}
 </body></html>

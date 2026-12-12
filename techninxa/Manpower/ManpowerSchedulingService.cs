@@ -15,7 +15,8 @@ public sealed record WorkerAvailability(Guid WorkerId, string WorkerName, bool A
 /// Other teams' names and client assignments are never projected to non-members.
 /// </summary>
 public sealed class ManpowerSchedulingService(
-    ManpowerDbContext db, ManpowerNotificationService notifications) {
+    ManpowerDbContext db, ManpowerNotificationService notifications,
+    ManpowerPermanentWorkService permanentWork) {
     public static readonly IReadOnlyDictionary<string,string> AppealCategories =
         new Dictionary<string,string> {
             ["illness"]="Illness / sick leave",
@@ -61,6 +62,9 @@ public sealed class ManpowerSchedulingService(
         var teamNames=await db.Teams.AsNoTracking()
             .Where(t=>visibleTeams.Contains(t.Id))
             .ToDictionaryAsync(t=>t.Id,t=>t.Name,ct);
+        var permanentOwners=(await db.PermanentWorkers.AsNoTracking()
+            .Where(p=>p.ReleasedAtUtc==null).Select(p=>new{p.WorkerId,p.EngineerId})
+            .ToListAsync(ct)).ToDictionary(p=>p.WorkerId,p=>p.EngineerId);
         var leaves=(await db.Appeals.AsNoTracking().Where(a=>a.WorkDate==date &&
             a.CancelledAtUtc==null&&a.EngineerDecision=="approved"&&a.AdminDecision=="approved")
             .Select(a=>a.MemberId).ToListAsync(ct)).ToHashSet();
@@ -69,8 +73,12 @@ public sealed class ManpowerSchedulingService(
             if(leaves.Contains(worker.Id))
                 return new WorkerAvailability(worker.Id,worker.Name,false,"approved_leave",null,null);
             var assignments=booked.Where(b=>b.PersonId==worker.Id).ToList();
-            if(assignments.Count==0)
+            if(assignments.Count==0) {
+                if(permanentOwners.TryGetValue(worker.Id,out var ownerId)&&ownerId!=userId)
+                    return new WorkerAvailability(worker.Id,worker.Name,false,
+                        "permanent_approval_required",null,null);
                 return new WorkerAvailability(worker.Id,worker.Name,true,"available",null,null);
+            }
             // Mixed/legacy/other-team bookings remain opaque, even when one
             // of the bookings belongs to a team that the viewer can access.
             var readable=assignments.All(a=>a.TeamId is Guid team && teamNames.ContainsKey(team));
@@ -82,7 +90,7 @@ public sealed class ManpowerSchedulingService(
     }
 
     public async Task CheckNoticeAsync(Guid? userId,bool admin,Guid? teamId,DateTime day,
-        IReadOnlyCollection<Guid> workers,CancellationToken ct=default) {
+        IReadOnlyCollection<Guid> workers,string company,string location,CancellationToken ct=default) {
         if(!CanPublishNotice(userId,admin))
             throw new WorkforceRuleException(403,"You are not allowed to publish work notices.");
         if(workers.Count==0 || day==default)
@@ -112,6 +120,8 @@ public sealed class ManpowerSchedulingService(
             a.EngineerDecision=="approved"&&a.AdminDecision=="approved",ct);
         if(leave)throw new WorkforceRuleException(409,
             "A selected worker has an approved appeal for this date.");
+        await permanentWork.VerifyNoticePermissionAsync(userId,admin,teamId,day,workers,
+            company,location,ct);
     }
 
     public async Task<List<MmAppeal>> AppealsAsync(Guid? userId,bool admin,CancellationToken ct=default) {

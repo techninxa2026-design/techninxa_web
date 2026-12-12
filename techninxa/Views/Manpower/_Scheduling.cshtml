@@ -93,6 +93,7 @@
                     <span class="mm-avatar" aria-hidden="true">@worker.WorkerName[..1].ToUpperInvariant()</span>
                     <div><b>@worker.WorkerName</b>
                         @if(!worker.Available&&worker.Status=="approved_leave"){<small>Approved leave</small>}
+                         else if(!worker.Available&&worker.Status=="permanent_approval_required"){<small>Permanent worker · Engineer approval required for outside-site work</small>}
                         else if(!worker.Available && worker.TeamName is not null){<small>Working with @worker.TeamName@if(Model.Admin&&worker.Company is not null){<text> · @worker.Company</text>}</small>}
                         else if(!worker.Available){<small>Assigned work · details private</small>}
                     </div>
