@@ -43,7 +43,6 @@ BEGIN
         CancelledAtUtc datetime2 NULL,
         CreatedAtUtc datetime2 NOT NULL,
         RowVersion rowversion NOT NULL,
-        CONSTRAINT FK_MmAppeals_Member FOREIGN KEY(MemberId) REFERENCES dbo.MmPeople(Id) ON DELETE NO ACTION,
         CONSTRAINT FK_MmAppeals_Group FOREIGN KEY(GroupId) REFERENCES dbo.MmGroups(Id) ON DELETE NO ACTION,
         CONSTRAINT CK_MmAppeals_Engineer CHECK(EngineerDecision IN(N'pending',N'approved',N'rejected')),
         CONSTRAINT CK_MmAppeals_Admin CHECK(AdminDecision IN(N'pending',N'approved',N'rejected'))
