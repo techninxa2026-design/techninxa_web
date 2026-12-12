@@ -264,7 +264,7 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
             approve?"Engineer granted one-time approval. Publish your work notice for the approved site and date.":
                 "Engineer declined your permanent worker assignment request.",
             "operations","important",engineer,"Engineer",
-            request.RequesterId==Guid.Empty?[]:[request.RequesterId],ct:ct);
+            request.RequesterId==Guid.Empty?Array.Empty<Guid>():new[]{request.RequesterId},ct:ct);
         await SaveAsync(ct);
     }
 
