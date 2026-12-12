@@ -644,7 +644,8 @@ public sealed partial class ManpowerController : Controller
     }
     [HttpPost("notices/save")]
     public async Task<IActionResult> Notice(string company,string location,DateTime workDate,
-        string reportingTime,string? instructions,Guid[]? members,Guid? teamId) {
+        string reportingTime,string? instructions,Guid[]? members,Guid? teamId,
+        Guid[]? permanentMembers) {
         if(!NoticePublisher())return Denied();
         var workers=(members??[]).Distinct().ToArray();
         if(string.IsNullOrWhiteSpace(company)||company.Length>160||string.IsNullOrWhiteSpace(location)||
@@ -657,7 +658,10 @@ public sealed partial class ManpowerController : Controller
             return BadRequest("Choose active workers who already belong to a team.");
         try {
         await using var transaction=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-        await scheduling.CheckNoticeAsync(UserId,Admin,teamId,workDate,workers,HttpContext.RequestAborted);
+        await scheduling.CheckNoticeAsync(UserId,Admin,teamId,workDate,workers,
+            company,location,HttpContext.RequestAborted);
+        await permanentWork.ApplyNoticePermissionsAsync(UserId,Admin,teamId,workDate,
+            workers,(permanentMembers??[]).Distinct().ToArray(),company,location,HttpContext.RequestAborted);
         var n=new MmWorkNotice{AuthorId=UserId,AuthorName=ActorName,TeamId=teamId,Company=company.Trim(),
             Location=location.Trim(),WorkDate=workDate.Date,ReportingTime=reportingTime,
             Instructions=(instructions??"").Trim()};
