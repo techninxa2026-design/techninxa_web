@@ -26,6 +26,9 @@ public sealed class ManpowerPage {
     public List<MmWorkNotice> Notices { get; set; } = [];
     public List<MmWorkNoticeMember> NoticeMembers { get; set; } = [];
     public List<MmAppeal> Appeals { get; set; } = [];
+    public List<MmPermanentWorker> PermanentWorkers { get; set; } = [];
+    public List<MmPermanentWorkRequest> PermanentRequests { get; set; } = [];
+    public bool CanManagePermanent => HasEngineerRole;
     public List<WorkerAvailability> Availability { get; set; } = [];
     public static IReadOnlyDictionary<string,string> AppealReasons => ManpowerSchedulingService.AppealCategories;
     public IEnumerable<MmGroup> MemberAppealGroups => Groups.Where(g=>!Admin&&
