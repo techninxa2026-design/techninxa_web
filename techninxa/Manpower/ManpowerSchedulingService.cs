@@ -62,6 +62,9 @@ public sealed class ManpowerSchedulingService(
         var teamNames=await db.Teams.AsNoTracking()
             .Where(t=>visibleTeams.Contains(t.Id))
             .ToDictionaryAsync(t=>t.Id,t=>t.Name,ct);
+        var permanentOwners=(await db.PermanentWorkers.AsNoTracking()
+            .Where(p=>p.ReleasedAtUtc==null).Select(p=>new{p.WorkerId,p.EngineerId})
+            .ToListAsync(ct)).ToDictionary(p=>p.WorkerId,p=>p.EngineerId);
         var leaves=(await db.Appeals.AsNoTracking().Where(a=>a.WorkDate==date &&
             a.CancelledAtUtc==null&&a.EngineerDecision=="approved"&&a.AdminDecision=="approved")
             .Select(a=>a.MemberId).ToListAsync(ct)).ToHashSet();
@@ -70,8 +73,12 @@ public sealed class ManpowerSchedulingService(
             if(leaves.Contains(worker.Id))
                 return new WorkerAvailability(worker.Id,worker.Name,false,"approved_leave",null,null);
             var assignments=booked.Where(b=>b.PersonId==worker.Id).ToList();
-            if(assignments.Count==0)
+            if(assignments.Count==0) {
+                if(permanentOwners.TryGetValue(worker.Id,out var ownerId)&&ownerId!=userId)
+                    return new WorkerAvailability(worker.Id,worker.Name,false,
+                        "permanent_approval_required",null,null);
                 return new WorkerAvailability(worker.Id,worker.Name,true,"available",null,null);
+            }
             // Mixed/legacy/other-team bookings remain opaque, even when one
             // of the bookings belongs to a team that the viewer can access.
             var readable=assignments.All(a=>a.TeamId is Guid team && teamNames.ContainsKey(team));
