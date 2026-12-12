@@ -50,7 +50,7 @@ public sealed partial class ManpowerApiController {
     }
 
     [HttpPost("appeals")]
-    [EnableRateLimiting("public-write")]
+    [EnableRateLimiting("appeal-write")]
     public async Task<IActionResult> SubmitAppeal([FromBody] AppealSubmitInput input,CancellationToken ct) {
         var actor=await Current(ct);if(actor is null)return Unauthorized();
         try {
@@ -63,7 +63,7 @@ public sealed partial class ManpowerApiController {
     }
 
     [HttpPost("appeals/{id:guid}/cancel")]
-    [EnableRateLimiting("public-write")]
+    [EnableRateLimiting("appeal-write")]
     public async Task<IActionResult> CancelAppeal(Guid id,CancellationToken ct) {
         var actor=await Current(ct);if(actor is null)return Unauthorized();
         try {
@@ -75,7 +75,7 @@ public sealed partial class ManpowerApiController {
     }
 
     [HttpPost("appeals/{id:guid}/engineer")]
-    [EnableRateLimiting("public-write")]
+    [EnableRateLimiting("appeal-write")]
     public async Task<IActionResult> ReviewAppealEngineer(Guid id,
         [FromBody] AppealDecisionInput input,CancellationToken ct) {
         var actor=await Current(ct);if(actor is null)return Unauthorized();
@@ -89,7 +89,7 @@ public sealed partial class ManpowerApiController {
     }
 
     [HttpPost("appeals/{id:guid}/admin")]
-    [EnableRateLimiting("public-write")]
+    [EnableRateLimiting("appeal-write")]
     public async Task<IActionResult> ReviewAppealAdmin(Guid id,
         [FromBody] AppealDecisionInput input,CancellationToken ct) {
         var actor=await Current(ct);if(actor is null)return Unauthorized();
