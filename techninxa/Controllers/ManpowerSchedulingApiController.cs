@@ -33,7 +33,8 @@ public sealed partial class ManpowerApiController {
             engineerDecidedAt=appeal.EngineerDecidedAtUtc is DateTime et?Iso(et):null,
             adminDecidedAt=appeal.AdminDecidedAtUtc is DateTime at?Iso(at):null,
             cancelledAt=appeal.CancelledAtUtc is DateTime cancelled?Iso(cancelled):null,
-            canCancel=viewer.Id==appeal.MemberId && appeal.Status is "pending_engineer" or "pending_admin",
+            canCancel=!viewer.IsManpowerAdmin && viewer.Id==appeal.MemberId &&
+                appeal.Status is ("pending_engineer" or "pending_admin"),
             canEngineerReview=appeal.Status=="pending_engineer" &&
                 scheduling.CanEngineerReview(viewer.Id,viewer.IsManpowerAdmin,appeal.GroupId),
             canAdminReview=viewer.IsManpowerAdmin && appeal.Status=="pending_admin"
@@ -66,6 +67,7 @@ public sealed partial class ManpowerApiController {
     [EnableRateLimiting("appeal-write")]
     public async Task<IActionResult> CancelAppeal(Guid id,CancellationToken ct) {
         var actor=await Current(ct);if(actor is null)return Unauthorized();
+        if(actor.IsManpowerAdmin)return Forbid();
         try {
             var appeal=await scheduling.CancelAsync(actor.Id,id,ct);
             return Ok(await AppealResponseAsync(appeal,actor,ct));
