@@ -21,7 +21,8 @@ public sealed partial class ManpowerApiController {
         var owned=await permanentWork.VisiblePermanentAsync(actor.Id,actor.IsManpowerAdmin,ct);
         var requests=await permanentWork.VisibleRequestsAsync(actor.Id,actor.IsManpowerAdmin,ct);
         var names=await db.People.AsNoTracking().Select(p=>new{p.Id,p.Name}).ToListAsync(ct);
-        string Name(Guid id)=>names.FirstOrDefault(p=>p.Id==id)?.Name??"Former worker";
+        string Name(Guid id)=>id==Guid.Empty?"Cytech Administrator":
+            names.FirstOrDefault(p=>p.Id==id)?.Name??"Former worker";
         return Ok(new {
             canManage=permanentWork.IsEngineer(actor.Id)&&!actor.IsManpowerAdmin,
             permanent=owned.Select(p=>new {
