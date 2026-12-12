@@ -141,6 +141,7 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
         if(teamId is not Guid team ||
            !await db.TeamMembers.AnyAsync(t=>t.PersonId==engineer&&t.TeamId==team,ct) ||
            !await db.TeamMembers.AnyAsync(t=>t.PersonId==worker&&t.TeamId==team,ct) ||
+           !await db.People.AnyAsync(p=>p.Id==worker&&!p.IsManpowerAdmin&&p.IsActive&&p.DeletedAtUtc==null,ct) ||
            !await ActiveAssignments.AnyAsync(a=>a.PersonId==engineer&&a.Role=="engineer"&&
                db.Assignments.Any(w=>w.GroupId==a.GroupId&&w.PersonId==worker&&w.Role=="member"),ct))
             throw new WorkforceRuleException(403,
@@ -198,6 +199,8 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
         DateTime day,IReadOnlyCollection<Guid> workers,string company,string location,
         CancellationToken ct=default) {
         ValidateSite(company,location,day);
+        if(teamId is null)
+            throw new WorkforceRuleException(400,"Choose a team before requesting outside-site approval.");
         await ValidateTeamAsync(actor,admin,teamId,workers,ct);
         if(actor is not Guid requester)
             throw new WorkforceRuleException(403,"A named account must request Engineer permission.");
