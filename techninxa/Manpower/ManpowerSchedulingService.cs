@@ -15,7 +15,8 @@ public sealed record WorkerAvailability(Guid WorkerId, string WorkerName, bool A
 /// Other teams' names and client assignments are never projected to non-members.
 /// </summary>
 public sealed class ManpowerSchedulingService(
-    ManpowerDbContext db, ManpowerNotificationService notifications) {
+    ManpowerDbContext db, ManpowerNotificationService notifications,
+    ManpowerPermanentWorkService permanentWork) {
     public static readonly IReadOnlyDictionary<string,string> AppealCategories =
         new Dictionary<string,string> {
             ["illness"]="Illness / sick leave",
@@ -82,7 +83,7 @@ public sealed class ManpowerSchedulingService(
     }
 
     public async Task CheckNoticeAsync(Guid? userId,bool admin,Guid? teamId,DateTime day,
-        IReadOnlyCollection<Guid> workers,CancellationToken ct=default) {
+        IReadOnlyCollection<Guid> workers,string company,string location,CancellationToken ct=default) {
         if(!CanPublishNotice(userId,admin))
             throw new WorkforceRuleException(403,"You are not allowed to publish work notices.");
         if(workers.Count==0 || day==default)
@@ -112,6 +113,8 @@ public sealed class ManpowerSchedulingService(
             a.EngineerDecision=="approved"&&a.AdminDecision=="approved",ct);
         if(leave)throw new WorkforceRuleException(409,
             "A selected worker has an approved appeal for this date.");
+        await permanentWork.VerifyNoticePermissionAsync(userId,admin,teamId,day,workers,
+            company,location,ct);
     }
 
     public async Task<List<MmAppeal>> AppealsAsync(Guid? userId,bool admin,CancellationToken ct=default) {
