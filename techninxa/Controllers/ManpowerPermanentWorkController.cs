@@ -25,7 +25,7 @@ public sealed partial class ManpowerController {
     [EnableRateLimiting("appeal-write")]
     public async Task<IActionResult> RequestPermanentApproval(Guid? teamId,DateTime workDate,
         string company,string location,Guid[]? members) {
-        if(UserId is null||!NoticePublisher())return Denied();
+        if(!NoticePublisher())return Denied();
         try {
             var count=await permanentWork.RequestForNoticeAsync(UserId,Admin,teamId,workDate,
                 (members??[]).Distinct().ToArray(),company,location,HttpContext.RequestAborted);
