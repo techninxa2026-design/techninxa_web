@@ -147,6 +147,40 @@ public sealed class MmAppeal {
         EngineerDecision == "approved" ? "pending_admin" : "pending_engineer";
 }
 
+// A worker may have only one active permanent Engineer/site commitment.
+// Historical rows stay in SQL for auditing and account deletion must not erase them.
+[Table("MmPermanentWorkers")]
+public sealed class MmPermanentWorker {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid WorkerId { get; set; }
+    public Guid EngineerId { get; set; }
+    [MaxLength(160)] public string Company { get; set; } = "";
+    [MaxLength(250)] public string Location { get; set; } = "";
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? ReleasedAtUtc { get; set; }
+    public Guid? ReleasedById { get; set; }
+    [Timestamp] public byte[] RowVersion { get; set; } = [];
+}
+
+// One-time permission scoped to worker, requester, site AND date.
+// A pending/rejected request is never a booking authorization.
+[Table("MmPermanentWorkRequests")]
+public sealed class MmPermanentWorkRequest {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid WorkerId { get; set; }
+    public Guid EngineerId { get; set; }
+    public Guid RequesterId { get; set; }
+    public Guid? TeamId { get; set; }
+    [MaxLength(160)] public string Company { get; set; } = "";
+    [MaxLength(250)] public string Location { get; set; } = "";
+    public DateTime WorkDate { get; set; }
+    [MaxLength(12)] public string Status { get; set; } = "pending";
+    public DateTime RequestedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? DecidedAtUtc { get; set; }
+    public DateTime? ConsumedAtUtc { get; set; }
+    [Timestamp] public byte[] RowVersion { get; set; } = [];
+}
+
 [Table("MmWorkNoticeMembers")]
 public sealed class MmWorkNoticeMember {
     [Key] public Guid Id { get; set; } = Guid.NewGuid();
@@ -282,6 +316,8 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
     public DbSet<MmComplaint> Complaints => Set<MmComplaint>();
     public DbSet<MmWorkNotice> WorkNotices => Set<MmWorkNotice>();
     public DbSet<MmAppeal> Appeals => Set<MmAppeal>();
+    public DbSet<MmPermanentWorker> PermanentWorkers => Set<MmPermanentWorker>();
+    public DbSet<MmPermanentWorkRequest> PermanentWorkRequests => Set<MmPermanentWorkRequest>();
     public DbSet<MmWorkNoticeMember> WorkNoticeMembers => Set<MmWorkNoticeMember>();
     public DbSet<MmNotification> Notifications => Set<MmNotification>();
     public DbSet<MmNotificationRecipient> NotificationRecipients => Set<MmNotificationRecipient>();
@@ -344,6 +380,10 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
         b.Entity<MmAssignment>().HasIndex(x=>new{x.GroupId,x.PersonId}).IsUnique();
         b.Entity<MmWorkNoticeMember>().HasIndex(x=>new{x.NoticeId,x.PersonId}).IsUnique();
         b.Entity<MmWorkNotice>().HasIndex(x=>new{x.WorkDate,x.TeamId});
+        b.Entity<MmPermanentWorker>().HasIndex(x=>x.WorkerId).IsUnique().HasFilter("[ReleasedAtUtc] IS NULL");
+        b.Entity<MmPermanentWorker>().HasIndex(x=>new{x.EngineerId,x.ReleasedAtUtc});
+        b.Entity<MmPermanentWorkRequest>().HasIndex(x=>new{x.WorkerId,x.WorkDate,x.Status});
+        b.Entity<MmPermanentWorkRequest>().HasIndex(x=>new{x.EngineerId,x.Status,x.RequestedAtUtc});
         b.Entity<MmAppeal>().HasIndex(x=>new{x.MemberId,x.WorkDate,x.CreatedAtUtc});
         b.Entity<MmAppeal>().HasIndex(x=>new{x.GroupId,x.EngineerDecision,x.AdminDecision});
         b.Entity<MmNotification>().HasIndex(x=>x.CreatedAtUtc);
