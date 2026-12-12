@@ -14,12 +14,6 @@ IF OBJECT_ID(N'dbo.MmWorkNotices',N'U') IS NULL
 IF COL_LENGTH(N'dbo.MmWorkNotices', N'TeamId') IS NULL
     ALTER TABLE dbo.MmWorkNotices ADD TeamId uniqueidentifier NULL;
 IF NOT EXISTS (
-    SELECT 1 FROM sys.foreign_keys
-    WHERE parent_object_id=OBJECT_ID(N'dbo.MmWorkNotices')
-      AND name=N'FK_MmWorkNotices_MmTeams_TeamId')
-    ALTER TABLE dbo.MmWorkNotices WITH CHECK ADD CONSTRAINT FK_MmWorkNotices_MmTeams_TeamId
-        FOREIGN KEY (TeamId) REFERENCES dbo.MmTeams(Id) ON DELETE NO ACTION;
-IF NOT EXISTS (
     SELECT 1 FROM sys.indexes
     WHERE object_id=OBJECT_ID(N'dbo.MmWorkNotices')
       AND name=N'IX_MmWorkNotices_WorkDate_TeamId')
