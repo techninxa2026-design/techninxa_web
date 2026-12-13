@@ -161,14 +161,10 @@ html=get(admin,"/manpower?tab=groups")
 response,_=request(admin,"/manpower/groups/save",(302,),
     {"name":"QA Plant Alpha","description":"Test site",TOKEN:token(html)})
 group_id=urllib.parse.parse_qs(urllib.parse.urlparse(response.headers["Location"]).query)["groupId"][0]
-home_team_id=re.search(r'<input name="id" type="hidden" value="([0-9a-f-]+)"/>',get(admin,"/manpower?tab=teams"))
-# Team IDs are also accessible later via the bearer bootstrap; find by name
-# when available, rather than relying on DOM order.
-assert home_team_id is not None
 group_html=get(admin,"/manpower?tab=groups&groupId="+group_id)
 assert 'name="teamIds"' in group_html
 assert "Choose team members" not in group_html
-team_match=re.search(r'<input type="checkbox" name="teamIds" value="([0-9a-f-]+)"/>\\s*<span class="mm-group-team-icon" aria-hidden="true">T</span>\\s*<span><b>QA Work Team</b>',group_html)
+team_match=re.search(r'<input type="checkbox" name="teamIds" value="([0-9a-f-]+)"/>\s*<span class="mm-group-team-icon" aria-hidden="true">T</span>\s*<span><b>QA Work Team</b>',group_html)
 assert team_match, "Expected created team in Group assignment picker"
 home_team_id=team_match.group(1)
 request(admin,"/manpower/groups/teams/save",(302,),{
