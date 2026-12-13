@@ -21,13 +21,18 @@ public sealed partial class ManpowerApiController {
         var owned=await permanentWork.VisiblePermanentAsync(actor.Id,actor.IsManpowerAdmin,ct);
         var requests=await permanentWork.VisibleRequestsAsync(actor.Id,actor.IsManpowerAdmin,ct);
         var names=await db.People.AsNoTracking().Select(p=>new{p.Id,p.Name}).ToListAsync(ct);
+        var teamNames=await db.Teams.AsNoTracking().Select(t=>new{t.Id,t.Name}).ToListAsync(ct);
         string Name(Guid id)=>id==Guid.Empty?"Cytech Administrator":
             names.FirstOrDefault(p=>p.Id==id)?.Name??"Former worker";
         return Ok(new {
             canManage=permanentWork.IsEngineer(actor.Id)&&!actor.IsManpowerAdmin,
             permanent=owned.Select(p=>new {
                 id=p.Id.ToString(),workerId=p.WorkerId.ToString(),workerName=Name(p.WorkerId),
-                company=p.Company,location=p.Location,createdAt=Iso(p.CreatedAtUtc)
+                teamId=p.TeamId?.ToString(),
+                teamName=p.TeamId is Guid team?teamNames.FirstOrDefault(t=>t.Id==team)?.Name:null,
+                company=p.TeamId==null?p.Company:null,
+                location=p.TeamId==null?p.Location:null,
+                createdAt=Iso(p.CreatedAtUtc)
             }),
             requests=requests.Select(r=>new {
                 id=r.Id.ToString(),workerId=r.WorkerId.ToString(),workerName=Name(r.WorkerId),
