@@ -57,7 +57,7 @@ public sealed class ManpowerTeamPermanenceService(ManpowerDbContext db) {
         if(newIds.Length>0) {
             var existingNotices=await (from m in db.WorkNoticeMembers.AsNoTracking()
                 join n in db.WorkNotices.AsNoTracking() on m.NoticeId equals n.Id
-                where newIds.Contains(m.PersonId)&&n.WorkDate>=DateTime.Today
+                where newIds.Contains(m.PersonId)&&n.WorkDate>DateTime.Today
                 select new {m.PersonId,n.AuthorId}).ToListAsync(ct);
             if(existingNotices.Any(n=>n.AuthorId!=engineerId))
                 throw new WorkforceRuleException(409,
