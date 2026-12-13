@@ -28,6 +28,7 @@ public sealed partial class ManpowerApiController : ControllerBase
     private readonly ManpowerNotificationService notifications;
     private readonly ManpowerSchedulingService scheduling;
     private readonly ManpowerPermanentWorkService permanentWork;
+    private readonly ManpowerTeamPermanenceService teamPermanence;
     private readonly ILogger<ManpowerApiController> logger;
 
     public ManpowerApiController(ManpowerDbContext db, ManpowerPermitReader reader,
@@ -35,6 +36,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         ManpowerNotificationService notifications,
         ManpowerSchedulingService scheduling,
         ManpowerPermanentWorkService permanentWork,
+        ManpowerTeamPermanenceService teamPermanence,
         ILogger<ManpowerApiController> logger)
     {
         this.db = db;
@@ -44,6 +46,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         this.notifications = notifications;
         this.scheduling = scheduling;
         this.permanentWork = permanentWork;
+        this.teamPermanence = teamPermanence;
         this.logger = logger;
     }
 
