@@ -18,6 +18,8 @@ public sealed class ManpowerPage {
     public List<MmTeamMember> TeamMembers { get; set; } = [];
     public List<MmGroup> Groups { get; set; } = [];
     public List<MmAssignment> Assignments { get; set; } = [];
+    public List<MmGroupTeam> GroupTeams { get; set; } = [];
+    public IEnumerable<MmGroupTeam> TeamsInGroup(Guid groupId) => GroupTeams.Where(x=>x.GroupId==groupId);
     public List<MmEvent> Events { get; set; } = [];
     public List<MmAttendance> Attendance { get; set; } = [];
     public List<MmAttendanceLine> Lines { get; set; } = [];
