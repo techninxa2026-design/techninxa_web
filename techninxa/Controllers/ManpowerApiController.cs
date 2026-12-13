@@ -393,6 +393,8 @@ public sealed partial class ManpowerApiController : ControllerBase
            input.AssignedOn==default)return BadRequest(new{error="Invalid role or date."});
         var group=await db.Groups.SingleOrDefaultAsync(g=>g.Id==input.GroupId&&!g.IsArchived,ct);
         if(group is null)return NotFound();
+        if(await db.GroupTeams.AnyAsync(t=>t.GroupId==input.GroupId,ct))
+            return Conflict(new{error="Use Group Teams to update this group's membership."});
         var ids=(input.PersonIds??[]).Distinct().ToList();
         if(ids.Count==0)return BadRequest(new{error="Select assigned team members."});
         if(await db.People.CountAsync(p=>ids.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null,ct)!=ids.Count ||
@@ -433,6 +435,8 @@ public sealed partial class ManpowerApiController : ControllerBase
         if(!actor.IsManpowerAdmin)return Forbid();
         var group=await db.Groups.SingleOrDefaultAsync(g=>g.Id==groupId&&!g.IsArchived,ct);
         if(group is null)return NotFound();
+        if(await db.GroupTeams.AnyAsync(t=>t.GroupId==groupId,ct))
+            return Conflict(new{error="Use Group Teams to update this group's membership."});
         var rows=input.Members??[];
         if(rows.Count>500||rows.Select(m=>m.PersonId).Distinct().Count()!=rows.Count ||
            rows.Any(m=>m.Role is not ("supervisor" or "engineer" or "member")||
@@ -481,6 +485,8 @@ public sealed partial class ManpowerApiController : ControllerBase
     {
         var actor=await Current(ct);if(actor==null)return Unauthorized();
         if(!actor.IsManpowerAdmin)return Forbid();
+        if(await db.GroupTeams.AnyAsync(t=>t.GroupId==groupId,ct))
+            return Conflict(new{error="Remove the linked team instead of an individual worker."});
         var row=await db.Assignments.SingleOrDefaultAsync(a=>a.GroupId==groupId&&a.PersonId==personId,ct);
         if(row==null)return NotFound();
         var groupName=await db.Groups.Where(g=>g.Id==groupId).Select(g=>g.Name).FirstOrDefaultAsync(ct)??"the group";
