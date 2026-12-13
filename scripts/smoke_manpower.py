@@ -757,10 +757,23 @@ new_worker=re.search(
     directory)
 assert new_worker, "Could not locate new test Engineer in Admin accounts"
 browser_eng_id=new_worker.group(1)
+browser_member=client()
+browser_member_username="qa_browser_member_"+random
+browser_member_registration=get(browser_member,"/manpower/register")
+request(browser_member,"/manpower/register",(302,),{
+    "name":"QA Browser Member","username":browser_member_username,
+    "password":"SmokePassword#2026","role":"member",
+    TOKEN:token(browser_member_registration)})
+directory=get(admin,"/manpower?tab=accounts")
+browser_member_row=re.search(
+    r'<input type="hidden" name="id" value="([^"]+)"/><label>Name<input name="name" value="QA Browser Member"',
+    directory)
+assert browser_member_row, "Could not locate new browser Member in Admin accounts"
+browser_member_id=browser_member_row.group(1)
 team_page=get(admin,"/manpower?tab=teams")
 request(admin,"/manpower/teams/save",(302,),[
     ("name","QA Browser Crew"),("description","Browser role verification"),
-    ("members",browser_eng_id),("members",outsider_id),
+    ("members",browser_eng_id),("members",browser_member_id),
     (TOKEN,token(team_page))])
 # The temporary API-Admin token was revoked during the account-delete tests.
 # The corporate Admin web session is still valid; use the Groups form.
@@ -779,7 +792,7 @@ Path("/tmp/cy-manpower-browser-personas.json").write_text(json.dumps({
     "accounts":[
       {"role":"supervisor","username":sup[2]},
       {"role":"engineer","username":browser_engineer_username},
-      {"role":"member","username":outsider[2]},
+      {"role":"member","username":browser_member_username},
     ],
     "password":"SmokePassword#2026",
 }),encoding="utf-8")
