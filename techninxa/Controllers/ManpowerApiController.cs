@@ -215,6 +215,11 @@ public sealed partial class ManpowerApiController : ControllerBase
         var noticeIds=notices.Select(n=>n.Id).ToHashSet();
         var noticeMembers=await db.WorkNoticeMembers.AsNoTracking()
             .Where(m=>noticeIds.Contains(m.NoticeId)).ToListAsync(ct);
+        // Only Admin can edit team permanent flags; do not disclose another
+        // Engineer's private roster through a non-admin bootstrap.
+        var teamPermanent=admin
+            ? await db.PermanentWorkers.AsNoTracking().Where(p=>p.ReleasedAtUtc==null&&p.TeamId!=null).ToListAsync(ct)
+            : new List<MmPermanentWorker>();
         var wagePolicy=await db.Settings.AsNoTracking().Where(s=>s.Id==1)
             .Select(s=>s.OvertimeMultiplier).FirstOrDefaultAsync(ct);
         var mappedReports=attendance.Select(a=>{
@@ -240,7 +245,10 @@ public sealed partial class ManpowerApiController : ControllerBase
             overtimeMultiplier=(double)(wagePolicy==0?1:wagePolicy),
             people=people.Select(p=>PublicPerson(p,admin)).ToList(),
             teams=teams.Select(t=>new{id=t.Id.ToString(),t.Name,t.Description,
-                memberIds=tm.Where(x=>x.TeamId==t.Id).Select(x=>x.PersonId.ToString()).ToList()}),
+                memberIds=tm.Where(x=>x.TeamId==t.Id).Select(x=>x.PersonId.ToString()).ToList(),
+                permanentMemberIds=teamPermanent.Where(p=>p.TeamId==t.Id).Select(p=>p.WorkerId.ToString()).ToList(),
+                permanentEngineerId=teamPermanent.Where(p=>p.TeamId==t.Id)
+                    .Select(p=>p.EngineerId.ToString()).FirstOrDefault()}),
             groups=groups.Select(g=>new{id=g.Id.ToString(),g.Name,g.Description,
                 imageUrl=g.ImagePath==null?null:$"/api/v1/manpower/groups/{g.Id}/image",
                 members=groupAssignments.Where(a=>a.GroupId==g.Id).Select(a=>
