@@ -30,6 +30,7 @@ public sealed partial class ManpowerApiController : ControllerBase
     private readonly ManpowerSchedulingService scheduling;
     private readonly ManpowerPermanentWorkService permanentWork;
     private readonly ManpowerTeamPermanenceService teamPermanence;
+    private readonly ManpowerGroupTeamService groupTeamService;
     private readonly ILogger<ManpowerApiController> logger;
 
     public ManpowerApiController(ManpowerDbContext db, ManpowerPermitReader reader,
@@ -38,6 +39,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         ManpowerSchedulingService scheduling,
         ManpowerPermanentWorkService permanentWork,
         ManpowerTeamPermanenceService teamPermanence,
+        ManpowerGroupTeamService groupTeamService,
         ILogger<ManpowerApiController> logger)
     {
         this.db = db;
@@ -48,6 +50,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         this.scheduling = scheduling;
         this.permanentWork = permanentWork;
         this.teamPermanence = teamPermanence;
+        this.groupTeamService = groupTeamService;
         this.logger = logger;
     }
 
@@ -320,6 +323,7 @@ public sealed partial class ManpowerApiController : ControllerBase
                 $"{actor.Name} created the {team.Name} team.","operations","normal",
                 actor.Id,actor.Name,ct:ct);
         await db.SaveChangesAsync(ct);
+        await groupTeamService.RefreshTeamAsync(team.Id,actor.Id,actor.Name,ct);
         await tx.CommitAsync(ct);
         return Ok(new{id=team.Id.ToString(),message="Team saved with permanent members."});
     }
@@ -331,6 +335,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         var team=await db.Teams.FindAsync([id],ct);if(team==null)return NotFound();
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         await teamPermanence.ReleaseForDeletedTeamAsync(id,actor.Id,ct);
+        await groupTeamService.RemoveDeletedTeamAsync(id,actor.Id,actor.Name,ct);
         var members=await db.TeamMembers.Where(m=>m.TeamId==id).Select(m=>m.PersonId).Distinct().ToListAsync(ct);
         db.TeamMembers.RemoveRange(db.TeamMembers.Where(m=>m.TeamId==id));
         var recipients=members.Where(personId=>personId!=actor.Id)
