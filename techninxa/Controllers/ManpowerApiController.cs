@@ -191,6 +191,7 @@ public sealed partial class ManpowerApiController : ControllerBase
             assignments.Where(a=>a.PersonId==actor.Id).Select(a=>a.GroupId)
                 .Where(g=>groupsAll.Any(x=>x.Id==g)).ToHashSet();
         var groupAssignments=assignments.Where(a=>permittedIds.Contains(a.GroupId)).ToList();
+        var groupTeams=admin?await db.GroupTeams.AsNoTracking().ToListAsync(ct):[];
         var groups=groupsAll.Where(g=>permittedIds.Contains(g.Id)).ToList();
         var teamMembersAll=await db.TeamMembers.AsNoTracking().ToListAsync(ct);
         var teamIds=admin?(await db.Teams.AsNoTracking().Select(t=>t.Id).ToListAsync(ct)).ToHashSet():
@@ -254,6 +255,8 @@ public sealed partial class ManpowerApiController : ControllerBase
                     .Select(p=>p.EngineerId.ToString()).FirstOrDefault()}),
             groups=groups.Select(g=>new{id=g.Id.ToString(),g.Name,g.Description,
                 imageUrl=g.ImagePath==null?null:$"/api/v1/manpower/groups/{g.Id}/image",
+                teamAssignments=groupTeams.Where(t=>t.GroupId==g.Id).Select(t=>new{
+                    teamId=t.TeamId.ToString(),role=t.Role,assignedOn=Day(t.AssignedOn)}).ToList(),
                 members=groupAssignments.Where(a=>a.GroupId==g.Id).Select(a=>
                     new{personId=a.PersonId.ToString(),a.Role,assignedOn=Day(a.AssignedOn)})}),
             events=events.Select(e=>new{id=e.Id.ToString(),groupId=e.GroupId.ToString(),
