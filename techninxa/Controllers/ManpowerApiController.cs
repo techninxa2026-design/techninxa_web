@@ -882,6 +882,8 @@ public sealed partial class ManpowerApiController : ControllerBase
            !await db.Teams.AnyAsync(t=>t.Id==input.TeamId,ct)||
            !await db.Groups.AnyAsync(g=>g.Id==input.GroupId&&!g.IsArchived,ct))
             return BadRequest(new{error="Choose an active user, valid team and group."});
+        if(await db.GroupTeams.AnyAsync(x=>x.GroupId==input.GroupId,ct))
+            return Conflict(new{error="This group uses linked Teams. Manage the Team from Groups rather than assigning an individual worker."});
         await using var tx=await db.Database.BeginTransactionAsync(ct);
         var team=await db.Teams.FindAsync([input.TeamId],ct);
         var group=await db.Groups.FindAsync([input.GroupId],ct);
