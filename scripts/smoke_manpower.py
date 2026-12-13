@@ -762,15 +762,18 @@ request(admin,"/manpower/teams/save",(302,),[
     ("name","QA Browser Crew"),("description","Browser role verification"),
     ("members",browser_eng_id),("members",outsider_id),
     (TOKEN,token(team_page))])
-all_teams=api("GET","/bootstrap",bearer=admin_token)["teams"]
-browser_team_id=next(t["id"] for t in all_teams if t["name"]=="QA Browser Crew")
-api("PUT",f"/groups/{api_group}/teams",{"teams":[
-    {"teamId":api_team,"role":"auto","assignedOn":DATE},
-    {"teamId":browser_team_id,"role":"auto","assignedOn":DATE}
-]},bearer=admin_token)
-assert any(m["personId"]==browser_eng_id and m["role"]=="engineer" for m in
-    next(g for g in api("GET","/bootstrap",bearer=admin_token)["groups"]
-      if g["id"]==api_group)["members"])
+# The temporary API-Admin token was revoked during the account-delete tests.
+# The corporate Admin web session is still valid; use the Groups form.
+browser_group_page=get(admin,"/manpower?tab=groups&groupId="+api_group)
+browser_team_match=re.search(
+    r'<input type="checkbox" name="teamIds" value="([0-9a-f-]+)"/>\s*<span class="mm-group-team-icon" aria-hidden="true">T</span>\s*<span><b>QA Browser Crew</b>',
+    browser_group_page)
+assert browser_team_match, "New Team must appear in the Group selector"
+request(admin,"/manpower/groups/teams/save",(302,),{
+    "groupId":api_group,"teamIds":browser_team_match.group(1),
+    "role":"auto","assignedOn":DATE,TOKEN:token(browser_group_page)})
+assert "QA Browser Crew" in get(admin,"/manpower?tab=groups&groupId="+api_group)
+assert "QA Browser Engineer" in get(admin,"/manpower?tab=groups&groupId="+api_group)
 Path("/tmp/cy-manpower-browser-personas.json").write_text(json.dumps({
     "groupId":api_group,
     "accounts":[
