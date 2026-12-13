@@ -113,3 +113,15 @@
 .mm-permanent-status{display:inline-block;margin-left:.5rem;padding:.2rem .5rem;border-radius:999px;background:#eef2f2;font-size:.7rem;font-weight:800}
 .mm-notice-form-actions{flex-wrap:wrap}
 @media(max-width:600px){.mm-permanent-entry,.mm-permanent-heading{align-items:stretch;flex-direction:column}.mm-permanent-actions{width:100%}.mm-permanent-actions button{min-height:44px}.mm-permanent-worker-row{align-items:flex-start}}
+
+/* Permanent designation belongs to Create/Edit Team (not work notices). */
+.mm-team-worker-row{display:flex!important;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;padding:.45rem .6rem;border-radius:12px}
+.mm-team-worker-main{display:flex;align-items:center;gap:.5rem;flex:1;min-width:155px;background:transparent!important;border:0!important;padding:.3rem!important;cursor:pointer}
+.mm-team-permanent-label{display:inline-flex;align-items:center;gap:.38rem;padding:.38rem .6rem;border:1px solid #b2d0c6;border-radius:999px;color:#176a5c;font-size:.8rem;font-weight:800;white-space:nowrap;cursor:pointer}
+.mm-team-permanent-label:has(input:checked){background:#e3f5e9;border-color:#176a5c}
+.mm-team-permanent-label:has(input:disabled){opacity:.48;cursor:not-allowed}
+.mm-team-permanent-label input{width:17px;height:17px;accent-color:#176a5c}
+.mm-team-owner{display:grid;gap:.45rem;margin-top:1rem;font-size:.83rem;font-weight:800;color:#184c43}
+.mm-team-owner select{min-height:44px;max-width:100%;border:1px solid #b7cec7;border-radius:11px;background:#fff;padding:.6rem;color:#243f46}
+.mm-team-owner select:focus-visible,.mm-team-permanent-label:focus-within{outline:3px solid #d9a340;outline-offset:2px}
+@media(max-width:600px){.mm-team-worker-row{align-items:flex-start}.mm-team-worker-main{width:100%}.mm-team-permanent-label{margin-left:1.5rem}}

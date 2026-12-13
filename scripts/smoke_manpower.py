@@ -361,23 +361,45 @@ assert next(a for a in api("GET","/appeals",bearer=member_token)["appeals"]
 # Engineer-owned permanent staff cannot accept a different company OR worksite
 # without that exact Engineer approving worker, requester, team, location and date.
 home_team=next(t["id"] for t in worker_boot["teams"] if t["name"]=="QA Work Team")
-claimed=api("POST","/notices",{
+# Admin must designate permanent status in Create/Edit Team, not in notices.
+api("POST","/notices",{
     "company":"QA Testing Ltd","location":"North work site","date":DAY7,
     "teamId":home_team,"reportingTime":"08:00",
     "memberIds":[member_id],"permanentMemberIds":[member_id]
+},bearer=eng_token,expected=400)
+api("POST","/teams",{
+    "id":home_team,"name":"QA Work Team","description":"Integration test",
+    "memberIds":[sup_id,eng_id,member_id],
+    "permanentMemberIds":[member_id],"permanentEngineerId":eng_id
+},bearer=sup_token,expected=403)
+request(admin,"/manpower/teams/save",(302,),[
+    ("id",home_team),("name","QA Work Team"),("description","Integration test"),
+    ("members",sup_id),("members",eng_id),("members",member_id),
+    ("permanentSelectionProvided","true"),("permanentMembers",member_id),
+    ("permanentEngineerId",eng_id),
+    (TOKEN,token(get(admin,"/manpower?tab=teams")))])
+claimed=api("POST","/notices",{
+    "company":"QA Testing Ltd","location":"North work site","date":DAY7,
+    "teamId":home_team,"reportingTime":"08:00",
+    "memberIds":[member_id]
 },bearer=eng_token)
 assert claimed["id"]
 owned=api("GET","/permanent-work",bearer=eng_token)
 assert len(owned["permanent"])==1 and owned["permanent"][0]["workerId"]==member_id
-assert owned["permanent"][0]["location"]=="North work site"
-assert "Make permanent" in get(eng[3],"/manpower?tab=notices")
+assert owned["permanent"][0]["teamId"]==home_team
+assert owned["permanent"][0]["teamName"]=="QA Work Team"
+assert all(not t["permanentMemberIds"] for t in
+    api("GET","/bootstrap",bearer=member_token)["teams"])
+assert 'name="permanentMembers"' in get(admin,"/manpower?tab=teams")
+assert 'data-mm-permanent-engineer' in get(admin,"/manpower?tab=teams")
+assert 'name="permanentMembers"' not in get(eng[3],"/manpower?tab=notices")
 restricted=next(w for w in api("GET","/availability?date="+DAY10,
     bearer=sup_token)["workers"] if w["id"]==member_id)
 assert restricted["status"]=="permanent_approval_required"
 assert not restricted["available"] and restricted["teamName"] is None and restricted["company"] is None
 assert next(w for w in api("GET","/availability?date="+DAY10,
     bearer=eng_token)["workers"] if w["id"]==member_id)["available"]
-assert "Remove permanent" in get(eng[3],"/manpower?tab=notices")
+assert "Change permanent in Edit Team" not in get(eng[3],"/manpower?tab=notices")
 api("POST","/permanent-work/toggle",{
     "workerId":member_id,"teamId":home_team,"company":"QA Testing Ltd",
     "location":"North work site","active":True
@@ -456,16 +478,27 @@ request(admin,"/manpower/notices/save",(302,),[
     ("reportingTime","08:00"),("members",member_id),
     (TOKEN,token(get(admin,"/manpower?tab=notices")))])
 assert api("GET","/permanent-work",bearer=eng_token)["requests"][0]["status"]=="used"
-# MVC release action uses the same server rules and antiforgery as the mobile API.
-request(eng[3],"/manpower/permanent-work/toggle",(302,),{
-    "workerId":member_id,"company":"QA Testing Ltd","location":"North work site",
-    "active":"false",TOKEN:token(get(eng[3],"/manpower?tab=notices"))})
+# The admin edits the team to remove the Permanent checkbox.
+api("POST","/permanent-work/requests",{
+    "teamId":home_team,"workDate":DAY9,
+    "company":"Other customer","location":"Temporary site",
+    "memberIds":[member_id]
+},bearer=sup_token,expected=201)
+team_page=get(admin,"/manpower?tab=teams")
+request(admin,"/manpower/teams/save",(302,),[
+    ("id",home_team),("name","QA Work Team"),("description","Integration test"),
+    ("members",sup_id),("members",eng_id),("members",member_id),
+    ("permanentSelectionProvided","true"),("permanentEngineerId",eng_id),
+    (TOKEN,token(team_page))])
 assert api("GET","/permanent-work",bearer=eng_token)["permanent"]==[]
-api("POST","/notices",{
+assert any(r["date"]==DAY9 and r["status"]=="rejected" for r in
+    api("GET","/permanent-work",bearer=eng_token)["requests"])
+released=api("POST","/notices",{
     "company":"Other customer","location":"Temporary site","date":DAY9,
     "teamId":home_team,"reportingTime":"08:00","memberIds":[member_id]
 },bearer=sup_token)
-print("PASS permanent Engineer ownership, approvals, location binding, one-use and release",flush=True)
+assert released["id"]
+print("PASS permanent team membership, one-time owner consent, privacy and admin uncheck",flush=True)
 
 # Corporate admin alone can promote a registered person to mobile Manpower Admin.
 html=get(admin,"/manpower?tab=accounts")

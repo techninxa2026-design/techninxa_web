@@ -29,6 +29,10 @@ public sealed class ManpowerPage {
     public List<MmPermanentWorker> PermanentWorkers { get; set; } = [];
     public List<MmPermanentWorkRequest> PermanentRequests { get; set; } = [];
     public bool CanManagePermanent => HasEngineerRole;
+    public IEnumerable<MmPermanentWorker> TeamPermanent(Guid teamId) =>
+        PermanentWorkers.Where(p=>p.TeamId==teamId);
+    public Guid? TeamPermanentEngineer(Guid teamId) =>
+        TeamPermanent(teamId).Select(p=>(Guid?)p.EngineerId).FirstOrDefault();
     public List<WorkerAvailability> Availability { get; set; } = [];
     public static IReadOnlyDictionary<string,string> AppealReasons => ManpowerSchedulingService.AppealCategories;
     public IEnumerable<MmGroup> MemberAppealGroups => Groups.Where(g=>!Admin&&

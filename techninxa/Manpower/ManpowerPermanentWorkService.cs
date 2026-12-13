@@ -86,7 +86,7 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
             .Where(r=>r.Status=="approved"&&r.WorkDate==date.Date&&
                 workers.Contains(r.WorkerId)).ToListAsync(ct);
         foreach(var owner in permanents) {
-            if(owner.EngineerId==actor || SameSite(owner.Company,owner.Location,company,location))
+            if(owner.EngineerId==actor || owner.TeamId==null && SameSite(owner.Company,owner.Location,company,location))
                 continue;
             var requester=actor??(admin?Guid.Empty:throw new WorkforceRuleException(403,"Sign in to request Engineer approval."));
             if(!approvals.Any(r=>r.EngineerId==owner.EngineerId&&r.WorkerId==owner.WorkerId&&
@@ -101,37 +101,22 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
     public async Task ApplyNoticePermissionsAsync(Guid? actor,bool admin,Guid? teamId,
         DateTime date,IReadOnlyCollection<Guid> workers,IReadOnlyCollection<Guid> markPermanent,
         string company,string location,CancellationToken ct=default) {
-        if(markPermanent.Except(workers).Any())
-            throw new WorkforceRuleException(400,"A permanent worker must be selected for this notice.");
-        if(markPermanent.Count>0 && (admin||!IsEngineer(actor)))
-            throw new WorkforceRuleException(403,"Only a signed-in Engineer may mark their worker permanent.");
+        if(markPermanent.Count>0)
+            throw new WorkforceRuleException(400,
+                "Permanent workers are selected in Create/Edit Team, not in a work notice.");
         await VerifyNoticePermissionAsync(actor,admin,teamId,date,workers,company,location,ct);
         var existing=await db.PermanentWorkers.Where(p=>
             p.ReleasedAtUtc==null&&workers.Contains(p.WorkerId)).ToListAsync(ct);
         var approvals=await db.PermanentWorkRequests.Where(r=>
             r.Status=="approved"&&r.WorkDate==date.Date&&workers.Contains(r.WorkerId)).ToListAsync(ct);
         foreach(var owner in existing) {
-            if(owner.EngineerId==actor || SameSite(owner.Company,owner.Location,company,location))
+            if(owner.EngineerId==actor || owner.TeamId==null && SameSite(owner.Company,owner.Location,company,location))
                 continue;
             var permit=approvals.First(r=>r.EngineerId==owner.EngineerId&&
                 r.WorkerId==owner.WorkerId&&MatchesRequest(r,actor??Guid.Empty,teamId,company,location,date));
             permit.Status="used";permit.ConsumedAtUtc=DateTime.UtcNow;
         }
-        foreach(var worker in markPermanent.Distinct()) {
-            if(existing.FirstOrDefault(p=>p.WorkerId==worker) is { } prior) {
-                if(prior.EngineerId!=actor ||
-                   !SameSite(prior.Company,prior.Location,company,location))
-                    throw new WorkforceRuleException(409,
-                        "Worker is already permanent to another site. The owning Engineer must release them first.");
-                continue;
-            }
-            await AssertEngineerWorkerAsync(actor!.Value,worker,teamId,ct);
-            await AssertNoFutureOtherSiteNoticeAsync(worker,company,location,ct);
-            db.PermanentWorkers.Add(new MmPermanentWorker {
-                WorkerId=worker,EngineerId=actor.Value,
-                Company=company.Trim(),Location=location.Trim()
-            });
-        }
+
     }
 
     private async Task AssertEngineerWorkerAsync(Guid engineer,Guid worker,
@@ -169,6 +154,9 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         var prior=await db.PermanentWorkers.SingleOrDefaultAsync(p=>
             p.WorkerId==worker&&p.ReleasedAtUtc==null,ct);
+        if(active)
+            throw new WorkforceRuleException(410,
+                "Set permanent status in Create/Edit Team, not from Public notices.");
         if(active) {
             await AssertEngineerWorkerAsync(engineer,worker,teamId,ct);
             if(prior is not null) {
@@ -186,6 +174,9 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
         } else {
             if(prior is null||prior.EngineerId!=engineer)
                 throw new WorkforceRuleException(403,"Only the owning Engineer may release a worker.");
+            if(prior.TeamId is not null)
+                throw new WorkforceRuleException(409,
+                    "Team-owned permanent status must be removed from Edit Team.");
             prior.ReleasedAtUtc=DateTime.UtcNow;prior.ReleasedById=engineer;
             var obsolete=await db.PermanentWorkRequests.Where(r=>r.WorkerId==worker&&
                 r.EngineerId==engineer&&(r.Status=="pending"||r.Status=="approved")).ToListAsync(ct);
@@ -214,7 +205,7 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
             (r.Status=="pending"||r.Status=="approved")).ToListAsync(ct);
         var count=0;
         foreach(var p in permanents) {
-            if(p.EngineerId==requester||SameSite(p.Company,p.Location,company,location))
+            if(p.EngineerId==requester||p.TeamId==null&&SameSite(p.Company,p.Location,company,location))
                 continue;
             if(old.Any(r=>r.WorkerId==p.WorkerId&&r.EngineerId==p.EngineerId&&
                 MatchesRequest(r,requester,teamId,company,location,day)))continue;
@@ -248,6 +239,9 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
         if(request is null)throw new WorkforceRuleException(404,"Approval request not found.");
         if(admin||actor is not Guid engineer||request.EngineerId!=engineer)
             throw new WorkforceRuleException(403,"Only the owning Engineer can approve outside work.");
+        if(!IsEngineer(engineer))
+            throw new WorkforceRuleException(403,
+                "Only an active Engineer group member may approve outside work.");
         if(!await db.People.AnyAsync(p=>p.Id==engineer&&p.IsActive&&p.DeletedAtUtc==null,ct))
             throw new WorkforceRuleException(403,"The Engineer account is inactive.");
         if(request.Status!="pending")

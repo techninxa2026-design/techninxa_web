@@ -1,63 +1,59 @@
-# Cytech Manpower — permanent Engineer-owned workforce
+# Permanent workers — Create/Edit Team workflow
 
-## Business rule
+The **Permanent** checkbox belongs in **Teams → Create Team / Edit Team**
+beside each registered worker. It is not a work-notice field.
 
-A worker can be permanently associated with exactly one Engineer, company, and
-work location at a time. The flag is **off by default** for every existing worker.
-An assigned Engineer may check **Make permanent** next to the selected worker in
-the Public notice composer. The claim and booking are committed in one SQL Server
-SERIALIZABLE transaction; another Engineer cannot claim the same worker.
+## Workflow
 
-This is a workforce scheduling rule, not a constraint on the worker's legal right
-to resign or work elsewhere. Admin can view audit history but cannot grant
-authorization on behalf of an active owning Engineer.
+1. **Admin** opens **Teams**, creates/edits a team and checks each worker who
+   should belong to the team.
+2. Next to the member checkbox is a separate **Permanent** checkbox.
+   The permanent checkbox is enabled only for selected members.
+3. When at least one member is permanent, Admin chooses **Responsible
+   Engineer** from the selected registered Engineers in the team.
+   Engineer eligibility accepts an active account requested as Engineer or
+   one with an active group Engineer role. An Engineer cannot own themselves.
+4. Clicking **Create Team / Save changes** persists membership, permanent
+   designations and Engineer owner together in a SERIALIZABLE transaction.
+5. Outside bookings by other publishers require the responsible Engineer to
+   approve that **worker + requester + team + company + site + date**.
+   Owner Engineer may publish directly. Same-day duplicate bookings and
+   approved leave are blocked independently.
+6. The owning Engineer reviews requests in **Public Notices → Permanent
+   workers & site approvals** on web or Android.
+7. **Edit Team**: uncheck Permanent to release a worker; removing the worker
+   from that team or deleting the team also releases them. Pending or unused
+   Engineer approvals are invalidated on release. Marking again requires an
+   active Engineer and no conflicting future outside booking.
 
-A permanent worker may be booked at their registered company *and exact location*
-without an extra approval. They may also be booked elsewhere when their owning
-Engineer directly publishes that notice. Any other publisher, including Admin and
-Supervisor, must request one-time permission for **that worker, requester, team,
-company, location, and date**. The owning Engineer can approve or reject; the
-first successful booking consumes the approval and older/pending/rejected requests
-cannot be replayed. Approval does not bypass duplicate-booking or approved-leave
-checks. A second booking for the same day remains forbidden.
+Permanent membership has **no fixed company or location**: it is attached to
+the team and its responsible Engineer. Unlike older site-based records,
+therefore no company/location match implicitly grants outsider permission.
+Legacy site-based records remain auditable and keep their old rules until
+manually released. An active worker can only have one active permanent owner.
+An old Android client that doesn't include permanent flags will preserve
+existing flags for retained team members rather than silently clearing them.
+Old clients cannot make someone permanent through a notice request.
 
-Only the owning Engineer can remove permanent status. Release is audited and
-invalidates outstanding pending/unused approvals. Existing notices, payroll,
-permits, appeals, and account-deletion history remain intact.
+## Role safeguards
 
-## Web workflow
+- Only Admin can change team permanent flags.
+- Only the assigned, active Engineer may approve/reject outside requests.
+- A Supervisor/other Engineer/Admin cannot bypass approval by editing a
+  client checkbox or using the REST API.
+- Another team's Engineer and non-Admin mobile bootstrap cannot access the
+  owner's private permanent roster.
+- All changes are authenticated, authorized, audited and SQL transactional.
+- Admin may uncheck/remove permanent at the source, but cannot
+  impersonate the owner to approve a temporary outside assignment.
 
-1. Engineer opens **Public notices**, chooses their team, company, location,
-   date and workers, then checks **Make permanent** on eligible workers.
-2. A scheduling manager attempting another company/site receives a conflict.
-   They submit the same form with **Request Engineer approval** instead of
-   publishing a notice.
-3. The owning Engineer sees requests under **Permanent workers & site
-   approvals**, approves/rejects, and can select **Remove permanent** if ending
-   the assignment.
-4. The requester publishes the notice after approval. Status changes to
-   **used**, and availability is updated for that date.
+## Version and deployment order
 
-Browser POSTs require anti-forgery tokens. API endpoints use revocable bearer
-sessions: GET /permanent-work, POST /permanent-work/toggle,
-POST /permanent-work/requests, POST /permanent-work/requests/{id}/review.
+Web/API and SQL migration first, then signed **Android v1.4.5+11** using the
+existing production keystore, and finally the downloaded APK must match the
+published GitHub release checksum.
 
-Privacy: the requesting Supervisor/Engineer only sees their own request
-destination and status, **never another Engineer's original company/location**.
-Owner sees their workers and incoming requests, Admin sees audit history,
-Members have no access to these endpoints.
-
-## Data and rollout
-
-Migration: `20261213000100_ManpowerPermanentWorkers`. Adds
-`MmPermanentWorkers` (filtered unique active WorkerId) and
-`MmPermanentWorkRequests` with row-version conflict checks and request status.
-
-Release order: deploy the web/API and migrations first, then trigger and publish
-signed Android `v1.4.4` (build `10`) using the **same keystore** as previous
-production downloads. Do not use a debug APK for public downloads.
-
-On Kali, after the web PR is merged:
+On Kali (after both PRs merge and CI succeeds), deploy the web first:
 
 ```bash
 cd /srv/CYTECH_HOSTING/ASP.NET/cytechbd.com/source
@@ -66,15 +62,14 @@ git pull --ff-only origin main
 sudo env -u DOCKER_HOST -u DOCKER_CONTEXT -u CONTAINER_HOST DOCKER_HOST=unix:///var/run/docker.sock bash scripts/deploy-manpower-kali.sh
 ```
 
-When the Android `main` branch is merged and its CI is green:
+After the deployment prints `DEPLOYMENT VERIFIED`, publish Android:
 
 ```bash
 cd /srv/CYTECH_HOSTING/ASP.NET/cytechbd.com/source
 bash scripts/publish-manpower-android-kali.sh
 ```
 
-The publishing script triggers GitHub's **signed** v1.4.4 workflow, waits for
-the release, validates the archive and checksum, backs up the old APK, installs
-the new APK in the persistent `uploads` volume, and byte-compares the public
-`https://cytechbd.com/download-app` download. No release is considered ready
-until the public-byte comparison succeeds.
+The publishing script invokes the signed release workflow for v1.4.5,
+verifies checksum and APK archive, creates a backup and installs the installer
+to the persistent uploads volume; then byte-compares the public
+https://cytechbd.com/download-app response. It is not a debug APK.

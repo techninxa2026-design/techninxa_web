@@ -1,14 +1,14 @@
 @model Techninxa.Manpower.ManpowerPage
 <section class="mm-permanent-section" aria-label="Permanent workforce and Engineer consent">
- <div class="mm-permanent-heading"><div><p class="mm-eyebrow">ENGINEER / WORKFORCE PROTECTION</p><h2>Permanent workers & site approvals</h2><p>Mark workers as permanent when publishing a company notice. An outside-company or different-site assignment needs one-time approval from their owning Engineer.</p></div><span class="mm-pill">@Model.PermanentRequests.Count(r=>r.Status=="pending") pending</span></div>
+ <div class="mm-permanent-heading"><div><p class="mm-eyebrow">ENGINEER / WORKFORCE PROTECTION</p><h2>Permanent workers & site approvals</h2><p>Mark permanent workers in Create/Edit Team, beside the worker you select. An outside-company or different-site assignment needs one-time approval from their owning Engineer.</p></div><span class="mm-pill">@Model.PermanentRequests.Count(r=>r.Status=="pending") pending</span></div>
  @if(Model.CanManagePermanent||Model.Admin){
   <section class="mm-permanent-panel" aria-label="Owned permanent workers">
    <h3>@(Model.Admin?"Permanent worker audit":"Your permanent workforce")</h3>
-   @if(!Model.PermanentWorkers.Any()){<p class="mm-muted">No permanent workers assigned yet. Select a worker and check Make permanent in a new work notice.</p>}
+   @if(!Model.PermanentWorkers.Any()){<p class="mm-muted">No permanent workers assigned yet. An Admin can select workers and check Permanent under Create/Edit Team.</p>}
    @foreach(var worker in Model.PermanentWorkers){
     <div class="mm-permanent-entry">
-     <div><strong>@Model.Name(worker.WorkerId)</strong><p>@worker.Company · @worker.Location</p><small>Assigned @worker.CreatedAtUtc.ToString("dd MMM yyyy")</small></div>
-     @if(Model.CanManagePermanent&&worker.EngineerId==Model.UserId){
+     <div><strong>@Model.Name(worker.WorkerId)</strong><p>@(worker.TeamId is Guid teamId?Model.Teams.FirstOrDefault(t=>t.Id==teamId)?.Name??"Team removed":worker.Company+" · "+worker.Location)</p><small>Assigned @worker.CreatedAtUtc.ToString("dd MMM yyyy")</small></div>
+     @if(worker.TeamId is null&&Model.CanManagePermanent&&worker.EngineerId==Model.UserId){
       <form method="post" action="/manpower/permanent-work/toggle" class="mm-permanent-actions">@Html.AntiForgeryToken()
        <input type="hidden" name="workerId" value="@worker.WorkerId"/>
        <input type="hidden" name="company" value="@worker.Company"/>
@@ -16,7 +16,8 @@
        <input type="hidden" name="active" value="false"/>
        <button class="mm-button secondary" data-mm-confirm-action="Release this permanent worker? Future outside-site bookings will no longer require your approval." type="submit">Remove permanent</button>
       </form>
-     }else if(Model.Admin){<small>Engineer: @Model.Name(worker.EngineerId)</small>}
+     }else if(Model.Admin){<small>Responsible Engineer: @Model.Name(worker.EngineerId) · Change permanent in Edit Team</small>}
+     else if(worker.TeamId is not null){<small>Permanent status is managed by Admin in Edit Team</small>}
     </div>
    }
   </section>
