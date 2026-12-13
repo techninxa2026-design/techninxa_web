@@ -114,14 +114,146 @@
 .mm-notice-form-actions{flex-wrap:wrap}
 @media(max-width:600px){.mm-permanent-entry,.mm-permanent-heading{align-items:stretch;flex-direction:column}.mm-permanent-actions{width:100%}.mm-permanent-actions button{min-height:44px}.mm-permanent-worker-row{align-items:flex-start}}
 
-/* Permanent designation belongs to Create/Edit Team (not work notices). */
-.mm-team-worker-row{display:flex!important;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;padding:.45rem .6rem;border-radius:12px}
-.mm-team-worker-main{display:flex;align-items:center;gap:.5rem;flex:1;min-width:155px;background:transparent!important;border:0!important;padding:.3rem!important;cursor:pointer}
-.mm-team-permanent-label{display:inline-flex;align-items:center;gap:.38rem;padding:.38rem .6rem;border:1px solid #b2d0c6;border-radius:999px;color:#176a5c;font-size:.8rem;font-weight:800;white-space:nowrap;cursor:pointer}
-.mm-team-permanent-label:has(input:checked){background:#e3f5e9;border-color:#176a5c}
-.mm-team-permanent-label:has(input:disabled){opacity:.48;cursor:not-allowed}
-.mm-team-permanent-label input{width:17px;height:17px;accent-color:#176a5c}
-.mm-team-owner{display:grid;gap:.45rem;margin-top:1rem;font-size:.83rem;font-weight:800;color:#184c43}
-.mm-team-owner select{min-height:44px;max-width:100%;border:1px solid #b7cec7;border-radius:11px;background:#fff;padding:.6rem;color:#243f46}
-.mm-team-owner select:focus-visible,.mm-team-permanent-label:focus-within{outline:3px solid #d9a340;outline-offset:2px}
-@media(max-width:600px){.mm-team-worker-row{align-items:flex-start}.mm-team-worker-main{width:100%}.mm-team-permanent-label{margin-left:1.5rem}}
+/* Permanent is a secondary action inside the Team member row.
+   Keep this scoped: notice and generic worker pickers use other layouts. */
+.mm-team-picker{container-type:inline-size}
+.mm-team-picker .mm-checkboxes.mm-picker-options{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:9px;
+  align-content:start;
+}
+.mm-team-picker .mm-team-worker-row.mm-picker-option{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+  min-height:60px!important;
+  padding:9px 10px!important;
+  flex-wrap:nowrap;
+  border-radius:12px!important;
+  background:#fff!important;
+  border:1px solid #dce6ee!important;
+  box-shadow:none;
+}
+.mm-team-picker .mm-team-worker-row.mm-picker-option:hover{
+  background:#fcfdff!important;
+  border-color:#b3c8d8!important;
+  transform:none;
+}
+.mm-team-picker .mm-team-worker-main.mm-check{
+  display:flex!important;
+  flex:1 1 auto;
+  min-width:0!important;
+  width:auto;
+  gap:7px;
+  align-items:center;
+  padding:0!important;
+  border:0!important;
+  background:transparent!important;
+  cursor:pointer;
+}
+.mm-team-picker .mm-team-worker-main input[name="members"]{
+  width:17px;height:17px;flex:none;margin:0;
+}
+.mm-team-picker .mm-team-worker-main .mm-picker-avatar{
+  width:27px;height:27px;border-radius:8px;flex:none;
+}
+.mm-team-picker .mm-team-worker-main .mm-worker-name{
+  display:block;min-width:0;max-width:100%;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  overflow-wrap:normal;font-size:12px;line-height:1.35;font-weight:800;
+  color:#253f56;
+}
+/* Specificity is essential: global .mm-form label uses display:grid,
+   which caused the vertically stacked/floating Permanent pill. */
+.mm-team-picker label.mm-team-permanent-label{
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center;
+  gap:6px;
+  flex:0 0 auto;
+  min-width:104px;
+  max-width:110px;
+  min-height:35px;
+  margin:0!important;
+  padding:7px 9px!important;
+  border:1px solid #dae4ea;
+  border-radius:9px;
+  background:#f4f7fa;
+  color:#617586;
+  font-size:11px;
+  font-weight:800;
+  line-height:1.1;
+  text-align:center;
+  white-space:nowrap;
+  cursor:pointer;
+  opacity:1;
+  box-shadow:none;
+}
+.mm-team-picker .mm-team-permanent-label input[type="checkbox"]{
+  width:16px!important;height:16px!important;
+  flex:0 0 16px;
+  padding:0!important;margin:0!important;
+  accent-color:#176a5c;
+  vertical-align:middle;
+}
+.mm-team-picker label.mm-team-permanent-label:has(input:disabled){
+  opacity:1;
+  cursor:not-allowed;
+  color:#687c8a;
+  background:#f5f7f9;
+  border-color:#dce5eb;
+}
+.mm-team-picker .mm-team-permanent-label input:disabled{opacity:.72}
+.mm-team-picker label.mm-team-permanent-label:has(input:checked){
+  background:#e4f5eb;
+  border-color:#7bbf99;
+  color:#116546;
+}
+.mm-team-picker .mm-team-worker-row.mm-picker-option:has(> .mm-team-worker-main input[name="members"]:checked){
+  border-color:#eeae87!important;
+  background:#fff7f1!important;
+  box-shadow:inset 3px 0 #f36b30;
+}
+.mm-team-picker .mm-team-worker-row.mm-picker-option:has(> .mm-team-permanent-label input:checked){
+  border-color:#81bfa0!important;
+  background:#f2faf6!important;
+  box-shadow:inset 3px 0 #176a5c;
+}
+.mm-team-picker .mm-team-worker-row:has(input:focus-visible){
+  outline:3px solid rgba(217,163,64,.4);
+  outline-offset:2px;
+}
+.mm-team-picker .mm-team-worker-row .mm-permanent-badge{
+  display:inline-block;grid-column:1/-1;justify-self:start;
+  font-size:10px;line-height:1.2;padding:4px 7px;
+  border-radius:7px;background:#e5f3ec;color:#176a5c;
+}
+.mm-team-picker .mm-team-owner{
+  display:grid;gap:.5rem;margin-top:14px;
+  font-size:12px;font-weight:800;color:#26465b;
+}
+.mm-team-picker .mm-team-owner select{
+  min-height:44px;max-width:100%;
+  border:1px solid #bdced8;border-radius:10px;
+  background:#fff;padding:9px 11px;color:#243f56;
+}
+.mm-team-picker .mm-team-owner select:focus-visible,
+.mm-team-picker .mm-team-permanent-label:focus-within{
+  outline:3px solid rgba(217,163,64,.5);outline-offset:2px;
+}
+/* Switch to a full-width row rather than shrinking worker names when
+   this internal picker is narrow, regardless of overall viewport size. */
+@container (max-width:485px){
+  .mm-team-picker .mm-checkboxes.mm-picker-options{grid-template-columns:minmax(0,1fr)}
+  .mm-team-picker .mm-team-worker-row.mm-picker-option{min-height:56px!important}
+  .mm-team-picker label.mm-team-permanent-label{min-width:116px;max-width:none}
+}
+@media(max-width:620px){
+  .mm-team-picker .mm-checkboxes.mm-picker-options{grid-template-columns:minmax(0,1fr)}
+}
+@media(prefers-reduced-motion:reduce){
+  .mm-team-picker .mm-team-worker-row{transition:none!important}
+}
