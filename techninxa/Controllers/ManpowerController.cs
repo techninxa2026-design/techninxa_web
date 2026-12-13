@@ -26,6 +26,7 @@ public sealed partial class ManpowerController : Controller
     private readonly ManpowerSchedulingService scheduling;
     private readonly ManpowerPermanentWorkService permanentWork;
     private readonly ManpowerTeamPermanenceService teamPermanence;
+    private readonly ManpowerGroupTeamService groupTeamService;
     private readonly ILogger<ManpowerController> logger;
 
     public ManpowerController(ManpowerDbContext db, ManpowerPermitReader reader,
@@ -34,6 +35,7 @@ public sealed partial class ManpowerController : Controller
         ManpowerSchedulingService scheduling,
         ManpowerPermanentWorkService permanentWork,
         ManpowerTeamPermanenceService teamPermanence,
+        ManpowerGroupTeamService groupTeamService,
         ILogger<ManpowerController> logger)
     {
         this.db = db;
@@ -44,6 +46,7 @@ public sealed partial class ManpowerController : Controller
         this.scheduling = scheduling;
         this.permanentWork = permanentWork;
         this.teamPermanence = teamPermanence;
+        this.groupTeamService = groupTeamService;
         this.logger = logger;
     }
 
@@ -162,6 +165,7 @@ public sealed partial class ManpowerController : Controller
         p.Assignments=Admin?await db.Assignments.ToListAsync():
             await db.Assignments.Where(a=>a.PersonId==UserId||
                 db.Assignments.Any(m=>m.GroupId==a.GroupId&&m.PersonId==UserId)).ToListAsync();
+        p.GroupTeams=Admin?await db.GroupTeams.AsNoTracking().ToListAsync():[];
         p.Groups=Admin?await db.Groups.Where(g=>!g.IsArchived).OrderBy(g=>g.Name).ToListAsync():
             await db.Groups.Where(g=>!g.IsArchived&&db.Assignments.Any(a=>a.GroupId==g.Id&&a.PersonId==UserId))
                 .OrderBy(g=>g.Name).ToListAsync();
@@ -517,6 +521,7 @@ public sealed partial class ManpowerController : Controller
                 $"{ActorName} created the {team.Name} team.","operations","normal",
                 UserId,ActorName,ct:HttpContext.RequestAborted);
         await db.SaveChangesAsync();
+        await groupTeamService.RefreshTeamAsync(team.Id,UserId,ActorName,HttpContext.RequestAborted);
         await tx.CommitAsync(HttpContext.RequestAborted);
         TempData["Success"]="Team saved with updated permanent-worker assignments.";
         return Back("teams");
@@ -527,6 +532,7 @@ public sealed partial class ManpowerController : Controller
         var t=await db.Teams.FindAsync(id);if(t==null)return NotFound();
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,HttpContext.RequestAborted);
         await teamPermanence.ReleaseForDeletedTeamAsync(id,UserId,HttpContext.RequestAborted);
+        await groupTeamService.RemoveDeletedTeamAsync(id,UserId,ActorName,HttpContext.RequestAborted);
         var members=await db.TeamMembers.Where(x=>x.TeamId==id).Select(x=>x.PersonId).Distinct().ToListAsync();
         db.TeamMembers.RemoveRange(db.TeamMembers.Where(x=>x.TeamId==id));
         var recipients=members.Where(personId=>personId!=UserId)
