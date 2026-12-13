@@ -588,6 +588,8 @@ public sealed partial class ManpowerController : Controller
         if(!new[]{"supervisor","engineer","member"}.Contains(role))return BadRequest("Invalid group role.");
         var group=await db.Groups.SingleOrDefaultAsync(g=>g.Id==groupId&&!g.IsArchived);
         if(group is null)return NotFound();
+        if(await db.GroupTeams.AnyAsync(x=>x.GroupId==groupId))
+            return Conflict("Manage linked teams instead of individual workers.");
         var ids=(personIds??[]).Concat(personId.HasValue?new[]{personId.Value}:Array.Empty<Guid>())
             .Distinct().ToArray();
         if(ids.Length==0)return BadRequest("Choose at least one team member.");
@@ -617,6 +619,8 @@ public sealed partial class ManpowerController : Controller
     [HttpPost("groups/unassign")]
     public async Task<IActionResult> Unassign(Guid groupId,Guid personId) {
         if(!Admin)return Denied();
+        if(await db.GroupTeams.AnyAsync(x=>x.GroupId==groupId))
+            return Conflict("Remove the linked team, not an individual group member.");
         var row=await db.Assignments.SingleOrDefaultAsync(a=>a.GroupId==groupId&&a.PersonId==personId);
         if(row!=null){
             var groupName=await db.Groups.Where(g=>g.Id==groupId).Select(g=>g.Name).FirstOrDefaultAsync()??"the group";
