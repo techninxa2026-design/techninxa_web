@@ -161,10 +161,26 @@ html=get(admin,"/manpower?tab=groups")
 response,_=request(admin,"/manpower/groups/save",(302,),
     {"name":"QA Plant Alpha","description":"Test site",TOKEN:token(html)})
 group_id=urllib.parse.parse_qs(urllib.parse.urlparse(response.headers["Location"]).query)["groupId"][0]
-for person,role in ((sup_id,"supervisor"),(eng_id,"engineer"),(member_id,"member")):
-    html=get(admin,"/manpower?tab=groups&groupId="+group_id)
-    request(admin,"/manpower/groups/assign",(302,),{
-        "groupId":group_id,"personId":person,"role":role,"assignedOn":DATE,TOKEN:token(html)})
+home_team_id=re.search(r'<input name="id" type="hidden" value="([0-9a-f-]+)"/>',get(admin,"/manpower?tab=teams"))
+# Team IDs are also accessible later via the bearer bootstrap; find by name
+# when available, rather than relying on DOM order.
+assert home_team_id is not None
+group_html=get(admin,"/manpower?tab=groups&groupId="+group_id)
+assert 'name="teamIds"' in group_html
+assert "Choose team members" not in group_html
+team_match=re.search(r'<input type="checkbox" name="teamIds" value="([0-9a-f-]+)"/>\\s*<span class="mm-group-team-icon" aria-hidden="true">T</span>\\s*<span><b>QA Work Team</b>',group_html)
+assert team_match, "Expected created team in Group assignment picker"
+home_team_id=team_match.group(1)
+request(admin,"/manpower/groups/teams/save",(302,),{
+    "groupId":group_id,"teamIds":home_team_id,
+    "role":"auto","assignedOn":DATE,TOKEN:token(group_html)})
+group_html=get(admin,"/manpower?tab=groups&groupId="+group_id)
+assert "Teams linked to this group" in group_html
+assert "QA Work Team" in group_html
+assert "Group roles for selected teams" in group_html
+request(admin,"/manpower/groups/assign",(409,),{
+    "groupId":group_id,"personId":member_id,
+    "role":"member","assignedOn":DATE,TOKEN:token(group_html)})
 assert "QA Plant Alpha" in get(sup[3],"/manpower?tab=groups&groupId="+group_id)
 assert "QA Plant Alpha" not in get(outsider[3],"/manpower?tab=groups")
 response,_=request(outsider[3],"/manpower/groups/message",(403,),
@@ -525,6 +541,27 @@ api("PUT",f"/groups/{api_group}/assignments",{"members":[
 api("PUT",f"/groups/{api_group}/assignments",{"members":[
     {"personId":sup_id,"role":"invalid","assignedOn":DATE}
 ]},bearer=admin_token,expected=400)
+# Android sends Team links, not Person IDs; the role-scoped group access
+# projection must still preserve Supervisor and Engineer permissions.
+api("PUT",f"/groups/{api_group}/teams",{"teams":[
+    {"teamId":api_team,"role":"auto","assignedOn":DATE}
+]},bearer=admin_token)
+linked_group=next(g for g in api("GET","/bootstrap",bearer=admin_token)["groups"]
+    if g["id"]==api_group)
+assert linked_group["teamAssignments"]==[{"teamId":api_team,"role":"auto","assignedOn":DATE}]
+assert {r["role"] for r in linked_group["members"]}=={"supervisor","engineer"}
+assert all(not g["teamAssignments"] for g in
+    api("GET","/bootstrap",bearer=sup_token)["groups"])
+api("PUT",f"/groups/{api_group}/assignments",{"members":[]},
+    bearer=admin_token,expected=409)
+api("PUT",f"/groups/{api_group}/teams",{"teams":[
+    {"teamId":api_team,"role":"auto","assignedOn":DATE},
+    {"teamId":api_team,"role":"auto","assignedOn":DATE}
+]},bearer=admin_token,expected=400)
+api("PUT",f"/groups/{api_group}/teams",{"teams":[
+    {"teamId":api_team,"role":"auto","assignedOn":DATE}
+]},bearer=sup_token,expected=403)
+
 assert any(g["id"]==api_group and len(g["members"])==2 for g in
     api("GET","/bootstrap",bearer=admin_token)["groups"])
 assert any(g["id"]==api_group for g in api("GET","/bootstrap",bearer=sup_token)["groups"])
@@ -722,18 +759,23 @@ browser_eng_id=new_worker.group(1)
 team_page=get(admin,"/manpower?tab=teams")
 request(admin,"/manpower/teams/save",(302,),[
     ("name","QA Browser Crew"),("description","Browser role verification"),
-    ("members",browser_eng_id),(TOKEN,token(team_page))])
-for person_id,role in ((browser_eng_id,"engineer"),(member_id,"member")):
-    group_page=get(admin,"/manpower?tab=groups&groupId="+api_group)
-    request(admin,"/manpower/groups/assign",(302,),{
-        "groupId":api_group,"personId":person_id,"role":role,
-        "assignedOn":DATE,TOKEN:token(group_page)})
+    ("members",browser_eng_id),("members",outsider_id),
+    (TOKEN,token(team_page))])
+all_teams=api("GET","/bootstrap",bearer=admin_token)["teams"]
+browser_team_id=next(t["id"] for t in all_teams if t["name"]=="QA Browser Crew")
+api("PUT",f"/groups/{api_group}/teams",{"teams":[
+    {"teamId":api_team,"role":"auto","assignedOn":DATE},
+    {"teamId":browser_team_id,"role":"auto","assignedOn":DATE}
+]},bearer=admin_token)
+assert any(m["personId"]==browser_eng_id and m["role"]=="engineer" for m in
+    next(g for g in api("GET","/bootstrap",bearer=admin_token)["groups"]
+      if g["id"]==api_group)["members"])
 Path("/tmp/cy-manpower-browser-personas.json").write_text(json.dumps({
     "groupId":api_group,
     "accounts":[
       {"role":"supervisor","username":sup[2]},
       {"role":"engineer","username":browser_engineer_username},
-      {"role":"member","username":member[2]},
+      {"role":"member","username":outsider[2]},
     ],
     "password":"SmokePassword#2026",
 }),encoding="utf-8")
