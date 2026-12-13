@@ -275,6 +275,29 @@ def verify_admin_journeys(page):
         worker=first.locator('input[name="members"]')
         flag=first.locator('input[name="permanentMembers"]')
         assert flag.is_disabled(), "Permanent must be disabled until team member selected"
+        # Regression: .mm-form label display:grid formerly stacked the
+        # checkbox above the text in a washed-out, floating vertical pill.
+        metrics=first.evaluate("""row => {
+          const label=row.querySelector('.mm-team-permanent-label');
+          const member=row.querySelector('.mm-team-worker-main');
+          const chip=label.getBoundingClientRect();
+          const person=member.getBoundingClientRect();
+          const checkbox=label.querySelector('input').getBoundingClientRect();
+          return {
+            rowDisplay:getComputedStyle(row).display,
+            chipDisplay:getComputedStyle(label).display,
+            chipHeight:chip.height,
+            chipWidth:chip.width,
+            sameLine:Math.abs(chip.top+chip.height/2-(person.top+person.height/2))<12,
+            checkboxInside:checkbox.top>=chip.top &&
+              checkbox.bottom<=chip.bottom &&
+              checkbox.right<=chip.right,
+            readable:getComputedStyle(label).opacity==='1'
+          };
+        }""")
+        assert metrics["rowDisplay"]=="grid" and metrics["chipDisplay"] in ("flex","inline-flex"), metrics
+        assert metrics["chipHeight"]<=43 and metrics["chipWidth"]>=95, metrics
+        assert metrics["sameLine"] and metrics["checkboxInside"] and metrics["readable"], metrics
         worker.check()
         assert flag.is_enabled()
         flag.check()
