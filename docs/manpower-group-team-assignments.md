@@ -49,7 +49,7 @@ Only Admin can modify group links.
 ## Release and Kali deployment
 
 Deploy web/API + migration first, then publish the signed Flutter
-**v1.4.6+12** APK using the same established production signing key:
+**v1.4.7+13** APK using the same established production signing key:
 
 ```bash
 cd /srv/CYTECH_HOSTING/ASP.NET/cytechbd.com/source
