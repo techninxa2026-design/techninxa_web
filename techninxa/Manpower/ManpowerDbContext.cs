@@ -153,6 +153,8 @@ public sealed class MmAppeal {
 public sealed class MmPermanentWorker {
     [Key] public Guid Id { get; set; } = Guid.NewGuid();
     public Guid WorkerId { get; set; }
+    // Null for legacy site-based ownership, populated for new team-based assignments.
+    public Guid? TeamId { get; set; }
     public Guid EngineerId { get; set; }
     [MaxLength(160)] public string Company { get; set; } = "";
     [MaxLength(250)] public string Location { get; set; } = "";
@@ -382,6 +384,7 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
         b.Entity<MmWorkNotice>().HasIndex(x=>new{x.WorkDate,x.TeamId});
         b.Entity<MmPermanentWorker>().HasIndex(x=>x.WorkerId).IsUnique().HasFilter("[ReleasedAtUtc] IS NULL");
         b.Entity<MmPermanentWorker>().HasIndex(x=>new{x.EngineerId,x.ReleasedAtUtc});
+        b.Entity<MmPermanentWorker>().HasIndex(x=>new{x.TeamId,x.ReleasedAtUtc});
         b.Entity<MmPermanentWorkRequest>().HasIndex(x=>new{x.WorkerId,x.WorkDate,x.Status});
         b.Entity<MmPermanentWorkRequest>().HasIndex(x=>new{x.EngineerId,x.Status,x.RequestedAtUtc});
         b.Entity<MmAppeal>().HasIndex(x=>new{x.MemberId,x.WorkDate,x.CreatedAtUtc});
