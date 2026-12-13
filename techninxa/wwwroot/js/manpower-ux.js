@@ -27,6 +27,17 @@
     const form = picker.closest('form');
 
     const update = () => {
+      // The permanent switch is tied to the same worker's membership check.
+      rows.forEach((row,index) => {
+        const flag=row.querySelector('input[name="permanentMembers"]');
+        if(!flag)return;
+        const chosen=!!boxes[index]?.checked&&!boxes[index]?.disabled;
+        flag.disabled=!chosen;
+        if(!chosen)flag.checked=false;
+      });
+      const permanentFlags=[...picker.querySelectorAll('input[name="permanentMembers"]:checked:not([disabled])')];
+      const owner=picker.querySelector('[data-mm-permanent-engineer]');
+      if(owner)owner.required=permanentFlags.length>0;
       const selected = boxes.filter(box => box.checked).length;
       if (count) count.textContent = selected === 1 ? '1 selected' : selected + ' selected';
       if (feedback) {
@@ -36,6 +47,7 @@
       }
     };
     for (const box of boxes) box.addEventListener('change', update);
+    picker.querySelectorAll('input[name="permanentMembers"]').forEach(flag=>flag.addEventListener('change',update));
     selectVisible?.addEventListener('click', () => {
       for (const row of rows) {
         const box = row.querySelector('input[type="checkbox"]');
@@ -55,6 +67,16 @@
       }
     });
     form?.addEventListener('submit', event => {
+      if(picker.hasAttribute('data-mm-permanent-picker')){
+        const owner=picker.querySelector('[data-mm-permanent-engineer]');
+        if(owner&&owner.required&&!boxes.some(b=>b.checked&&b.value===owner.value)){
+          event.preventDefault();
+          owner.setCustomValidity('Select a responsible Engineer from the checked team members.');
+          owner.reportValidity();
+          owner.addEventListener('change',()=>owner.setCustomValidity(''),{once:true});
+          return;
+        }
+      }
       if (!picker.hasAttribute('data-mm-require-member')) return;
       if (boxes.some(box => box.checked)) return;
       event.preventDefault();
