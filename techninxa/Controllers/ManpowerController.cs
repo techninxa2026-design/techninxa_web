@@ -1,3 +1,4 @@
+using System.Data;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Security.Claims;
@@ -470,9 +471,12 @@ public sealed partial class ManpowerController : Controller
         return Back("accounts");
     }
     [HttpPost("teams/save")]
-    public async Task<IActionResult> SaveTeam(Guid? id,string name,string? description,Guid[]? members){
+    public async Task<IActionResult> SaveTeam(Guid? id,string name,string? description,
+        Guid[]? members,Guid[]? permanentMembers,Guid? permanentEngineerId,
+        bool permanentSelectionProvided=false){
         if(!Admin)return Denied();
         if(string.IsNullOrWhiteSpace(name)||name.Length>140)return BadRequest("Enter a team name.");
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,HttpContext.RequestAborted);
         var team=id!=null?await db.Teams.FindAsync(id.Value):null;
         if(id!=null&&team==null)return NotFound();
         var created=team==null;
@@ -487,6 +491,14 @@ public sealed partial class ManpowerController : Controller
         db.TeamMembers.RemoveRange(current.Where(x=>!users.Contains(x.PersonId)));
         foreach(var member in addedIds)
             db.TeamMembers.Add(new MmTeamMember{TeamId=team.Id,PersonId=member});
+        try {
+            await teamPermanence.SyncAsync(team.Id,users,
+                permanentSelectionProvided?(permanentMembers??[]):null,
+                permanentEngineerId,UserId,HttpContext.RequestAborted);
+        } catch(WorkforceRuleException ex) {
+            TempData["Error"]=ex.Message;
+            return Back("teams");
+        }
         var actorRecipients=addedIds.Where(personId=>personId!=UserId).ToArray();
         if(actorRecipients.Length>0)
             await notifications.EnqueueSystemEventAsync("Added to a team",
@@ -501,12 +513,17 @@ public sealed partial class ManpowerController : Controller
             await notifications.EnqueueForAdminsAsync("New team created",
                 $"{ActorName} created the {team.Name} team.","operations","normal",
                 UserId,ActorName,ct:HttpContext.RequestAborted);
-        await db.SaveChangesAsync();TempData["Success"]="Team saved.";return Back("teams");
+        await db.SaveChangesAsync();
+        await tx.CommitAsync(HttpContext.RequestAborted);
+        TempData["Success"]="Team saved with updated permanent-worker assignments.";
+        return Back("teams");
     }
     [HttpPost("teams/delete")]
     public async Task<IActionResult> DeleteTeam(Guid id) {
         if(!Admin)return Denied();
         var t=await db.Teams.FindAsync(id);if(t==null)return NotFound();
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,HttpContext.RequestAborted);
+        await teamPermanence.ReleaseForDeletedTeamAsync(id,UserId,HttpContext.RequestAborted);
         var members=await db.TeamMembers.Where(x=>x.TeamId==id).Select(x=>x.PersonId).Distinct().ToListAsync();
         db.TeamMembers.RemoveRange(db.TeamMembers.Where(x=>x.TeamId==id));
         var recipients=members.Where(personId=>personId!=UserId)
@@ -514,7 +531,8 @@ public sealed partial class ManpowerController : Controller
         await notifications.EnqueueSystemEventAsync("Team removed",
             $"The {t.Name} team was removed by {ActorName}. Contact an administrator if this changes your work access.",
             "operations","important",UserId,ActorName,recipients,ct:HttpContext.RequestAborted);
-        db.Teams.Remove(t);await db.SaveChangesAsync();return Back("teams");
+        db.Teams.Remove(t);await db.SaveChangesAsync();
+        await tx.CommitAsync(HttpContext.RequestAborted);return Back("teams");
     }
     [HttpPost("groups/save")]
     [RequestSizeLimit(8*1024*1024)]
