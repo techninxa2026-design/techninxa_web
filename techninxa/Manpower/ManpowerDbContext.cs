@@ -46,6 +46,17 @@ public sealed class MmGroup {
     [MaxLength(300)] public string? ImagePath { get; set; }
     public bool IsArchived { get; set; }
 }
+// An Admin attaches whole existing teams to a group. The member roles in
+// MmAssignments are a synchronized authorization projection, not the source.
+[Table("MmGroupTeams")]
+public sealed class MmGroupTeam {
+    [Key] public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid GroupId { get; set; }
+    public Guid TeamId { get; set; }
+    // auto = admin explicitly grants each worker's registered role.
+    [MaxLength(20)] public string Role { get; set; } = "auto";
+    public DateTime AssignedOn { get; set; } = DateTime.Today;
+}
 [Table("MmAssignments")]
 public sealed class MmAssignment {
     [Key] public Guid Id { get; set; } = Guid.NewGuid();
@@ -311,6 +322,7 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
     public DbSet<MmTeamMember> TeamMembers => Set<MmTeamMember>();
     public DbSet<MmGroup> Groups => Set<MmGroup>();
     public DbSet<MmAssignment> Assignments => Set<MmAssignment>();
+    public DbSet<MmGroupTeam> GroupTeams => Set<MmGroupTeam>();
     public DbSet<MmEvent> Events => Set<MmEvent>();
     public DbSet<MmAttendance> Attendance => Set<MmAttendance>();
     public DbSet<MmAttendanceLine> AttendanceLines => Set<MmAttendanceLine>();
@@ -336,6 +348,10 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
         b.Entity<MmTeamMember>().HasOne<MmTeam>().WithMany().HasForeignKey(x=>x.TeamId)
             .OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmTeamMember>().HasOne<MmPerson>().WithMany().HasForeignKey(x=>x.PersonId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmGroupTeam>().HasOne<MmGroup>().WithMany().HasForeignKey(x=>x.GroupId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.Entity<MmGroupTeam>().HasOne<MmTeam>().WithMany().HasForeignKey(x=>x.TeamId)
             .OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmAssignment>().HasOne<MmGroup>().WithMany().HasForeignKey(x=>x.GroupId)
             .OnDelete(DeleteBehavior.Restrict);
@@ -380,6 +396,7 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
         b.Entity<MmPerson>().HasIndex(x=>x.Username).IsUnique();
         b.Entity<MmTeamMember>().HasIndex(x=>new{x.TeamId,x.PersonId}).IsUnique();
         b.Entity<MmAssignment>().HasIndex(x=>new{x.GroupId,x.PersonId}).IsUnique();
+        b.Entity<MmGroupTeam>().HasIndex(x=>new{x.GroupId,x.TeamId}).IsUnique();
         b.Entity<MmWorkNoticeMember>().HasIndex(x=>new{x.NoticeId,x.PersonId}).IsUnique();
         b.Entity<MmWorkNotice>().HasIndex(x=>new{x.WorkDate,x.TeamId});
         b.Entity<MmPermanentWorker>().HasIndex(x=>x.WorkerId).IsUnique().HasFilter("[ReleasedAtUtc] IS NULL");
