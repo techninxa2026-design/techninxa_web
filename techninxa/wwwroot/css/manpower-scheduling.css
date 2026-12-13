@@ -257,3 +257,26 @@
 @media(prefers-reduced-motion:reduce){
   .mm-team-picker .mm-team-worker-row{transition:none!important}
 }
+
+/* Admin Group workspace: choose existing Teams, never individual workers. */
+.mm-team-group-manager{border-color:#dfe7ee}
+.mm-team-group-manager summary{font-size:13px;font-weight:850}
+.mm-group-team-options{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mm-group-team-options .mm-group-team-option{
+  display:flex!important;gap:10px;align-items:center;min-width:0;
+  min-height:66px!important;
+  padding:10px 12px!important;
+  background:#fff;border-radius:12px!important;
+}
+.mm-group-team-options .mm-group-team-option .mm-group-team-icon{
+  display:grid;place-items:center;flex:0 0 30px;height:30px;
+  border-radius:9px;background:#e9f2ee;color:#176a5c;
+  font-size:12px;font-weight:900;
+}
+.mm-group-team-option>b,.mm-group-team-option>span:last-child{min-width:0;flex:1}
+.mm-group-team-option b{display:block;overflow-wrap:anywhere;color:#193b53}
+.mm-group-team-option small{display:block;margin-top:3px;font-size:10px;line-height:1.4;color:#627d8c}
+.mm-group-linked-team{flex-wrap:wrap;gap:12px}
+.mm-group-linked-team>span{min-width:180px;flex:1}
+.mm-group-linked-team form{margin:0}
+@media(max-width:700px){.mm-group-team-options{grid-template-columns:minmax(0,1fr)}}
