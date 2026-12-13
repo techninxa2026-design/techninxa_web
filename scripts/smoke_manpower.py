@@ -689,9 +689,14 @@ with urllib.request.urlopen(req,timeout=30) as result:
     assert result.status==200 and result.headers["Content-Type"].startswith("image/")
     assert len(result.read())>30000
 
-# Approve the new worker only after attendance was published and payroll verified.
+# In a team-linked group, individual assignment is forbidden, even from
+# Users & roles. Add the worker to the source Team to grant group access.
 api("POST",f"/users/{api_new}/assign",{
     "teamId":api_team,"groupId":api_group,"role":"engineer"
+},bearer=admin_token,expected=409)
+api("POST","/teams",{
+    "id":api_team,"name":"API integration crew","description":"API test",
+    "memberIds":[sup_id,eng_id,api_new]
 },bearer=admin_token)
 assigned_boot=api("GET","/bootstrap",bearer=new_token)
 assert any(g["id"]==api_group and any(m["personId"]==api_new and
