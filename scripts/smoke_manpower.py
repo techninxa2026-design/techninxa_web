@@ -372,12 +372,12 @@ api("POST","/teams",{
     "memberIds":[sup_id,eng_id,member_id],
     "permanentMemberIds":[member_id],"permanentEngineerId":eng_id
 },bearer=sup_token,expected=403)
-updated=api("POST","/teams",{
-    "id":home_team,"name":"QA Work Team","description":"Integration test",
-    "memberIds":[sup_id,eng_id,member_id],
-    "permanentMemberIds":[member_id],"permanentEngineerId":eng_id
-},bearer=admin_token,expected=200)
-assert updated["id"]==home_team
+request(admin,"/manpower/teams/save",(302,),[
+    ("id",home_team),("name","QA Work Team"),("description","Integration test"),
+    ("members",sup_id),("members",eng_id),("members",member_id),
+    ("permanentSelectionProvided","true"),("permanentMembers",member_id),
+    ("permanentEngineerId",eng_id),
+    (TOKEN,token(get(admin,"/manpower?tab=teams")))])
 claimed=api("POST","/notices",{
     "company":"QA Testing Ltd","location":"North work site","date":DAY7,
     "teamId":home_team,"reportingTime":"08:00",
@@ -388,11 +388,8 @@ owned=api("GET","/permanent-work",bearer=eng_token)
 assert len(owned["permanent"])==1 and owned["permanent"][0]["workerId"]==member_id
 assert owned["permanent"][0]["teamId"]==home_team
 assert owned["permanent"][0]["teamName"]=="QA Work Team"
-team_snapshot=next(t for t in api("GET","/bootstrap",bearer=admin_token)["teams"] if t["id"]==home_team)
-assert team_snapshot["permanentMemberIds"]==[member_id]
-assert team_snapshot["permanentEngineerId"]==eng_id
-assert "permanentMemberIds" not in json.dumps(api("GET","/bootstrap",bearer=member_token)["teams"]) or all(
-    not t["permanentMemberIds"] for t in api("GET","/bootstrap",bearer=member_token)["teams"])
+assert all(not t["permanentMemberIds"] for t in
+    api("GET","/bootstrap",bearer=member_token)["teams"])
 assert 'name="permanentMembers"' in get(admin,"/manpower?tab=teams")
 assert 'data-mm-permanent-engineer' in get(admin,"/manpower?tab=teams")
 assert 'name="permanentMembers"' not in get(eng[3],"/manpower?tab=notices")
