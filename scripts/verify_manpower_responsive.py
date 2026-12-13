@@ -169,18 +169,18 @@ def verify_admin_journeys(page):
         assert page.locator('#mm-people').is_visible()
         assert not page.locator('#mm-chat').is_visible()
         assert page.locator('#mm-tab-people').get_attribute('aria-selected') == 'true'
-        assign = page.locator('form[action="/manpower/groups/assign"]').first
-        assert assign.count() == 1, "No group assignment editor available"
+        assign = page.locator('form[action="/manpower/groups/teams/save"]').first
+        assert assign.count() == 1, "No group team editor available"
         assign.locator("xpath=..").evaluate("e=>e.open=true")
         picker = assign.locator("[data-mm-member-picker]")
         assert picker.is_visible()
         assert assign.locator("select[multiple]").count() == 0
-        options = picker.locator("input[name=personIds]")
-        assert options.count() > 0, "No team workers available"
+        options = picker.locator("input[name=teamIds]")
+        assert options.count() > 0, "No created teams available"
         options.first.check()
         assert "1 selected" in picker.locator("[data-mm-picker-count]").inner_text()
         query = picker.locator("[data-mm-picker-search]")
-        query.fill("no-such-worker-ever")
+        query.fill("no-such-team-ever")
         assert picker.locator(".mm-picker-option:visible").count() == 0
         assert options.first.is_checked(), "Filtering must not remove selection"
         query.fill("")

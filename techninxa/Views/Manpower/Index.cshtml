@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/><link rel="stylesheet" href="/css/manpower-design.css"/><link rel="stylesheet" href="/css/manpower-ux.css?v=20261202.2"/><link rel="stylesheet" href="/css/manpower-crm.css"/><link rel="stylesheet" href="/css/manpower-modern.css?v=20261202.1"/>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<link rel="stylesheet" href="/css/manpower-inventory.css?v=20261202.2"/>}
 @if(tab=="notifications"){<link rel="stylesheet" href="/css/manpower-notifications.css?v=20261202.1"/>}
-<link rel="stylesheet" href="/css/manpower-scrollbars.css?v=20261203.1"/><link rel="stylesheet" href="/css/manpower-scheduling.css?v=20261213.4"/>
+<link rel="stylesheet" href="/css/manpower-scrollbars.css?v=20261203.1"/><link rel="stylesheet" href="/css/manpower-scheduling.css?v=20261213.5"/>
 @if(tab=="worker-rates"){<link rel="stylesheet" href="/css/manpower-worker-rates.css?v=20261203.1"/>}
 </head>
 <body>
@@ -306,24 +306,47 @@
        <button class="mm-button">Update group</button></form>
       <form action="/manpower/groups/archive" method="post" onsubmit="return confirm('Archive this group? Historic attendance is preserved.')">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@selected.Id"/><button class="mm-button secondary">Archive group</button></form>
      </details>
-     <details class="mm-card"><summary>Assign team members and roles</summary>
-      <form action="/manpower/groups/assign" method="post" class="mm-form">@Html.AntiForgeryToken()
+     <details class="mm-card mm-team-group-manager" open><summary>Assign existing teams to this group</summary>
+      <p class="mm-muted">Choose an existing team, not individual workers. Its active members receive group access automatically. Adding or removing workers in that team keeps group access synchronized.</p>
+      <form action="/manpower/groups/teams/save" method="post" class="mm-form">@Html.AntiForgeryToken()
        <input type="hidden" name="groupId" value="@selected.Id"/>
        <fieldset class="mm-member-picker" data-mm-member-picker data-mm-require-member>
-         <legend>Choose team members</legend>
-         <div class="mm-picker-toolbar"><label class="mm-picker-search">Search workers<input type="search" data-mm-picker-search placeholder="Find a name or username" autocomplete="off"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
-         <div class="mm-checkboxes mm-picker-options">
-          @foreach(var worker in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null&&workerIds.Contains(p.Id))){<label class="mm-check mm-picker-option"><input type="checkbox" name="personIds" value="@worker.Id"/><span><b>@worker.Name</b><small>@worker.Username</small></span></label>}
-         </div>
-         <p class="mm-picker-feedback" data-mm-picker-feedback role="status">Tap each worker to include them. No keyboard shortcuts needed.</p>
-        </fieldset>
-       <label>Role<select name="role"><option value="member">Member</option><option value="engineer">Engineer</option><option value="supervisor">Supervisor</option></select></label>
+        <legend>Select created teams</legend>
+        <div class="mm-picker-toolbar"><label class="mm-picker-search">Find a team<input type="search" data-mm-picker-search placeholder="Search existing teams" autocomplete="off"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
+        <div class="mm-checkboxes mm-picker-options mm-group-team-options">
+         @foreach(var team in Model.Teams){
+          var linked=Model.TeamsInGroup(selected.Id).FirstOrDefault(t=>t.TeamId==team.Id);
+          <label class="mm-check mm-picker-option mm-group-team-option">
+           <input type="checkbox" name="teamIds" value="@team.Id"/>
+           <span class="mm-group-team-icon" aria-hidden="true">T</span>
+           <span><b>@team.Name</b><small>@Model.TeamMembers.Count(m=>m.TeamId==team.Id) registered members@(linked is null?"":" · Linked")</small></span>
+          </label>
+         }
+        </div>
+        @if(!Model.Teams.Any()){<p class="mm-muted">No teams available. Create a team in Teams first.</p>}
+        <p class="mm-picker-feedback" data-mm-picker-feedback role="status">Select one or more teams to add them to this group.</p>
+       </fieldset>
+       <label>Group roles for selected teams<select name="role">
+         <option value="auto">Use each worker's registered role</option>
+         <option value="member">All selected members</option>
+         <option value="engineer">All selected engineers</option>
+         <option value="supervisor">All selected supervisors</option>
+       </select></label>
        <label>Assigned on<input name="assignedOn" type="date" required value="@DateTime.Today.ToString("yyyy-MM-dd")"/></label>
-       <button class="mm-button">Assign member</button></form>
+       <button class="mm-button" type="submit">Add selected teams</button>
+      </form>
       <div class="mm-divider"></div>
-      @foreach(var gm in Model.GroupMembers(selected.Id)){
-       <div class="mm-member-row"><span><b>@Model.Name(gm.PersonId)</b> <small>@gm.Role · @gm.AssignedOn.ToString("dd MMM yyyy")</small></span>
-        <form action="/manpower/groups/unassign" method="post">@Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="personId" value="@gm.PersonId"/><button class="mm-link red-text">Remove</button></form>
+      <h4 class="mm-heading">Teams linked to this group</h4>
+      @if(!Model.TeamsInGroup(selected.Id).Any()){<p class="mm-muted">No teams linked yet. Existing individual assignments are kept until you select teams.</p>}
+      @foreach(var link in Model.TeamsInGroup(selected.Id)){
+       var teamName=Model.Teams.FirstOrDefault(t=>t.Id==link.TeamId)?.Name??"Removed team";
+       <div class="mm-member-row mm-group-linked-team">
+        <span><b>@teamName</b><small>@Model.TeamMembers.Count(m=>m.TeamId==link.TeamId) members · @(link.Role=="auto"?"Registered roles":ManpowerRoles.Label(link.Role)) · @link.AssignedOn.ToString("dd MMM yyyy")</small></span>
+        <form action="/manpower/groups/teams/remove" method="post">@Html.AntiForgeryToken()
+         <input type="hidden" name="groupId" value="@selected.Id"/>
+         <input type="hidden" name="teamId" value="@link.TeamId"/>
+         <button type="submit" class="mm-button secondary small" data-mm-confirm-action="Remove this team and synchronize the group membership?">Remove team</button>
+        </form>
        </div>
       }
      </details>

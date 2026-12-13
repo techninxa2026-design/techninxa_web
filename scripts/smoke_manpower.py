@@ -161,10 +161,22 @@ html=get(admin,"/manpower?tab=groups")
 response,_=request(admin,"/manpower/groups/save",(302,),
     {"name":"QA Plant Alpha","description":"Test site",TOKEN:token(html)})
 group_id=urllib.parse.parse_qs(urllib.parse.urlparse(response.headers["Location"]).query)["groupId"][0]
-for person,role in ((sup_id,"supervisor"),(eng_id,"engineer"),(member_id,"member")):
-    html=get(admin,"/manpower?tab=groups&groupId="+group_id)
-    request(admin,"/manpower/groups/assign",(302,),{
-        "groupId":group_id,"personId":person,"role":role,"assignedOn":DATE,TOKEN:token(html)})
+group_html=get(admin,"/manpower?tab=groups&groupId="+group_id)
+assert 'name="teamIds"' in group_html
+assert "Choose team members" not in group_html
+team_match=re.search(r'<input type="checkbox" name="teamIds" value="([0-9a-f-]+)"/>\s*<span class="mm-group-team-icon" aria-hidden="true">T</span>\s*<span><b>QA Work Team</b>',group_html)
+assert team_match, "Expected created team in Group assignment picker"
+home_team_id=team_match.group(1)
+request(admin,"/manpower/groups/teams/save",(302,),{
+    "groupId":group_id,"teamIds":home_team_id,
+    "role":"auto","assignedOn":DATE,TOKEN:token(group_html)})
+group_html=get(admin,"/manpower?tab=groups&groupId="+group_id)
+assert "Teams linked to this group" in group_html
+assert "QA Work Team" in group_html
+assert "Group roles for selected teams" in group_html
+request(admin,"/manpower/groups/assign",(409,),{
+    "groupId":group_id,"personId":member_id,
+    "role":"member","assignedOn":DATE,TOKEN:token(group_html)})
 assert "QA Plant Alpha" in get(sup[3],"/manpower?tab=groups&groupId="+group_id)
 assert "QA Plant Alpha" not in get(outsider[3],"/manpower?tab=groups")
 response,_=request(outsider[3],"/manpower/groups/message",(403,),
@@ -525,6 +537,27 @@ api("PUT",f"/groups/{api_group}/assignments",{"members":[
 api("PUT",f"/groups/{api_group}/assignments",{"members":[
     {"personId":sup_id,"role":"invalid","assignedOn":DATE}
 ]},bearer=admin_token,expected=400)
+# Android sends Team links, not Person IDs; the role-scoped group access
+# projection must still preserve Supervisor and Engineer permissions.
+api("PUT",f"/groups/{api_group}/teams",{"teams":[
+    {"teamId":api_team,"role":"auto","assignedOn":DATE}
+]},bearer=admin_token)
+linked_group=next(g for g in api("GET","/bootstrap",bearer=admin_token)["groups"]
+    if g["id"]==api_group)
+assert linked_group["teamAssignments"]==[{"teamId":api_team,"role":"auto","assignedOn":DATE}]
+assert {r["role"] for r in linked_group["members"]}=={"supervisor","engineer"}
+assert all(not g["teamAssignments"] for g in
+    api("GET","/bootstrap",bearer=sup_token)["groups"])
+api("PUT",f"/groups/{api_group}/assignments",{"members":[]},
+    bearer=admin_token,expected=409)
+api("PUT",f"/groups/{api_group}/teams",{"teams":[
+    {"teamId":api_team,"role":"auto","assignedOn":DATE},
+    {"teamId":api_team,"role":"auto","assignedOn":DATE}
+]},bearer=admin_token,expected=400)
+api("PUT",f"/groups/{api_group}/teams",{"teams":[
+    {"teamId":api_team,"role":"auto","assignedOn":DATE}
+]},bearer=sup_token,expected=403)
+
 assert any(g["id"]==api_group and len(g["members"])==2 for g in
     api("GET","/bootstrap",bearer=admin_token)["groups"])
 assert any(g["id"]==api_group for g in api("GET","/bootstrap",bearer=sup_token)["groups"])
@@ -656,9 +689,14 @@ with urllib.request.urlopen(req,timeout=30) as result:
     assert result.status==200 and result.headers["Content-Type"].startswith("image/")
     assert len(result.read())>30000
 
-# Approve the new worker only after attendance was published and payroll verified.
+# In a team-linked group, individual assignment is forbidden, even from
+# Users & roles. Add the worker to the source Team to grant group access.
 api("POST",f"/users/{api_new}/assign",{
     "teamId":api_team,"groupId":api_group,"role":"engineer"
+},bearer=admin_token,expected=409)
+api("POST","/teams",{
+    "id":api_team,"name":"API integration crew","description":"API test",
+    "memberIds":[sup_id,eng_id,api_new]
 },bearer=admin_token)
 assigned_boot=api("GET","/bootstrap",bearer=new_token)
 assert any(g["id"]==api_group and any(m["personId"]==api_new and
@@ -719,21 +757,42 @@ new_worker=re.search(
     directory)
 assert new_worker, "Could not locate new test Engineer in Admin accounts"
 browser_eng_id=new_worker.group(1)
+browser_member=client()
+browser_member_username="qa_browser_member_"+random
+browser_member_registration=get(browser_member,"/manpower/register")
+request(browser_member,"/manpower/register",(302,),{
+    "name":"QA Browser Member","username":browser_member_username,
+    "password":"SmokePassword#2026","role":"member",
+    TOKEN:token(browser_member_registration)})
+directory=get(admin,"/manpower?tab=accounts")
+browser_member_row=re.search(
+    r'<input type="hidden" name="id" value="([^"]+)"/><label>Name<input name="name" value="QA Browser Member"',
+    directory)
+assert browser_member_row, "Could not locate new browser Member in Admin accounts"
+browser_member_id=browser_member_row.group(1)
 team_page=get(admin,"/manpower?tab=teams")
 request(admin,"/manpower/teams/save",(302,),[
     ("name","QA Browser Crew"),("description","Browser role verification"),
-    ("members",browser_eng_id),(TOKEN,token(team_page))])
-for person_id,role in ((browser_eng_id,"engineer"),(member_id,"member")):
-    group_page=get(admin,"/manpower?tab=groups&groupId="+api_group)
-    request(admin,"/manpower/groups/assign",(302,),{
-        "groupId":api_group,"personId":person_id,"role":role,
-        "assignedOn":DATE,TOKEN:token(group_page)})
+    ("members",browser_eng_id),("members",browser_member_id),
+    (TOKEN,token(team_page))])
+# The temporary API-Admin token was revoked during the account-delete tests.
+# The corporate Admin web session is still valid; use the Groups form.
+browser_group_page=get(admin,"/manpower?tab=groups&groupId="+api_group)
+browser_team_match=re.search(
+    r'<input type="checkbox" name="teamIds" value="([0-9a-f-]+)"/>\s*<span class="mm-group-team-icon" aria-hidden="true">T</span>\s*<span><b>QA Browser Crew</b>',
+    browser_group_page)
+assert browser_team_match, "New Team must appear in the Group selector"
+request(admin,"/manpower/groups/teams/save",(302,),{
+    "groupId":api_group,"teamIds":browser_team_match.group(1),
+    "role":"auto","assignedOn":DATE,TOKEN:token(browser_group_page)})
+assert "QA Browser Crew" in get(admin,"/manpower?tab=groups&groupId="+api_group)
+assert "QA Browser Engineer" in get(admin,"/manpower?tab=groups&groupId="+api_group)
 Path("/tmp/cy-manpower-browser-personas.json").write_text(json.dumps({
     "groupId":api_group,
     "accounts":[
       {"role":"supervisor","username":sup[2]},
       {"role":"engineer","username":browser_engineer_username},
-      {"role":"member","username":member[2]},
+      {"role":"member","username":browser_member_username},
     ],
     "password":"SmokePassword#2026",
 }),encoding="utf-8")

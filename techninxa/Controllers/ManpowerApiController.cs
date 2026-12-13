@@ -30,6 +30,7 @@ public sealed partial class ManpowerApiController : ControllerBase
     private readonly ManpowerSchedulingService scheduling;
     private readonly ManpowerPermanentWorkService permanentWork;
     private readonly ManpowerTeamPermanenceService teamPermanence;
+    private readonly ManpowerGroupTeamService groupTeamService;
     private readonly ILogger<ManpowerApiController> logger;
 
     public ManpowerApiController(ManpowerDbContext db, ManpowerPermitReader reader,
@@ -38,6 +39,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         ManpowerSchedulingService scheduling,
         ManpowerPermanentWorkService permanentWork,
         ManpowerTeamPermanenceService teamPermanence,
+        ManpowerGroupTeamService groupTeamService,
         ILogger<ManpowerApiController> logger)
     {
         this.db = db;
@@ -48,6 +50,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         this.scheduling = scheduling;
         this.permanentWork = permanentWork;
         this.teamPermanence = teamPermanence;
+        this.groupTeamService = groupTeamService;
         this.logger = logger;
     }
 
@@ -188,6 +191,7 @@ public sealed partial class ManpowerApiController : ControllerBase
             assignments.Where(a=>a.PersonId==actor.Id).Select(a=>a.GroupId)
                 .Where(g=>groupsAll.Any(x=>x.Id==g)).ToHashSet();
         var groupAssignments=assignments.Where(a=>permittedIds.Contains(a.GroupId)).ToList();
+        var groupTeams=admin?await db.GroupTeams.AsNoTracking().ToListAsync(ct):[];
         var groups=groupsAll.Where(g=>permittedIds.Contains(g.Id)).ToList();
         var teamMembersAll=await db.TeamMembers.AsNoTracking().ToListAsync(ct);
         var teamIds=admin?(await db.Teams.AsNoTracking().Select(t=>t.Id).ToListAsync(ct)).ToHashSet():
@@ -251,6 +255,8 @@ public sealed partial class ManpowerApiController : ControllerBase
                     .Select(p=>p.EngineerId.ToString()).FirstOrDefault()}),
             groups=groups.Select(g=>new{id=g.Id.ToString(),g.Name,g.Description,
                 imageUrl=g.ImagePath==null?null:$"/api/v1/manpower/groups/{g.Id}/image",
+                teamAssignments=groupTeams.Where(t=>t.GroupId==g.Id).Select(t=>new{
+                    teamId=t.TeamId.ToString(),role=t.Role,assignedOn=Day(t.AssignedOn)}).ToList(),
                 members=groupAssignments.Where(a=>a.GroupId==g.Id).Select(a=>
                     new{personId=a.PersonId.ToString(),a.Role,assignedOn=Day(a.AssignedOn)})}),
             events=events.Select(e=>new{id=e.Id.ToString(),groupId=e.GroupId.ToString(),
@@ -320,6 +326,7 @@ public sealed partial class ManpowerApiController : ControllerBase
                 $"{actor.Name} created the {team.Name} team.","operations","normal",
                 actor.Id,actor.Name,ct:ct);
         await db.SaveChangesAsync(ct);
+        await groupTeamService.RefreshTeamAsync(team.Id,actor.Id,actor.Name,ct);
         await tx.CommitAsync(ct);
         return Ok(new{id=team.Id.ToString(),message="Team saved with permanent members."});
     }
@@ -331,6 +338,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         var team=await db.Teams.FindAsync([id],ct);if(team==null)return NotFound();
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         await teamPermanence.ReleaseForDeletedTeamAsync(id,actor.Id,ct);
+        await groupTeamService.RemoveDeletedTeamAsync(id,actor.Id,actor.Name,ct);
         var members=await db.TeamMembers.Where(m=>m.TeamId==id).Select(m=>m.PersonId).Distinct().ToListAsync(ct);
         db.TeamMembers.RemoveRange(db.TeamMembers.Where(m=>m.TeamId==id));
         var recipients=members.Where(personId=>personId!=actor.Id)
@@ -385,6 +393,8 @@ public sealed partial class ManpowerApiController : ControllerBase
            input.AssignedOn==default)return BadRequest(new{error="Invalid role or date."});
         var group=await db.Groups.SingleOrDefaultAsync(g=>g.Id==input.GroupId&&!g.IsArchived,ct);
         if(group is null)return NotFound();
+        if(await db.GroupTeams.AnyAsync(t=>t.GroupId==input.GroupId,ct))
+            return Conflict(new{error="Use Group Teams to update this group's membership."});
         var ids=(input.PersonIds??[]).Distinct().ToList();
         if(ids.Count==0)return BadRequest(new{error="Select assigned team members."});
         if(await db.People.CountAsync(p=>ids.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null,ct)!=ids.Count ||
@@ -425,6 +435,8 @@ public sealed partial class ManpowerApiController : ControllerBase
         if(!actor.IsManpowerAdmin)return Forbid();
         var group=await db.Groups.SingleOrDefaultAsync(g=>g.Id==groupId&&!g.IsArchived,ct);
         if(group is null)return NotFound();
+        if(await db.GroupTeams.AnyAsync(t=>t.GroupId==groupId,ct))
+            return Conflict(new{error="Use Group Teams to update this group's membership."});
         var rows=input.Members??[];
         if(rows.Count>500||rows.Select(m=>m.PersonId).Distinct().Count()!=rows.Count ||
            rows.Any(m=>m.Role is not ("supervisor" or "engineer" or "member")||
@@ -473,6 +485,8 @@ public sealed partial class ManpowerApiController : ControllerBase
     {
         var actor=await Current(ct);if(actor==null)return Unauthorized();
         if(!actor.IsManpowerAdmin)return Forbid();
+        if(await db.GroupTeams.AnyAsync(t=>t.GroupId==groupId,ct))
+            return Conflict(new{error="Remove the linked team instead of an individual worker."});
         var row=await db.Assignments.SingleOrDefaultAsync(a=>a.GroupId==groupId&&a.PersonId==personId,ct);
         if(row==null)return NotFound();
         var groupName=await db.Groups.Where(g=>g.Id==groupId).Select(g=>g.Name).FirstOrDefaultAsync(ct)??"the group";
@@ -868,6 +882,8 @@ public sealed partial class ManpowerApiController : ControllerBase
            !await db.Teams.AnyAsync(t=>t.Id==input.TeamId,ct)||
            !await db.Groups.AnyAsync(g=>g.Id==input.GroupId&&!g.IsArchived,ct))
             return BadRequest(new{error="Choose an active user, valid team and group."});
+        if(await db.GroupTeams.AnyAsync(x=>x.GroupId==input.GroupId,ct))
+            return Conflict(new{error="This group uses linked Teams. Manage the Team from Groups rather than assigning an individual worker."});
         await using var tx=await db.Database.BeginTransactionAsync(ct);
         var team=await db.Teams.FindAsync([input.TeamId],ct);
         var group=await db.Groups.FindAsync([input.GroupId],ct);
