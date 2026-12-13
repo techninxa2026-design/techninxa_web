@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/><link rel="stylesheet" href="/css/manpower-design.css"/><link rel="stylesheet" href="/css/manpower-ux.css?v=20261202.2"/><link rel="stylesheet" href="/css/manpower-crm.css"/><link rel="stylesheet" href="/css/manpower-modern.css?v=20261202.1"/>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<link rel="stylesheet" href="/css/manpower-inventory.css?v=20261202.2"/>}
 @if(tab=="notifications"){<link rel="stylesheet" href="/css/manpower-notifications.css?v=20261202.1"/>}
-<link rel="stylesheet" href="/css/manpower-scrollbars.css?v=20261203.1"/><link rel="stylesheet" href="/css/manpower-scheduling.css?v=20261213.1"/>
+<link rel="stylesheet" href="/css/manpower-scrollbars.css?v=20261203.1"/><link rel="stylesheet" href="/css/manpower-scheduling.css?v=20261213.3"/>
 @if(tab=="worker-rates"){<link rel="stylesheet" href="/css/manpower-worker-rates.css?v=20261203.1"/>}
 </head>
 <body>
@@ -399,12 +399,28 @@
      <div class="mm-team-create-grid"><div class="mm-team-fields"><div class="mm-form-section-heading"><span>01</span><div><b>Team details</b><small>Use a recognizable name for the project crew.</small></div></div>
       <label>Team name<input name="name" required maxlength="140" placeholder="e.g. Site Alpha — Electrical Team" autocomplete="off"/></label><label>Description<textarea name="description" maxlength="1000" rows="3" placeholder="Add a short project or location description"></textarea></label>
      </div>
-     <fieldset class="mm-member-picker" data-mm-member-picker><legend>Select registered workers</legend>
+     <input type="hidden" name="permanentSelectionProvided" value="true"/>
+     <fieldset class="mm-member-picker mm-team-picker" data-mm-member-picker data-mm-permanent-picker><legend>Select registered workers</legend>
       <div class="mm-form-section-heading"><span>02</span><div><b>Build your crew</b><small>Choose workers to make them available for group assignments.</small></div></div>
       <div class="mm-picker-toolbar"><label class="mm-picker-search">Search workers<input type="search" data-mm-picker-search placeholder="Search by name"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
       <div class="mm-checkboxes mm-picker-options">
-       @foreach(var p in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null)){<label class="mm-check mm-picker-option"><input type="checkbox" name="members" value="@p.Id"/><span class="mm-picker-avatar" aria-hidden="true">@p.Name[..1].ToUpperInvariant()</span><span class="mm-worker-name">@p.Name</span><span class="mm-picker-check" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-8"/></svg></span></label>}
+       @foreach(var p in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin)){
+        <div class="mm-picker-option mm-team-worker-row">
+         <label class="mm-check mm-team-worker-main"><input type="checkbox" name="members" value="@p.Id"/><span class="mm-picker-avatar" aria-hidden="true">@p.Name[..1].ToUpperInvariant()</span><span class="mm-worker-name">@p.Name</span></label>
+         <label class="mm-team-permanent-label"><input type="checkbox" name="permanentMembers" value="@p.Id" disabled/> Permanent</label>
+         @if(Model.PermanentWorkers.Any(w=>w.WorkerId==p.Id)){<small class="mm-permanent-badge">Already permanent</small>}
+        </div>
+       }
       </div>
+      <label class="mm-team-owner">Responsible Engineer (needed for permanent workers)
+       <select name="permanentEngineerId" data-mm-permanent-engineer>
+        <option value="">Choose an Engineer who is selected for this team</option>
+        @foreach(var eng in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin&&(p.RequestedRole=="engineer"||Model.Assignments.Any(a=>a.PersonId==p.Id&&a.Role=="engineer")))){
+         <option value="@eng.Id">@eng.Name</option>
+        }
+       </select>
+      </label>
+      <p class="mm-muted">Select each team member, then check Permanent beside the worker. The responsible Engineer must approve work requested by other publishers.</p>
      </fieldset></div><div class="mm-team-create-footer"><p>Team membership and group permissions are managed separately.</p><button class="mm-button" type="submit">Create team</button></div>
     </form>
    </details>
@@ -419,9 +435,24 @@
        <form action="/manpower/teams/save" method="post" class="mm-form">@Html.AntiForgeryToken()
         <input type="hidden" name="id" value="@team.Id"/><label>Name<input name="name" value="@team.Name" required/></label>
         <label>Description<textarea name="description">@team.Description</textarea></label>
-        <fieldset class="mm-member-picker" data-mm-member-picker><legend>Team membership</legend>
+        <input type="hidden" name="permanentSelectionProvided" value="true"/>
+        <fieldset class="mm-member-picker mm-team-picker" data-mm-member-picker data-mm-permanent-picker><legend>Team membership and permanent workers</legend>
         <div class="mm-picker-toolbar"><label class="mm-picker-search">Find worker<input type="search" data-mm-picker-search placeholder="Search by name"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite"></span></div>
-        <div class="mm-checkboxes mm-picker-options">@foreach(var person in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null)){<label class="mm-check mm-picker-option"><input type="checkbox" name="members" value="@person.Id" checked="@Model.TeamMembers.Any(m=>m.TeamId==team.Id&&m.PersonId==person.Id)"/><span>@person.Name</span></label>}</div>
+        <div class="mm-checkboxes mm-picker-options">@foreach(var person in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin)){
+         <div class="mm-picker-option mm-team-worker-row">
+          <label class="mm-check mm-team-worker-main"><input type="checkbox" name="members" value="@person.Id" checked="@Model.TeamMembers.Any(m=>m.TeamId==team.Id&&m.PersonId==person.Id)"/><span class="mm-picker-avatar" aria-hidden="true">@person.Name[..1].ToUpperInvariant()</span><span class="mm-worker-name">@person.Name</span></label>
+          <label class="mm-team-permanent-label"><input type="checkbox" name="permanentMembers" value="@person.Id" checked="@Model.TeamPermanent(team.Id).Any(w=>w.WorkerId==person.Id)"/> Permanent</label>
+          @if(Model.PermanentWorkers.Any(w=>w.WorkerId==person.Id&&w.TeamId!=team.Id)){<small class="mm-permanent-badge">Owned by another team</small>}
+         </div>
+        }</div>
+        <label class="mm-team-owner">Responsible Engineer (required for permanent workers)
+         <select name="permanentEngineerId" data-mm-permanent-engineer>
+          <option value="">Choose an Engineer who is selected for this team</option>
+          @foreach(var eng in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin&&(p.RequestedRole=="engineer"||Model.Assignments.Any(a=>a.PersonId==p.Id&&a.Role=="engineer")))){
+           <option value="@eng.Id" selected="@(Model.TeamPermanentEngineer(team.Id)==eng.Id)">@eng.Name</option>
+          }
+         </select>
+        </label>
        </fieldset>
         <button class="mm-button">Save changes</button></form>
        <form action="/manpower/teams/delete" method="post" onsubmit="return confirm('Delete team? Group assignments are not affected.')">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@team.Id"/><button class="mm-button secondary">Delete team</button></form>
@@ -460,8 +491,8 @@
        @if(noticeWorkers.Any()){@foreach(var person in noticeWorkers){
          <div class="mm-permanent-worker-row mm-picker-option">
           <label class="mm-check mm-permanent-member"><input type="checkbox" name="members" value="@person.Id" data-mm-worker-teams="@string.Join(",",Model.TeamMembers.Where(m=>m.PersonId==person.Id&&Model.Teams.Any(t=>t.Id==m.TeamId)).Select(m=>m.TeamId))"/><span class="mm-picker-avatar" aria-hidden="true">@person.Name[..1].ToUpperInvariant()</span><span class="mm-worker-name">@person.Name</span><span class="mm-picker-check" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-8"/></svg></span></label>
-          @if(Model.CanManagePermanent){<label class="mm-permanent-toggle" title="Only an assigned Engineer can create permanent ownership"><input type="checkbox" name="permanentMembers" value="@person.Id" disabled/> Make permanent</label>}
-          @if(Model.PermanentWorkers.Any(p=>p.WorkerId==person.Id)){<small class="mm-permanent-badge">Permanent</small>}
+
+          @if(Model.PermanentWorkers.Any(p=>p.WorkerId==person.Id)){<small class="mm-permanent-badge">Team permanent</small>}
          </div>
         }}
        else{<div class="mm-picker-empty">Add an active worker to a team before publishing a notice.</div>}
