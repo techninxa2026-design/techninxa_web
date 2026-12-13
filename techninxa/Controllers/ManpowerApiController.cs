@@ -1,3 +1,4 @@
+using System.Data;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -256,7 +257,8 @@ public sealed partial class ManpowerApiController : ControllerBase
                 memberIds=noticeMembers.Where(m=>m.NoticeId==n.Id).Select(m=>m.PersonId.ToString())})
         });
     }
-    public sealed record TeamInput(Guid? Id,string Name,string? Description,List<Guid>? MemberIds);
+    public sealed record TeamInput(Guid? Id,string Name,string? Description,List<Guid>? MemberIds,
+        List<Guid>? PermanentMemberIds=null,Guid? PermanentEngineerId=null);
     public sealed record GroupInput(Guid? Id,string Name,string? Description);
     public sealed record AssignmentInput(Guid GroupId,List<Guid> PersonIds,string Role,DateTime AssignedOn);
     public sealed record MessageInput(string Text);
@@ -277,6 +279,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         var members=(input.MemberIds??[]).Distinct().ToList();
         if(await db.People.CountAsync(p=>members.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null,ct)!=members.Count)
             return BadRequest(new{error="All team members must be active workers."});
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         var team=input.Id.HasValue?await db.Teams.FindAsync([input.Id.Value],ct):null;
         if(input.Id.HasValue&&team==null)return NotFound();
         var created=team==null;
@@ -288,6 +291,12 @@ public sealed partial class ManpowerApiController : ControllerBase
         db.TeamMembers.RemoveRange(previous.Where(m=>!members.Contains(m.PersonId)));
         foreach(var member in addedIds)
             db.TeamMembers.Add(new MmTeamMember{TeamId=team.Id,PersonId=member});
+        try {
+            await teamPermanence.SyncAsync(team.Id,members,input.PermanentMemberIds,
+                input.PermanentEngineerId,actor.Id,ct);
+        } catch(WorkforceRuleException ex) {
+            return StatusCode(ex.StatusCode,new{error=ex.Message});
+        }
         var addedRecipients=addedIds.Where(id=>id!=actor.Id).ToArray();
         if(addedRecipients.Length>0)
             await notifications.EnqueueSystemEventAsync("Added to a team",
@@ -303,7 +312,8 @@ public sealed partial class ManpowerApiController : ControllerBase
                 $"{actor.Name} created the {team.Name} team.","operations","normal",
                 actor.Id,actor.Name,ct:ct);
         await db.SaveChangesAsync(ct);
-        return Ok(new{id=team.Id.ToString(),message="Team saved."});
+        await tx.CommitAsync(ct);
+        return Ok(new{id=team.Id.ToString(),message="Team saved with permanent members."});
     }
     [HttpDelete("teams/{id:guid}")]
     public async Task<IActionResult> DeleteTeam(Guid id,CancellationToken ct)
@@ -311,6 +321,8 @@ public sealed partial class ManpowerApiController : ControllerBase
         var actor=await Current(ct);if(actor==null)return Unauthorized();
         if(!actor.IsManpowerAdmin)return Forbid();
         var team=await db.Teams.FindAsync([id],ct);if(team==null)return NotFound();
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        await teamPermanence.ReleaseForDeletedTeamAsync(id,actor.Id,ct);
         var members=await db.TeamMembers.Where(m=>m.TeamId==id).Select(m=>m.PersonId).Distinct().ToListAsync(ct);
         db.TeamMembers.RemoveRange(db.TeamMembers.Where(m=>m.TeamId==id));
         var recipients=members.Where(personId=>personId!=actor.Id)
@@ -318,7 +330,8 @@ public sealed partial class ManpowerApiController : ControllerBase
         await notifications.EnqueueSystemEventAsync("Team removed",
             $"The {team.Name} team was removed by {actor.Name}. Contact an administrator if this changes your work access.",
             "operations","important",actor.Id,actor.Name,recipients,ct:ct);
-        db.Teams.Remove(team);await db.SaveChangesAsync(ct);return NoContent();
+        db.Teams.Remove(team);await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);return NoContent();
     }
     [HttpPost("groups")]
     public async Task<IActionResult> SaveGroup([FromBody] GroupInput input,CancellationToken ct)
