@@ -46,12 +46,17 @@ public sealed partial class ManpowerController {
         if(title.Contains("attendance review") && !Admin)return Back("approvals");
         if(item.GroupId is Guid groupId){
             // Redirect only to active, authorized workspaces.
-            if(!TeamAccess(groupId,item.TeamId)&&!Admin)return Back("notifications");
+            // Group-level assignment notices open the Group's Team directory.
+            // Team-specific events open the authorized Team and its tab.
+            if(item.TeamId is Guid target){
+                if(!TeamAccess(groupId,target)&&!Admin)return Back("notifications");
+            }else if(!Member(groupId)&&!Admin)return Back("notifications");
+            var url=$"/manpower?tab=groups&groupId={groupId:D}";
+            if(item.TeamId is not Guid teamId)return Redirect(url);
             var section=title.Contains("issue")||title.Contains("complaint")?"mm-issues":
                 title.Contains("attendance")?"mm-attendance":
                 title.Contains("notice")?"mm-notices":"mm-chat";
-            var url=$"/manpower?tab=groups&groupId={groupId:D}";
-            if(item.TeamId is Guid teamId)url+=$"&teamId={teamId:D}";
+            url+=$"&teamId={teamId:D}";
             return Redirect(url+"#"+section);
         }
         if(title.Contains("notice")||title.Contains("schedule"))return Back("notices");
