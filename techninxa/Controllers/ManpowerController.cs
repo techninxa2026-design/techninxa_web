@@ -27,6 +27,8 @@ public sealed partial class ManpowerController : Controller
     private readonly ManpowerPermanentWorkService permanentWork;
     private readonly ManpowerTeamPermanenceService teamPermanence;
     private readonly ManpowerGroupTeamService groupTeamService;
+    private readonly ManpowerWorkEventService workEventService;
+    private readonly ManpowerHardDeleteService hardDelete;
     private readonly ILogger<ManpowerController> logger;
 
     public ManpowerController(ManpowerDbContext db, ManpowerPermitReader reader,
@@ -36,6 +38,8 @@ public sealed partial class ManpowerController : Controller
         ManpowerPermanentWorkService permanentWork,
         ManpowerTeamPermanenceService teamPermanence,
         ManpowerGroupTeamService groupTeamService,
+        ManpowerWorkEventService workEventService,
+        ManpowerHardDeleteService hardDelete,
         ILogger<ManpowerController> logger)
     {
         this.db = db;
@@ -47,6 +51,8 @@ public sealed partial class ManpowerController : Controller
         this.permanentWork = permanentWork;
         this.teamPermanence = teamPermanence;
         this.groupTeamService = groupTeamService;
+        this.workEventService = workEventService;
+        this.hardDelete = hardDelete;
         this.logger = logger;
     }
 
