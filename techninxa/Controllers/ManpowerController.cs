@@ -191,6 +191,24 @@ public sealed partial class ManpowerController : Controller
         p.TeamNotices=await db.TeamNotices.AsNoTracking()
             .Where(n=>gids.Contains(n.GroupId))
             .OrderByDescending(n=>n.CreatedAtUtc).Take(500).ToListAsync();
+        // Load only the selected Team's Work Events. SQL document bytes are
+        // intentionally excluded; they are read only via authorized download.
+        if(groupId is Guid selectedGroup && teamId is Guid selectedTeam &&
+            p.GroupTeams.Any(link=>link.GroupId==selectedGroup&&link.TeamId==selectedTeam)){
+            p.WorkEvents=await db.WorkEvents.AsNoTracking()
+                .Where(e=>e.GroupId==selectedGroup&&e.TeamId==selectedTeam)
+                .OrderByDescending(e=>e.StartDate).Take(300)
+                .Select(e=>new MmWorkEvent {
+                    Id=e.Id,GroupId=e.GroupId,TeamId=e.TeamId,Title=e.Title,
+                    Description=e.Description,StartDate=e.StartDate,
+                    PlannedEndDate=e.PlannedEndDate,EndedAtUtc=e.EndedAtUtc,
+                    CreatedAtUtc=e.CreatedAtUtc,CreatedByName=e.CreatedByName,
+                    DocumentName=e.DocumentName
+                }).ToListAsync();
+            var workIds=p.WorkEvents.Select(e=>e.Id).ToArray();
+            p.WorkEventMembers=await db.WorkEventMembers.AsNoTracking()
+                .Where(m=>workIds.Contains(m.WorkEventId)).ToListAsync();
+        }
         p.Attendance=Admin?await db.Attendance.OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc).ToListAsync():
             await db.Attendance.Where(a=>gids.Contains(a.GroupId))
                 .OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc).ToListAsync();
