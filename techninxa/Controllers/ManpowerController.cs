@@ -554,6 +554,7 @@ public sealed partial class ManpowerController : Controller
         var t=await db.Teams.FindAsync(id);if(t==null)return NotFound();
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,HttpContext.RequestAborted);
         await teamPermanence.ReleaseForDeletedTeamAsync(id,UserId,HttpContext.RequestAborted);
+        await hardDelete.DeleteTeamWorkspacesAsync(id,HttpContext.RequestAborted);
         await groupTeamService.RemoveDeletedTeamAsync(id,UserId,ActorName,HttpContext.RequestAborted);
         var members=await db.TeamMembers.Where(x=>x.TeamId==id).Select(x=>x.PersonId).Distinct().ToListAsync();
         db.TeamMembers.RemoveRange(db.TeamMembers.Where(x=>x.TeamId==id));
