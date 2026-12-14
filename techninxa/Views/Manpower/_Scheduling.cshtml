@@ -59,14 +59,14 @@
                     Model.Assignments.Any(a=>a.GroupId==appeal.GroupId&&a.PersonId==Model.UserId&&a.Role=="engineer")){
                     <form method="post" action="/manpower/appeals/engineer" class="mm-appeal-actions">
                         @Html.AntiForgeryToken()<input type="hidden" name="id" value="@appeal.Id"/>
-                        <button type="submit" class="mm-button" name="approve" value="true" data-mm-confirm-action="Approve this appeal at Engineer stage?">Engineer approve</button>
+                        <button type="submit" class="mm-button" name="approve" value="true" data-mm-confirm-action="Approve this appeal at Engineer stage?">Approve</button>
                         <button type="submit" class="mm-button secondary" name="approve" value="false" data-mm-confirm-action="Reject this appeal?">Reject</button>
                     </form>
                 }
                 @if(Model.Admin&&appeal.Status=="pending_admin"){
                     <form method="post" action="/manpower/appeals/admin" class="mm-appeal-actions">
                         @Html.AntiForgeryToken()<input type="hidden" name="id" value="@appeal.Id"/>
-                        <button type="submit" class="mm-button" name="approve" value="true" data-mm-confirm-action="Give final Admin approval?">Admin approve</button>
+                        <button type="submit" class="mm-button" name="approve" value="true" data-mm-confirm-action="Give final Admin approval?">Approve</button>
                         <button type="submit" class="mm-button secondary" name="approve" value="false" data-mm-confirm-action="Reject this appeal at Admin stage?">Reject</button>
                     </form>
                 }
