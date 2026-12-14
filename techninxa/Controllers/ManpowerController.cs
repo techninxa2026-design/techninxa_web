@@ -652,39 +652,39 @@ public sealed partial class ManpowerController : Controller
         return Back("groups",groupId);
     }
     [HttpPost("groups/message")]
-    public async Task<IActionResult> Message(Guid groupId,string text) {
-        if(!Member(groupId))return Denied();
+    public async Task<IActionResult> Message(Guid groupId,Guid? teamId,string text) {
+        if(!TeamAccess(groupId,teamId))return Denied();
         if(string.IsNullOrWhiteSpace(text)||text.Length>3000)return BadRequest("Message must be 1–3000 characters.");
-        var entry=new MmEvent{GroupId=groupId,AuthorId=UserId,Kind="chat",Text=text.Trim()};
+        var entry=new MmEvent{GroupId=groupId,TeamId=teamId,AuthorId=UserId,Kind="chat",Text=text.Trim()};
         db.Events.Add(entry);
         await db.SaveChangesAsync();
         // JavaScript-enhanced CRM chat needs a confirmation from the database.
         // Ordinary form submissions retain the existing redirect behavior.
         if(Request.Headers.Accept.ToString().Contains("application/json",StringComparison.OrdinalIgnoreCase))
             return Json(new{entry.Id,entry.Kind,entry.Text,entry.CreatedAtUtc,Author=ActorName});
-        return Back("groups",groupId);
+        return Back("groups",groupId,teamId);
     }
     [HttpPost("groups/complaint")]
-    public async Task<IActionResult> Complaint(Guid groupId,string text) {
-        if(!Engineer(groupId))return Denied();
+    public async Task<IActionResult> Complaint(Guid groupId,Guid? teamId,string text) {
+        if(!TeamEngineer(groupId,teamId))return Denied();
         if(string.IsNullOrWhiteSpace(text)||text.Length>3000)return BadRequest("Complaint must be 1–3000 characters.");
         var groupName=await db.Groups.Where(g=>g.Id==groupId).Select(g=>g.Name).FirstOrDefaultAsync()??"a group";
-        var c=new MmComplaint{GroupId=groupId,AuthorId=UserId!.Value,Text=text.Trim()};
+        var c=new MmComplaint{GroupId=groupId,TeamId=teamId,AuthorId=UserId!.Value,Text=text.Trim()};
         db.Complaints.Add(c);
-        db.Events.Add(new MmEvent{GroupId=groupId,AuthorId=UserId,Kind="complaint",Text=c.Text,ReferenceId=c.Id});
-        var supervisors=await notifications.GetActiveGroupRecipientIdsAsync(groupId,["supervisor"],UserId,HttpContext.RequestAborted);
+        db.Events.Add(new MmEvent{GroupId=groupId,TeamId=teamId,AuthorId=UserId,Kind="complaint",Text=c.Text,ReferenceId=c.Id});
+        var supervisors=ManpowerTeamWorkspaceAccess.MemberIdsForRole(db,groupId,teamId,"supervisor",UserId);
         var admins=await notifications.GetActiveAdminIdsAsync(UserId,HttpContext.RequestAborted);
         var summary=c.Text.Length>220?c.Text[..220]+"…":c.Text;
         await notifications.EnqueueSystemEventAsync("New issue reported",
             $"{ActorName} reported an issue in {groupName}: {summary}","safety","important",
-            UserId,ActorName,supervisors.Concat(admins),groupId,HttpContext.RequestAborted);
-        await db.SaveChangesAsync();return Back("groups",groupId);
+            UserId,ActorName,supervisors.Concat(admins),groupId,HttpContext.RequestAborted,teamId);
+        await db.SaveChangesAsync();return Back("groups",groupId,teamId);
     }
     [HttpPost("groups/complaint-status")]
-    public async Task<IActionResult> ComplaintStatus(Guid groupId,Guid complaintId,string status) {
-        if(!Supervisor(groupId))return Denied();
+    public async Task<IActionResult> ComplaintStatus(Guid groupId,Guid? teamId,Guid complaintId,string status) {
+        if(!TeamSupervisor(groupId,teamId))return Denied();
         if(!new[]{"Open","Under Review","Resolved"}.Contains(status))return BadRequest();
-        var c=await db.Complaints.SingleOrDefaultAsync(x=>x.Id==complaintId&&x.GroupId==groupId);
+        var c=await db.Complaints.SingleOrDefaultAsync(x=>x.Id==complaintId&&x.GroupId==groupId&&x.TeamId==teamId);
         if(c==null)return NotFound();
         var priorStatus=c.Status;
         c.Status=status;
@@ -692,9 +692,9 @@ public sealed partial class ManpowerController : Controller
             var groupName=await db.Groups.Where(g=>g.Id==groupId).Select(g=>g.Name).FirstOrDefaultAsync()??"your group";
             await notifications.EnqueueSystemEventAsync("Issue status updated",
                 $"Your issue in {groupName} is now {status}.","operations",
-                status=="Resolved"?"important":"normal",UserId,ActorName,[c.AuthorId],groupId,HttpContext.RequestAborted);
+                status=="Resolved"?"important":"normal",UserId,ActorName,[c.AuthorId],groupId,HttpContext.RequestAborted,teamId);
         }
-        await db.SaveChangesAsync();return Back("groups",groupId);
+        await db.SaveChangesAsync();return Back("groups",groupId,teamId);
     }
     [HttpPost("notices/save")]
     public async Task<IActionResult> Notice(string company,string location,DateTime workDate,
