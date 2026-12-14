@@ -27,7 +27,7 @@ public sealed class ManpowerWorkEventService(
         workEvent.CreatedByName,
         memberIds=memberIds.Select(x=>x.ToString()).ToArray(),
         documentName=workEvent.DocumentName,
-        hasDocument=workEvent.DocumentBytes is {Length:>0}
+        hasDocument=!string.IsNullOrWhiteSpace(workEvent.DocumentName)
     };
 
     private static async Task<(string name,string type,byte[] bytes)?> ValidateDocumentAsync(
