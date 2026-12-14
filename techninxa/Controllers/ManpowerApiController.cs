@@ -597,7 +597,13 @@ public sealed partial class ManpowerApiController : ControllerBase
     {
         var actor=await Current(ct);if(actor==null)return Unauthorized();
         if(!NoticePublisher(actor))return Forbid();
+        if(input.GroupId is Guid noticeGroup &&
+            (input.TeamId is not Guid team || !TeamSupervisor(actor,noticeGroup,team)))
+            return Forbid();
         var ids=(input.MemberIds??[]).Distinct().ToList();
+        if(input.GroupId is Guid g && input.TeamId is Guid t &&
+           ids.Except(ManpowerTeamWorkspaceAccess.MemberIds(db,g,t)).Any())
+            return BadRequest(new{error="A group notice can only assign members of its selected Team."});
         if(string.IsNullOrWhiteSpace(input.Company)||input.Company.Length>160||
            string.IsNullOrWhiteSpace(input.Location)||input.Location.Length>250||
            string.IsNullOrWhiteSpace(input.ReportingTime)||input.ReportingTime.Length>20||
@@ -615,7 +621,7 @@ public sealed partial class ManpowerApiController : ControllerBase
             input.Date,ids,(input.PermanentMemberIds??[]).Distinct().ToList(),
             input.Company,input.Location,ct);
         var n=new MmWorkNotice{AuthorId=actor.Id,AuthorName=actor.Name,TeamId=input.TeamId,
-            Company=input.Company.Trim(),Location=input.Location.Trim(),WorkDate=input.Date.Date,
+            GroupId=input.GroupId,Company=input.Company.Trim(),Location=input.Location.Trim(),WorkDate=input.Date.Date,
             ReportingTime=input.ReportingTime.Trim(),Instructions=(input.Instructions??"").Trim()};
         db.WorkNotices.Add(n);
         foreach(var id in ids)db.WorkNoticeMembers.Add(new MmWorkNoticeMember{NoticeId=n.Id,PersonId=id});
@@ -623,7 +629,7 @@ public sealed partial class ManpowerApiController : ControllerBase
             .Concat(await notifications.GetActiveAdminIdsAsync(actor.Id,ct)).Distinct().ToArray();
         await notifications.EnqueueSystemEventAsync("New work notice",
             $"{n.Company} assigned you to {n.Location} on {n.WorkDate:dd MMM yyyy} at {n.ReportingTime}. Open Public notices for the instructions.",
-            "operations","important",actor.Id,actor.Name,recipients,ct:ct);
+            "operations","important",actor.Id,actor.Name,recipients,groupId:input.GroupId,ct:ct,teamId:input.TeamId);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Ok(new{id=n.Id.ToString()});
