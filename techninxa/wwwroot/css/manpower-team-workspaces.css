@@ -1,0 +1,25 @@
+/* Cytech Manpower: Group -> private Team room navigation. */
+.mm-team-directory-header{display:flex;align-items:center;gap:20px;padding:25px;border:1px solid #dfe8ef;background:linear-gradient(120deg,#fff,#f5faf9);border-radius:22px}
+.mm-team-directory-header h2{margin:4px 0;font-size:clamp(1.4rem,2.6vw,2rem);font-weight:800;letter-spacing:-.04em}
+.mm-team-directory-header p{max-width:67ch}
+.mm-team-directory-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:15px;margin:17px 0}
+.mm-team-directory-card{display:flex;flex-direction:column;gap:10px;min-height:210px;padding:20px;border:1px solid #d9e7e5;border-radius:19px;text-decoration:none;color:#153b42;background:linear-gradient(155deg,#fff 65%,#f5faf8);box-shadow:0 6px 20px #163c4210;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+.mm-team-directory-card:hover,.mm-team-directory-card:focus-visible{transform:translateY(-4px);border-color:#176a5c;box-shadow:0 13px 30px #176a5c20;outline-offset:3px}
+.mm-team-directory-card h3{font-size:1.1rem;font-weight:800;letter-spacing:-.02em;margin:0}
+.mm-team-directory-card p{color:#586e77;line-height:1.55;margin:0;flex:1}
+.mm-team-directory-icon{display:inline-grid;place-items:center;width:51px;height:51px;flex:none;border-radius:16px;background:linear-gradient(135deg,#176a5c,#27917c);color:white;font-size:22px;font-weight:800}
+.mm-team-directory-card-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mm-team-entry{color:#176a5c;font-size:.8rem;font-weight:800}
+.mm-team-directory-card-meta{display:flex;flex-wrap:wrap;gap:7px;font-size:.76rem;font-weight:700;color:#176a5c}
+.mm-team-directory-card-meta span{background:#edf6f2;border-radius:20px;padding:6px 9px}
+.mm-team-directory-management{margin-top:20px}
+.mm-team-room-breadcrumb{display:flex;align-items:center;gap:12px;padding:12px 16px;margin:0 0 12px;background:#f0f7f5;border:1px solid #d0e6df;border-radius:13px;font-size:.85rem;color:#3c6560}
+.mm-team-room-breadcrumb a{font-weight:800;color:#176a5c;text-decoration:none}
+.mm-team-room-breadcrumb strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#153c37}
+.mm-team-notice-form{border:1px solid #d5e4df;background:#f7fbf9;border-radius:16px;padding:18px;margin:14px 0 18px}
+.mm-team-notice-item{padding:18px;margin:12px 0;border-radius:15px;border:1px solid #dce9e6;background:#fff}
+.mm-team-notice-item h4{margin:0;font-weight:800;font-size:1rem}
+.mm-team-notice-item time,.mm-team-notice-item small{color:#667e81;font-size:.77rem}
+.mn-open-notification{background:#176a5c!important;color:#fff!important;padding:7px 12px!important;border-radius:9px!important}
+@media(max-width:700px){.mm-team-directory-header{padding:18px;align-items:flex-start;gap:13px}.mm-team-directory-icon{width:43px;height:43px;font-size:18px}.mm-team-directory-grid{grid-template-columns:minmax(0,1fr)}.mm-team-directory-card{min-height:175px}.mm-team-room-breadcrumb{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){.mm-team-directory-card{transition:none}.mm-team-directory-card:hover{transform:none}}
