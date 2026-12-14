@@ -32,7 +32,7 @@ public sealed class ManpowerNotificationService(
     public async Task<int> EnqueueSystemEventAsync(string? title, string? message,
         string category, string priority, Guid? actorId, string actorName,
         IEnumerable<Guid> recipientIds, Guid? groupId = null, CancellationToken ct = default,
-        Guid? teamId = null) {
+        Guid? teamId = null, Guid? workEventId = null) {
         var cleanTitle = (title ?? "").Trim();
         var cleanMessage = (message ?? "").Trim();
         var cleanActorName = string.IsNullOrWhiteSpace(actorName) ? "Cytech Manpower system" : actorName.Trim();
@@ -55,6 +55,7 @@ public sealed class ManpowerNotificationService(
             AudienceType = "system",
             GroupId = groupId,
             TeamId = teamId,
+            WorkEventId = workEventId,
             CreatedById = actorId,
             CreatedByName = cleanActorName[..Math.Min(120, cleanActorName.Length)],
             CreatedAtUtc = DateTime.UtcNow
@@ -69,10 +70,10 @@ public sealed class ManpowerNotificationService(
     public async Task<int> PublishSystemEventAsync(string? title, string? message,
         string category, string priority, Guid? actorId, string actorName,
         IEnumerable<Guid> recipientIds, Guid? groupId = null, CancellationToken ct = default,
-        Guid? teamId = null) {
+        Guid? teamId = null, Guid? workEventId = null) {
         try {
             var count = await EnqueueSystemEventAsync(title, message, category, priority,
-                actorId, actorName, recipientIds, groupId, ct, teamId);
+                actorId, actorName, recipientIds, groupId, ct, teamId, workEventId);
             if (count > 0) await db.SaveChangesAsync(ct);
             return count;
         } catch (OperationCanceledException) when (ct.IsCancellationRequested) {
