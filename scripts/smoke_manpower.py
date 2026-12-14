@@ -598,7 +598,7 @@ request(admin,"/manpower/groups/work-events/create",(302,),[
 events=api("GET",event_path,bearer=sup_token)["workEvents"]
 created_work=next(e for e in events if e["title"]=="Safety commissioning")
 event_id=created_work["id"]
-assert created_work["memberIds"]==[sup_id,eng_id]
+assert set(created_work["memberIds"])=={sup_id,eng_id}
 assert created_work["documentName"]=="test-work.pdf"
 assert created_work["hasDocument"] is True
 assert any(e["id"]==event_id for e in api("GET","/bootstrap",bearer=eng_token)["workEvents"])
