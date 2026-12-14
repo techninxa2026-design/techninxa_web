@@ -792,14 +792,20 @@ assert "QA Browser Engineer" in get(admin,"/manpower?tab=groups&groupId="+api_gr
 # Team isolation: a Supervisor from a different linked Team must not read
 # or publish private chat and issue activity in the Browser crew's workspace.
 other_team=browser_team_match.group(1)
+# Account cleanup deliberately revokes earlier bearer sessions. Reauthenticate
+# active Team members before checking cross-Team authorization.
+fresh_supervisor=api("POST","/auth/login",{
+    "username":sup[2],"password":"SmokePassword#2026"})["token"]
+fresh_engineer=api("POST","/auth/login",{
+    "username":eng[2],"password":"SmokePassword#2026"})["token"]
 api("GET",f"/groups/{api_group}/events?teamId={other_team}",
-    bearer=sup_token,expected=403)
+    bearer=fresh_supervisor,expected=403)
 api("POST",f"/groups/{api_group}/messages",
     {"teamId":other_team,"text":"Cross-team leak attempt"},
-    bearer=sup_token,expected=403)
+    bearer=fresh_supervisor,expected=403)
 api("POST",f"/groups/{api_group}/complaints",
     {"teamId":other_team,"text":"Cross-team issue attempt"},
-    bearer=eng_token,expected=403)
+    bearer=fresh_engineer,expected=403)
 assert "Cross-team leak attempt" not in get(admin,
     "/manpower?tab=groups&groupId="+api_group+"&teamId="+other_team)
 
