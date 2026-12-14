@@ -813,6 +813,8 @@ assert "Cross-team leak attempt" not in get(admin,
 
 Path("/tmp/cy-manpower-browser-personas.json").write_text(json.dumps({
     "groupId":api_group,
+    "teamsByRole":{"supervisor":api_team,
+                   "engineer":other_team,"member":other_team},
     "accounts":[
       {"role":"supervisor","username":sup[2]},
       {"role":"engineer","username":browser_engineer_username},
