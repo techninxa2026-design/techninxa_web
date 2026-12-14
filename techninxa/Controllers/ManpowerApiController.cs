@@ -196,10 +196,21 @@ public sealed partial class ManpowerApiController : ControllerBase
         var permittedIds=admin?groupsAll.Select(g=>g.Id).ToHashSet():
             assignments.Where(a=>a.PersonId==actor.Id).Select(a=>a.GroupId)
                 .Where(g=>groupsAll.Any(x=>x.Id==g)).ToHashSet();
-        var groupAssignments=assignments.Where(a=>permittedIds.Contains(a.GroupId)).ToList();
-        var groupTeams=admin?await db.GroupTeams.AsNoTracking().ToListAsync(ct):[];
-        var groups=groupsAll.Where(g=>permittedIds.Contains(g.Id)).ToList();
+        var groupTeamsAll=await db.GroupTeams.AsNoTracking().ToListAsync(ct);
         var teamMembersAll=await db.TeamMembers.AsNoTracking().ToListAsync(ct);
+        var actorTeamIds=teamMembersAll.Where(t=>t.PersonId==actor.Id).Select(t=>t.TeamId).ToHashSet();
+        var groupTeams=admin?groupTeamsAll:groupTeamsAll
+            .Where(link=>permittedIds.Contains(link.GroupId)&&actorTeamIds.Contains(link.TeamId)).ToList();
+        var groupAssignments=assignments.Where(a=>permittedIds.Contains(a.GroupId)&&
+            (admin||!groupTeamsAll.Any(link=>link.GroupId==a.GroupId)||
+            groupTeams.Any(link=>link.GroupId==a.GroupId&&teamMembersAll.Any(member=>
+                member.TeamId==link.TeamId&&member.PersonId==a.PersonId)))).ToList();
+        var groups=groupsAll.Where(g=>permittedIds.Contains(g.Id)).ToList();
+        bool VisibleTeamRecord(Guid groupId,Guid? teamId) =>
+            admin || groupTeamsAll.Any(link=>link.GroupId==groupId)
+                ? admin || teamId.HasValue&&groupTeams.Any(link=>
+                    link.GroupId==groupId&&link.TeamId==teamId)
+                : teamId is null;
         var teamIds=admin?(await db.Teams.AsNoTracking().Select(t=>t.Id).ToListAsync(ct)).ToHashSet():
             teamMembersAll.Where(t=>t.PersonId==actor.Id).Select(t=>t.TeamId).ToHashSet();
         var teams=await db.Teams.AsNoTracking().Where(t=>teamIds.Contains(t.Id)).ToListAsync(ct);
@@ -209,12 +220,18 @@ public sealed partial class ManpowerApiController : ControllerBase
               .Append(actor.Id).ToHashSet();
         var people=await db.People.AsNoTracking().Where(p=>admin ||
             (p.DeletedAtUtc==null&&visiblePeopleIds!.Contains(p.Id))).ToListAsync(ct);
-        var events=await db.Events.AsNoTracking().Where(e=>permittedIds.Contains(e.GroupId))
-            .OrderByDescending(e=>e.CreatedAtUtc).Take(2000).ToListAsync(ct);
-        var complaints=await db.Complaints.AsNoTracking().Where(c=>permittedIds.Contains(c.GroupId))
-            .OrderByDescending(c=>c.CreatedAtUtc).Take(1000).ToListAsync(ct);
-        var attendance=await db.Attendance.AsNoTracking().Where(a=>admin||permittedIds.Contains(a.GroupId))
-            .OrderByDescending(a=>a.WorkDate).Take(2000).ToListAsync(ct);
+        var events=(await db.Events.AsNoTracking().Where(e=>permittedIds.Contains(e.GroupId))
+            .OrderByDescending(e=>e.CreatedAtUtc).Take(2500).ToListAsync(ct))
+            .Where(e=>VisibleTeamRecord(e.GroupId,e.TeamId)).Take(2000).ToList();
+        var complaints=(await db.Complaints.AsNoTracking().Where(c=>permittedIds.Contains(c.GroupId))
+            .OrderByDescending(c=>c.CreatedAtUtc).Take(1500).ToListAsync(ct))
+            .Where(c=>VisibleTeamRecord(c.GroupId,c.TeamId)).Take(1000).ToList();
+        var attendance=(await db.Attendance.AsNoTracking().Where(a=>admin||permittedIds.Contains(a.GroupId))
+            .OrderByDescending(a=>a.WorkDate).Take(2500).ToListAsync(ct))
+            .Where(a=>VisibleTeamRecord(a.GroupId,a.TeamId)).Take(2000).ToList();
+        var teamNotices=(await db.TeamNotices.AsNoTracking().Where(n=>permittedIds.Contains(n.GroupId))
+            .OrderByDescending(n=>n.CreatedAtUtc).Take(1000).ToListAsync(ct))
+            .Where(n=>VisibleTeamRecord(n.GroupId,n.TeamId)).ToList();
         var attIds=attendance.Select(a=>a.Id).ToHashSet();
         var lines=await db.AttendanceLines.AsNoTracking().Where(a=>attIds.Contains(a.AttendanceId)).ToListAsync(ct);
         var approvals=await db.Approvals.AsNoTracking().Where(a=>attIds.Contains(a.AttendanceId)).ToListAsync(ct);
@@ -236,7 +253,7 @@ public sealed partial class ManpowerApiController : ControllerBase
             var entries=lines.Where(l=>l.AttendanceId==a.Id).ToList();
             var approvalsFor=approvals.Where(x=>x.AttendanceId==a.Id).ToList();
             return new {
-                id=a.Id.ToString(),groupId=a.GroupId.ToString(),groupName=a.GroupName,
+                id=a.Id.ToString(),groupId=a.GroupId.ToString(),teamId=a.TeamId?.ToString(),groupName=a.GroupName,
                 date=Day(a.WorkDate),authorId=a.PublishedById?.ToString()??"",
                 createdAt=Iso(a.PublishedAtUtc),isSuperseded=a.IsSuperseded,
                 present=entries.ToDictionary(l=>l.PersonId.ToString(),l=>l.Present),
@@ -266,13 +283,17 @@ public sealed partial class ManpowerApiController : ControllerBase
                 members=groupAssignments.Where(a=>a.GroupId==g.Id).Select(a=>
                     new{personId=a.PersonId.ToString(),a.Role,assignedOn=Day(a.AssignedOn)})}),
             events=events.Select(e=>new{id=e.Id.ToString(),groupId=e.GroupId.ToString(),
-                e.Kind,authorId=e.AuthorId?.ToString()??"",e.Text,
+                teamId=e.TeamId?.ToString(),e.Kind,authorId=e.AuthorId?.ToString()??"",e.Text,
                 timestamp=Iso(e.CreatedAtUtc),referenceId=e.ReferenceId?.ToString()}),
             attendance=mappedReports,
             complaints=complaints.Select(c=>new{id=c.Id.ToString(),groupId=c.GroupId.ToString(),
-                authorId=c.AuthorId.ToString(),c.Text,c.Status,createdAt=Iso(c.CreatedAtUtc)}),
+                teamId=c.TeamId?.ToString(),authorId=c.AuthorId.ToString(),c.Text,c.Status,createdAt=Iso(c.CreatedAtUtc)}),
+            teamNotices=teamNotices.Select(n=>new{id=n.Id.ToString(),
+                groupId=n.GroupId.ToString(),teamId=n.TeamId.ToString(),
+                authorId=n.AuthorId?.ToString()??"",n.AuthorName,n.Title,n.Text,
+                createdAt=Iso(n.CreatedAtUtc)}),
             workNotices=notices.Select(n=>new{id=n.Id.ToString(),authorId=n.AuthorId?.ToString()??"",
-                teamId=n.TeamId?.ToString(),n.Company,n.Location,date=Day(n.WorkDate),n.ReportingTime,n.Instructions,
+                groupId=n.GroupId?.ToString(),teamId=n.TeamId?.ToString(),n.Company,n.Location,date=Day(n.WorkDate),n.ReportingTime,n.Instructions,
                 createdAt=Iso(n.CreatedAtUtc),
                 memberIds=noticeMembers.Where(m=>m.NoticeId==n.Id).Select(m=>m.PersonId.ToString())})
         });
