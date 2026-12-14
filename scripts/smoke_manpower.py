@@ -167,6 +167,7 @@ assert "Choose team members" not in group_html
 team_match=re.search(r'<input type="checkbox" name="teamIds" value="([0-9a-f-]+)"/>\s*<span class="mm-group-team-icon" aria-hidden="true">T</span>\s*<span><b>QA Work Team</b>',group_html)
 assert team_match, "Expected created team in Group assignment picker"
 home_team_id=team_match.group(1)
+room_url="/manpower?tab=groups&groupId="+group_id+"&teamId="+home_team_id
 request(admin,"/manpower/groups/teams/save",(302,),{
     "groupId":group_id,"teamIds":home_team_id,
     "role":"auto","assignedOn":DATE,TOKEN:token(group_html)})
@@ -182,11 +183,12 @@ assert "QA Plant Alpha" not in get(outsider[3],"/manpower?tab=groups")
 response,_=request(outsider[3],"/manpower/groups/message",(403,),
     {"groupId":group_id,"text":"Illegal post",TOKEN:token(get(outsider[3],"/manpower"))})
 request(member[3],"/manpower/groups/message",(302,),
-    {"groupId":group_id,"text":"Member says hello",TOKEN:token(get(member[3],"/manpower"))})
-assert "Member says hello" in get(sup[3],"/manpower?tab=groups&groupId="+group_id)
+    {"groupId":group_id,"teamId":home_team_id,"text":"Member says hello",TOKEN:token(get(member[3],"/manpower"))})
+assert "Member says hello" in get(sup[3],room_url)
+assert "Member says hello" not in get(sup[3],"/manpower?tab=groups&groupId="+group_id), "Group directory must not leak Team chat"
 request(eng[3],"/manpower/groups/complaint",(302,),
-    {"groupId":group_id,"text":"Replace damaged harness",TOKEN:token(get(eng[3],"/manpower"))})
-assert "Replace damaged harness" in get(admin,"/manpower?tab=groups&groupId="+group_id)
+    {"groupId":group_id,"teamId":home_team_id,"text":"Replace damaged harness",TOKEN:token(get(eng[3],"/manpower"))})
+assert "Replace damaged harness" in get(admin,room_url)
 notice=get(admin,"/manpower?tab=notices")
 request(admin,"/manpower/notices/save",(302,),[
     ("company","QA Testing Ltd"),("location","North work site"),("workDate",DATE),
@@ -197,13 +199,13 @@ assert "QA Testing Ltd" not in get(outsider[3],"/manpower?tab=notices")
 
 image=jpeg_permit()
 assert len(image)>30000, len(image)
-s=get(sup[3],"/manpower?tab=groups&groupId="+group_id)
+s=get(sup[3],room_url)
 response,payload=request(sup[3],"/manpower/attendance/scan",(200,),[
-    ("groupId",group_id),(TOKEN,token(s))],
+    ("groupId",group_id),("teamId",home_team_id),(TOKEN,token(s))],
     [("permit","qa-permit.jpg","image/jpeg",image)])
 assert json.loads(payload)["code"]=="16385",payload
 response,_=request(sup[3],"/manpower/attendance/publish",(302,),[
-    ("groupId",group_id),("workDate",DATE),("confirmedCode","16385"),
+    ("groupId",group_id),("teamId",home_team_id),("workDate",DATE),("confirmedCode","16385"),
     ("present_"+sup_id.replace("-",""),"on"),("hours_"+sup_id.replace("-",""),"8"),
     ("present_"+eng_id.replace("-",""),"on"),("hours_"+eng_id.replace("-",""),"9"),
     ("hours_"+member_id.replace("-",""),"0"),(TOKEN,token(s))],
@@ -228,7 +230,7 @@ assert "2,700.00" in monthly, "8h+9h at 300/hr expected 5,100 BDT gross"
 assert "APPROVED" in monthly
 request(outsider[3],"/manpower/attendance/"+report_id.group(1)+"/permit",(403,))
 # A corrected report for the same group/date supersedes payroll and starts fresh approval.
-latest_page=get(sup[3],"/manpower?tab=groups&groupId="+group_id)
+latest_page=get(sup[3],room_url)
 request(sup[3],"/manpower/attendance/publish",(302,),[
     ("groupId",group_id),("workDate",DATE),("confirmedCode","16385"),
     ("present_"+sup_id.replace("-",""),"on"),("hours_"+sup_id.replace("-",""),"8"),
