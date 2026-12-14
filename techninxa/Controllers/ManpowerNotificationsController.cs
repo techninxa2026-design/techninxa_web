@@ -19,6 +19,45 @@ public sealed partial class ManpowerController {
         return Back("notifications");
     }
 
+    [HttpPost("notifications/open")]
+    public async Task<IActionResult> OpenNotification(Guid notificationId,CancellationToken ct) {
+        ManpowerNotificationInboxItem? item;
+        if(UserId is Guid personId){
+            item=(await notifications.GetInboxAsync(personId,unreadOnly:false,take:200,ct:ct))
+                .FirstOrDefault(n=>n.Id==notificationId);
+            if(item is null)return NotFound();
+            await notifications.MarkReadAsync(personId,notificationId,ct);
+        }else if(SiteAdmin){
+            item=(await notifications.GetAdminActivityInboxAsync(200,ct))
+                .FirstOrDefault(n=>n.Id==notificationId);
+            if(item is null)return NotFound();
+            await notifications.MarkAdminActivityReadAsync(notificationId,ct);
+        }else return Denied();
+        var title=item.Title.ToLowerInvariant();
+        // Only trusted, fixed application destinations; never redirect to user-supplied URLs.
+        if(title.Contains("appeal"))return Back("appeals");
+        if(title.Contains("account")||title.Contains("user registration"))
+            return Back(Admin?"users":"profile");
+        if(title.Contains("worker rate")||title.Contains("hourly rate"))
+            return Back(Admin?"worker-rates":"home");
+        if(title.Contains("inventory")||title.Contains("stock"))
+            return Back(Admin?"inventory":"home");
+        if(title.Contains("attendance review") && !Admin)return Back("approvals");
+        if(item.GroupId is Guid groupId){
+            // Redirect only to active, authorized workspaces.
+            if(!TeamAccess(groupId,item.TeamId)&&!Admin)return Back("notifications");
+            var section=title.Contains("issue")||title.Contains("complaint")?"mm-issues":
+                title.Contains("attendance")?"mm-attendance":
+                title.Contains("notice")?"mm-notices":"mm-chat";
+            var url=$"/manpower?tab=groups&groupId={groupId:D}";
+            if(item.TeamId is Guid teamId)url+=$"&teamId={teamId:D}";
+            return Redirect(url+"#"+section);
+        }
+        if(title.Contains("notice")||title.Contains("schedule"))return Back("notices");
+        if(title.Contains("team")||title.Contains("group"))return Back("groups");
+        return Back("notifications");
+    }
+
     [HttpPost("notifications/read")]
     public async Task<IActionResult> MarkNotificationRead(Guid notificationId,CancellationToken ct) {
         if(UserId is Guid personId) {
