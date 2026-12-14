@@ -593,18 +593,9 @@ public sealed partial class ManpowerController : Controller
         await db.SaveChangesAsync();return Back("groups",g.Id);
     }
     [HttpPost("groups/archive")]
-    public async Task<IActionResult> ArchiveGroup(Guid id) {
-        if(!Admin)return Denied();
-        var group=await db.Groups.FindAsync(id);if(group==null)return NotFound();
-        var recipients=await notifications.GetActiveGroupRecipientIdsAsync(id,excludingPersonId:UserId,
-            ct:HttpContext.RequestAborted);
-        recipients.AddRange(await notifications.GetActiveAdminIdsAsync(UserId,HttpContext.RequestAborted));
-        group.IsArchived=true;
-        await notifications.EnqueueSystemEventAsync("Group archived",
-            $"The {group.Name} workspace was archived by {ActorName}. Contact an administrator if you still need access to its work records.",
-            "operations","important",UserId,ActorName,recipients,id,HttpContext.RequestAborted);
-        await db.SaveChangesAsync();return Back("groups");
-    }
+    public IActionResult ArchiveGroup(Guid id) =>
+        StatusCode(410,"Archiving is disabled. Administrators must use confirmed permanent deletion.");
+
     [HttpPost("groups/assign")]
     public async Task<IActionResult> Assign(Guid groupId,Guid? personId,Guid[]? personIds,string role,DateTime assignedOn) {
         if(!Admin)return Denied();
