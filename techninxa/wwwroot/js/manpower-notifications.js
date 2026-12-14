@@ -44,6 +44,26 @@
     });
   }
 
+  // The entire notification card opens its destination; independent buttons
+  // such as "Mark read" keep their original behavior.
+  document.querySelectorAll('[data-mn-card]').forEach(card => {
+    const open = card.querySelector('form[action="/manpower/notifications/open"]');
+    if (!open) return;
+    card.setAttribute('tabindex', '0');
+    card.setAttribute('role', 'link');
+    card.setAttribute('aria-label', 'Open notification details');
+    card.addEventListener('click', event => {
+      if (event.target.closest('button,form,a,input,textarea,select')) return;
+      open.requestSubmit();
+    });
+    card.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      if (event.target !== card) return;
+      event.preventDefault();
+      open.requestSubmit();
+    });
+  });
+
   const badges = [...document.querySelectorAll('[data-mm-unread-count]')];
   if (!badges.length) return;
   const endpoint = '/manpower/notifications/unread-count';
