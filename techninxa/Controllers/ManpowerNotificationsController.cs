@@ -42,6 +42,7 @@ public sealed partial class ManpowerController {
             return Back(Admin?"worker-rates":"home");
         if(title.Contains("inventory")||title.Contains("stock"))
             return Back(Admin?"inventory":"home");
+        if(title.Contains("work notice"))return Back("notices");
         if(title.Contains("attendance review") && !Admin)return Back("approvals");
         if(item.GroupId is Guid groupId){
             // Redirect only to active, authorized workspaces.
