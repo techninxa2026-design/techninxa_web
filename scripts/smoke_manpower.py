@@ -582,6 +582,45 @@ complaint=api("POST",f"/groups/{api_group}/complaints",
     {"text":"Site safety equipment check","teamId":api_team},bearer=eng_token)["id"]
 api("POST",f"/groups/{api_group}/complaints/{complaint}/status",
     {"status":"Under Review","teamId":api_team},bearer=admin_token)
+# Work Events: create on the selected Team, notify all its users, verify
+# private document access, enforce finishing date and permanently delete.
+event_path=f"/groups/{api_group}/teams/{api_team}/work-events"
+event_url="/manpower?tab=groups&groupId="+api_group+"&teamId="+api_team
+event_form=get(admin,event_url)
+request(admin,"/manpower/groups/work-events/create",(302,),[
+    ("groupId",api_group),("teamId",api_team),
+    ("title","Safety commissioning"),("description","Verify control cabinet"),
+    ("startDate",DATE),("endDate",DATE),
+    ("memberIds",sup_id),("memberIds",eng_id),
+    (TOKEN,token(event_form))
+],files=[("document","test-work.pdf","application/pdf",
+         b"%PDF-1.7\\n1 0 obj<<>>endobj\\n%%EOF")])
+events=api("GET",event_path,bearer=sup_token)["workEvents"]
+created_work=next(e for e in events if e["title"]=="Safety commissioning")
+event_id=created_work["id"]
+assert created_work["memberIds"]==[sup_id,eng_id]
+assert created_work["documentName"]=="test-work.pdf"
+assert created_work["hasDocument"] is True
+assert any(e["id"]==event_id for e in api("GET","/bootstrap",bearer=eng_token)["workEvents"])
+assert "Safety commissioning" in get(sup[3],event_url)
+assert "Safety commissioning" not in get(outsider[3],"/manpower?tab=groups&groupId="+api_group)
+req=urllib.request.Request(BASE+"/api/v1/manpower"+event_path+"/"+event_id+"/document",
+    headers={"Authorization":"Bearer "+eng_token})
+with urllib.request.urlopen(req,timeout=30) as result:
+    assert result.status==200 and result.read().startswith(b"%PDF-")
+api("GET",event_path,bearer=outsider_token,expected=403)
+api("POST",event_path+"/"+event_id+"/end",bearer=eng_token,expected=403)
+assert api("POST",event_path+"/"+event_id+"/end",bearer=sup_token)["message"]
+assert any(e["id"]==event_id and e["endedAt"] for e in
+    api("GET",event_path,bearer=eng_token)["workEvents"])
+api("POST",event_path+"/"+event_id+"/end",bearer=sup_token,expected=400)
+api("DELETE",f"/groups/{api_group}/teams/{api_team}/activity/workevent/{event_id}",
+    bearer=sup_token,expected=403)
+api("DELETE",f"/groups/{api_group}/teams/{api_team}/activity/workevent/{event_id}",
+    bearer=admin_token,expected=204)
+assert all(e["id"]!=event_id for e in api("GET",event_path,bearer=admin_token)["workEvents"])
+api("GET",event_path+"/"+event_id+"/document",bearer=eng_token,expected=404)
+
 notice=api("POST","/notices",{"company":"API Work Ltd","location":"Plant 7",
     "date":DAY1,"reportingTime":"08:30","instructions":"Safety check",
     "teamId":api_team,"memberIds":[sup_id,eng_id]},bearer=admin_token)
