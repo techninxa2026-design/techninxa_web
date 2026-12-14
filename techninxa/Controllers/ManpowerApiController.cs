@@ -238,6 +238,20 @@ public sealed partial class ManpowerApiController : ControllerBase
         var teamNotices=(await db.TeamNotices.AsNoTracking().Where(n=>permittedIds.Contains(n.GroupId))
             .OrderByDescending(n=>n.CreatedAtUtc).Take(1000).ToListAsync(ct))
             .Where(n=>VisibleTeamRecord(n.GroupId,n.TeamId)).ToList();
+        var workEvents=(await db.WorkEvents.AsNoTracking()
+            .Where(e=>permittedIds.Contains(e.GroupId))
+            .OrderByDescending(e=>e.StartDate).Take(1300)
+            .Select(e=>new MmWorkEvent {
+                Id=e.Id,GroupId=e.GroupId,TeamId=e.TeamId,Title=e.Title,
+                Description=e.Description,StartDate=e.StartDate,
+                PlannedEndDate=e.PlannedEndDate,EndedAtUtc=e.EndedAtUtc,
+                CreatedAtUtc=e.CreatedAtUtc,CreatedByName=e.CreatedByName,
+                DocumentName=e.DocumentName
+            }).ToListAsync(ct))
+            .Where(e=>VisibleTeamRecord(e.GroupId,e.TeamId)).Take(1000).ToList();
+        var workEventIds=workEvents.Select(e=>e.Id).ToArray();
+        var workEventMembers=await db.WorkEventMembers.AsNoTracking()
+            .Where(m=>workEventIds.Contains(m.WorkEventId)).ToListAsync(ct);
         var attIds=attendance.Select(a=>a.Id).ToHashSet();
         var lines=await db.AttendanceLines.AsNoTracking().Where(a=>attIds.Contains(a.AttendanceId)).ToListAsync(ct);
         var approvals=await db.Approvals.AsNoTracking().Where(a=>attIds.Contains(a.AttendanceId)).ToListAsync(ct);
@@ -298,6 +312,8 @@ public sealed partial class ManpowerApiController : ControllerBase
                 groupId=n.GroupId.ToString(),teamId=n.TeamId.ToString(),
                 authorId=n.AuthorId?.ToString()??"",n.AuthorName,n.Title,n.Text,
                 createdAt=Iso(n.CreatedAtUtc)}),
+            workEvents=workEvents.Select(e=>ManpowerWorkEventService.Summary(e,
+                workEventMembers.Where(m=>m.WorkEventId==e.Id).Select(m=>m.PersonId))),
             workNotices=notices.Select(n=>new{id=n.Id.ToString(),authorId=n.AuthorId?.ToString()??"",
                 groupId=n.GroupId?.ToString(),teamId=n.TeamId?.ToString(),n.Company,n.Location,date=Day(n.WorkDate),n.ReportingTime,n.Instructions,
                 createdAt=Iso(n.CreatedAtUtc),
