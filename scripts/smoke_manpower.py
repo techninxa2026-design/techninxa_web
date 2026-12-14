@@ -728,8 +728,8 @@ api("GET","/auth/me",bearer=admin_token,expected=401)
 api("POST","/auth/logout",bearer=sup_token,expected=204)
 api("GET","/auth/me",bearer=sup_token,expected=401)
 
-# Group archive does not erase the official financial/permit archive.
-request(admin,"/manpower/groups/archive",(302,),{
+# Old archive endpoint is deliberately disabled: Admin must permanently delete.
+request(admin,"/manpower/groups/archive",(410,),{
     "id":group_id,TOKEN:token(get(admin,"/manpower?tab=groups&groupId="+group_id))})
 assert "QA Plant Alpha" in get(admin,"/manpower?tab=records")
 assert "QA Plant Alpha" in get(admin,"/manpower/print/monthly?month="+DATE[:7])
@@ -743,7 +743,14 @@ assert eng[2] not in html
 api("GET","/auth/me",bearer=eng_token,expected=401)
 archived_payroll=get(admin,"/manpower/print/monthly?month="+DATE[:7])
 assert "QA Engineer" in archived_payroll, "Permanently deleted accounts must retain payroll history."
-assert "QA Engineer" in get(admin,"/manpower?tab=records"), "Historical attendance must survive deletion."
+assert "QA Engineer" in get(admin,"/manpower?tab=records"), "Historical attendance must survive account deletion."
+# When Admin explicitly deletes the Group, its records must actually leave SQL.
+group_delete_html=get(admin,"/manpower?tab=groups&groupId="+group_id)
+request(admin,"/manpower/groups/delete",(302,),{
+    "id":group_id,"confirmation":"QA Plant Alpha",TOKEN:token(group_delete_html)})
+assert "QA Plant Alpha" not in get(admin,"/manpower?tab=records"), "Group was archived rather than permanently removed"
+assert "QA Plant Alpha" not in get(admin,"/manpower/print/monthly?month="+DATE[:7]), "Deleted Group payroll still exists"
+
 # Supply disposable test personas for browser acceptance checks. This file
 # stays only on the CI runner and is never included in an artifact or commit.
 browser_engineer=client()
