@@ -495,6 +495,14 @@
        <input name="groupId" type="hidden" value="@selected.Id"/><input name="teamId" type="hidden" value="@Model.SelectedTeamId"/><input name="complaintId" type="hidden" value="@c.Id"/>
        <select name="status" aria-label="Complaint status for @Model.Name(c.AuthorId)"><option selected="@(c.Status=="Open")">Open</option><option selected="@(c.Status=="Under Review")">Under Review</option><option selected="@(c.Status=="Resolved")">Resolved</option></select><button class="mm-button small">Update status</button>
       </form>}
+      @if(Model.Admin&&Model.SelectedTeamId is Guid){
+       <form class="mm-delete-inline" action="/manpower/groups/activity/delete" method="post"
+             onsubmit="return confirm('Permanently delete this engineering issue and its activity history?')">
+        @Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="teamId" value="@Model.SelectedTeamId"/>
+        <input type="hidden" name="id" value="@c.Id"/><input type="hidden" name="kind" value="issue"/><input type="hidden" name="confirmation" value="DELETE"/>
+        <button class="mm-danger-link" type="submit">Delete issue permanently</button>
+       </form>
+      }
      </article>}
     </section>
     <section id="mm-people" class="mm-card mm-workspace-panel" role="tabpanel" aria-labelledby="mm-tab-people" tabindex="-1">
@@ -511,7 +519,16 @@
        <label>Description<textarea name="description" rows="2" maxlength="1000">@selected.Description</textarea></label>
        <label>Replace image<input name="image" type="file" accept="image/png,image/jpeg,image/webp"/></label>
        <button class="mm-button">Update group</button></form>
-      <form action="/manpower/groups/archive" method="post" onsubmit="return confirm('Archive this group? Historic attendance is preserved.')">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@selected.Id"/><button class="mm-button secondary">Archive group</button></form>
+      <div class="mm-permanent-danger">
+        <strong>Permanent deletion</strong>
+        <p>Irreversibly removes this Group, Team records, chats, Work Events, documents, attendance, Work Permits and linked payroll data. There is no archive or restore.</p>
+        <form action="/manpower/groups/delete" method="post" class="mm-form"
+              onsubmit="return confirm('This PERMANENTLY deletes the Group and linked SQL records. Continue?')">
+         @Html.AntiForgeryToken()<input type="hidden" name="id" value="@selected.Id"/>
+         <label>Type <b>@selected.Name</b> to confirm<input name="confirmation" required autocomplete="off" placeholder="@selected.Name"/></label>
+         <button class="mm-button mm-danger-button" type="submit">Delete Group permanently</button>
+        </form>
+       </div>
      </details>
      <details class="mm-card mm-team-group-manager" open><summary>Assign existing teams to this group</summary>
       <p class="mm-muted">Choose an existing team, not individual workers. Its active members receive group access automatically. Adding or removing workers in that team keeps group access synchronized.</p>
