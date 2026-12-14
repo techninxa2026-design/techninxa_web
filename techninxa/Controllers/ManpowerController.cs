@@ -758,8 +758,8 @@ public sealed partial class ManpowerController : Controller
 
     [HttpPost("attendance/scan")]
     [RequestSizeLimit(22*1024*1024)]
-    public async Task<IActionResult> ScanPreview(Guid groupId,IFormFile? permit,CancellationToken ct){
-        if(!Supervisor(groupId))return Denied();
+    public async Task<IActionResult> ScanPreview(Guid groupId,Guid? teamId,IFormFile? permit,CancellationToken ct){
+        if(!TeamSupervisor(groupId,teamId))return Denied();
         if(permit==null)return BadRequest(new{error="Choose a Work Permit photo first."});
         ManpowerPermitReader.Scan? scan=null;
         try{
@@ -772,14 +772,16 @@ public sealed partial class ManpowerController : Controller
 
     [HttpPost("attendance/publish")]
     [RequestSizeLimit(22*1024*1024)]
-    public async Task<IActionResult> Publish(Guid groupId,DateTime workDate,IFormFile? permit,
+    public async Task<IActionResult> Publish(Guid groupId,Guid? teamId,DateTime workDate,IFormFile? permit,
         string? confirmedCode,CancellationToken cancellationToken) {
-        if(!Supervisor(groupId))return Denied();
+        if(!TeamSupervisor(groupId,teamId))return Denied();
         if(workDate==default||workDate.Date>DateTime.Today.AddDays(14))
             return BadRequest("Invalid work date.");
         var group=await db.Groups.SingleOrDefaultAsync(g=>g.Id==groupId&&!g.IsArchived,cancellationToken);
         if(group==null)return NotFound();
-        var assignments=await db.Assignments.Where(a=>a.GroupId==groupId).ToListAsync(cancellationToken);
+        var teamIds=ManpowerTeamWorkspaceAccess.MemberIds(db,groupId,teamId);
+        var assignments=teamIds.Select(id=>new MmAssignment{GroupId=groupId,PersonId=id,
+            Role=ManpowerTeamWorkspaceAccess.Role(db,groupId,teamId,id,false)}).ToList();
         if(assignments.Count==0)return BadRequest("Assign group members before publishing attendance.");
         if(permit==null)return BadRequest("A clear Work Permit scan is mandatory.");
         ManpowerPermitReader.Scan? scan=null;
@@ -791,11 +793,11 @@ public sealed partial class ManpowerController : Controller
             }
             // A Serializable transaction protects report replacement and approval resets.
             await using var transaction=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,cancellationToken);
-            var previous=await db.Attendance.Where(a=>a.GroupId==groupId&&a.WorkDate==workDate.Date&&!a.IsSuperseded)
+            var previous=await db.Attendance.Where(a=>a.GroupId==groupId&&a.TeamId==teamId&&a.WorkDate==workDate.Date&&!a.IsSuperseded)
                 .ToListAsync(cancellationToken);
             foreach(var old in previous)old.IsSuperseded=true;
             var policy=await db.Settings.FindAsync([1],cancellationToken);
-            var report=new MmAttendance{GroupId=groupId,GroupName=group.Name,PublishedById=UserId,
+            var report=new MmAttendance{GroupId=groupId,TeamId=teamId,GroupName=group.Name,PublishedById=UserId,
                 PublisherName=ActorName,WorkDate=workDate.Date,PermitCode=scan.Code,
                 PermitPhotoPath=scan.PrivateFileName,ScannedAtUtc=scan.ScannedAtUtc,
                 OvertimeMultiplier=policy?.OvertimeMultiplier??1m};
@@ -812,7 +814,7 @@ public sealed partial class ManpowerController : Controller
                 db.AttendanceLines.Add(new MmAttendanceLine{AttendanceId=report.Id,PersonId=person.Id,
                     PersonName=person.Name,Present=isPresent,Hours=hours,RateSnapshot=person.HourlyRate});
             }
-            db.Events.Add(new MmEvent{GroupId=groupId,AuthorId=UserId,Kind="attendance",ReferenceId=report.Id,
+            db.Events.Add(new MmEvent{GroupId=groupId,TeamId=teamId,AuthorId=UserId,Kind="attendance",ReferenceId=report.Id,
                 Text="Official attendance published - PTW "+scan.Code});
             var adminIds=await notifications.GetActiveAdminIdsAsync(UserId,cancellationToken);
             var adminSet=adminIds.ToHashSet();
@@ -822,22 +824,22 @@ public sealed partial class ManpowerController : Controller
                 .Select(a=>a.PersonId).Distinct().ToArray();
             await notifications.EnqueueSystemEventAsync("Attendance published",
                 $"{ActorName} published attendance for {group.Name} on {workDate:dd MMM yyyy}. Open the group workspace to review it.",
-                "operations","normal",UserId,ActorName,otherMembers,groupId,cancellationToken);
+                "operations","normal",UserId,ActorName,otherMembers,groupId,cancellationToken,teamId);
             await notifications.EnqueueSystemEventAsync("Attendance review required",
                 $"Attendance for {group.Name} on {workDate:dd MMM yyyy} is waiting for your engineer review.",
-                "operations","important",UserId,ActorName,engineers,groupId,cancellationToken);
+                "operations","important",UserId,ActorName,engineers,groupId,cancellationToken,teamId);
             await notifications.EnqueueForAdminsAsync("Attendance published for review",
                 $"{ActorName} published attendance for {group.Name} on {workDate:dd MMM yyyy}; assigned engineers can now review it.",
-                "operations","important",UserId,ActorName,groupId,cancellationToken);
+                "operations","important",UserId,ActorName,groupId,cancellationToken,teamId);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             TempData["Success"]="Attendance published with verified Work Permit "+scan.Code+".";
-            return Back("groups",groupId);
+            return Back("groups",groupId,teamId);
         }catch(Exception ex) when(ex is InvalidOperationException or DbUpdateException or IOException) {
             if(scan!=null)reader.Remove(scan.PrivateFileName);
             logger.LogWarning(ex,"Manpower attendance publication failed");
             TempData["Error"]=ex.Message;
-            return Back("groups",groupId);
+            return Back("groups",groupId,teamId);
         }
     }
     [HttpPost("attendance/approve")]
@@ -846,7 +848,7 @@ public sealed partial class ManpowerController : Controller
         if(report==null)return NotFound();
         if(Admin||UserId==null||report.IsSuperseded||report.PublishedById==UserId||
            !await db.Groups.AnyAsync(g=>g.Id==report.GroupId&&!g.IsArchived)||
-           !await db.Assignments.AnyAsync(a=>a.GroupId==report.GroupId&&a.PersonId==UserId&&a.Role=="engineer"))
+           !TeamEngineer(report.GroupId,report.TeamId))
             return Denied();
         await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         await db.Entry(report).ReloadAsync();
@@ -857,12 +859,12 @@ public sealed partial class ManpowerController : Controller
         var groupName=await db.Groups.Where(g=>g.Id==report.GroupId).Select(g=>g.Name).FirstOrDefaultAsync()??report.GroupName;
         var approvalRecipients=new List<Guid>();
         if(report.PublishedById is Guid publisherId)approvalRecipients.Add(publisherId);
-        approvalRecipients.AddRange(await notifications.GetActiveGroupRecipientIdsAsync(
-            report.GroupId,["supervisor"],UserId,HttpContext.RequestAborted));
+        approvalRecipients.AddRange(ManpowerTeamWorkspaceAccess.MemberIdsForRole(
+            db,report.GroupId,report.TeamId,"supervisor",UserId));
         approvalRecipients.AddRange(await notifications.GetActiveAdminIdsAsync(UserId,HttpContext.RequestAborted));
         await notifications.EnqueueSystemEventAsync("Attendance approved",
             $"{ActorName} approved attendance for {groupName} on {report.WorkDate:dd MMM yyyy}.",
-            "operations","normal",UserId,ActorName,approvalRecipients,report.GroupId,HttpContext.RequestAborted);
+            "operations","normal",UserId,ActorName,approvalRecipients,report.GroupId,HttpContext.RequestAborted,report.TeamId);
         try{await db.SaveChangesAsync();await tx.CommitAsync();}
         catch(DbUpdateException){return Conflict("This approval has already been recorded.");}
         TempData["Success"]="Attendance approved. Your name now appears on the official notice.";
@@ -872,7 +874,7 @@ public sealed partial class ManpowerController : Controller
     public async Task<IActionResult> Permit(Guid id){
         var report=await db.Attendance.FindAsync(id);
         if(report==null)return NotFound();
-        if(!Member(report.GroupId))return Denied();
+        if(!TeamAccess(report.GroupId,report.TeamId))return Denied();
         if(string.IsNullOrWhiteSpace(report.PermitPhotoPath))return NotFound();
         var file=reader.Resolve(report.PermitPhotoPath);
         if(!System.IO.File.Exists(file))return NotFound("Permit attachment unavailable.");
@@ -891,13 +893,13 @@ public sealed partial class ManpowerController : Controller
             group.ImagePath.EndsWith(".webp")?"image/webp":"image/jpeg");
     }
     [HttpGet("groups/{id:guid}/events")]
-    public async Task<IActionResult> Events(Guid id,DateTime? since){
-        if(!Member(id))return Denied();
-        var result=await db.Events.Where(e=>e.GroupId==id&&(since==null||e.CreatedAtUtc>=since))
+    public async Task<IActionResult> Events(Guid id,DateTime? since,Guid? teamId){
+        if(!TeamAccess(id,teamId))return Denied();
+        var result=await db.Events.Where(e=>e.GroupId==id&&e.TeamId==teamId&&(since==null||e.CreatedAtUtc>=since))
             .OrderBy(e=>e.CreatedAtUtc).ThenBy(e=>e.Id).Take(300).ToListAsync();
         var authorIds=result.Where(e=>e.AuthorId.HasValue).Select(e=>e.AuthorId!.Value).Distinct().ToArray();
         var names=await db.People.Where(p=>authorIds.Contains(p.Id)).ToDictionaryAsync(p=>p.Id,p=>p.Name);
-        return Json(result.Select(e=>new{e.Id,e.Kind,e.Text,e.ReferenceId,e.CreatedAtUtc,AuthorId=e.AuthorId?.ToString(),
+        return Json(result.Select(e=>new{e.Id,e.Kind,e.Text,e.ReferenceId,e.CreatedAtUtc,TeamId=e.TeamId,AuthorId=e.AuthorId?.ToString(),
             Author=e.AuthorId!=null&&names.TryGetValue(e.AuthorId.Value,out var name)?name:"Cytech Admin"}));
     }
 
