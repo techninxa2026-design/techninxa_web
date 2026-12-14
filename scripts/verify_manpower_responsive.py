@@ -188,7 +188,7 @@ def verify_admin_journeys(page):
         target_team=fixture["teamsByRole"]["supervisor"]
         response=page.goto(BASE + "/manpower?tab=groups&groupId="+group+"&teamId="+target_team)
         assert response.status==200
-        assert page.locator('[role="tablist"] [role="tab"]').count()==5
+        assert page.locator('[role="tablist"] [role="tab"]').count()==6
         assert page.locator('#mm-chat').is_visible()
         assert not page.locator('#mm-attendance').is_visible()
         assert page.locator('#mm-tab-notices').count()==1
