@@ -242,7 +242,17 @@
         </form>
        </div>
       }
-     </details></div>}
+     </details>
+      <details class="mm-card mm-permanent-danger"><summary>Delete this Group permanently</summary>
+       <p>This deletes Team chats, Work Events, attendance and other related SQL records. There is no archive or recovery.</p>
+       <form action="/manpower/groups/delete" method="post" class="mm-form"
+             onsubmit="return confirm('Permanently delete this Group and its SQL data?')">
+        @Html.AntiForgeryToken()<input type="hidden" name="id" value="@selected.Id"/>
+        <label>Type <strong>@selected.Name</strong> to confirm<input name="confirmation" required autocomplete="off" placeholder="@selected.Name"/></label>
+        <button class="mm-button mm-danger-button" type="submit">Delete Group permanently</button>
+       </form>
+      </details>
+     </div>}
     }else{
     var groupEvents=Model.GroupEvents(selected.Id).ToList();
     @if(Model.UsesTeamRooms(selected.Id)){
