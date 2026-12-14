@@ -296,6 +296,14 @@
        <article data-event-id="@ev.Id" data-kind="@ev.Kind" data-author-id="@ev.AuthorId" data-created-at="@ev.CreatedAtUtc.ToString("O",CultureInfo.InvariantCulture)" class="mm-chat-item @(ev.Kind=="chat"?"mm-chat-message":"mm-chat-event") @(mine?"is-mine":"") @(ev.Kind=="attendance"?"mm-notice-item":ev.Kind=="complaint"?"mm-complaint-item":"")">
         <div class="mm-chat-message-meta"><span class="mm-chat-avatar" aria-hidden="true">@Model.Name(ev.AuthorId)[..1].ToUpperInvariant()</span><b>@Model.Name(ev.AuthorId)</b><time datetime="@ev.CreatedAtUtc.ToString("O",CultureInfo.InvariantCulture)">@ev.CreatedAtUtc.ToString("dd MMM · HH:mm",CultureInfo.InvariantCulture) UTC</time>@if(ev.Kind!="chat"){<span class="mm-chat-kind">@(ev.Kind=="attendance"?"Attendance update":"Issue update")</span>}</div>
         <p>@ev.Text</p>
+        @if(Model.Admin&&Model.SelectedTeamId is Guid&&ev.Kind=="chat"){
+         <form class="mm-delete-inline" action="/manpower/groups/activity/delete" method="post"
+               onsubmit="return confirm('Permanently delete this chat message from SQL? This cannot be undone.')">
+          @Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="teamId" value="@Model.SelectedTeamId"/>
+          <input type="hidden" name="id" value="@ev.Id"/><input type="hidden" name="kind" value="chat"/><input type="hidden" name="confirmation" value="DELETE"/>
+          <button class="mm-danger-link" type="submit">Delete permanently</button>
+         </form>
+        }
         @if(ev.Kind=="attendance"&&ev.ReferenceId!=null){
          var matching=Model.Attendance.FirstOrDefault(a=>a.Id==ev.ReferenceId);
          if(matching!=null){
@@ -327,7 +335,15 @@
      }
      @if(!Model.RoomNotices(selected.Id).Any()){<div class="mm-panel-empty"><b>No team notices yet</b><p>Announcements for this Team will appear here.</p></div>}
      @foreach(var notice in Model.RoomNotices(selected.Id).Take(50)){
-      <article class="mm-team-notice-item"><div class="mm-row"><h4>@notice.Title</h4><time datetime="@notice.CreatedAtUtc.ToString("O")">@notice.CreatedAtUtc.ToString("dd MMM yyyy HH:mm") UTC</time></div><p>@notice.Text</p><small>Published by @notice.AuthorName</small></article>
+      <article class="mm-team-notice-item"><div class="mm-row"><h4>@notice.Title</h4><time datetime="@notice.CreatedAtUtc.ToString("O")">@notice.CreatedAtUtc.ToString("dd MMM yyyy HH:mm") UTC</time></div><p>@notice.Text</p><small>Published by @notice.AuthorName</small>
+        @if(Model.Admin&&Model.SelectedTeamId is Guid){
+         <form class="mm-delete-inline" action="/manpower/groups/activity/delete" method="post"
+               onsubmit="return confirm('Permanently delete this Team notice?')">
+          @Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="teamId" value="@Model.SelectedTeamId"/>
+          <input type="hidden" name="id" value="@notice.Id"/><input type="hidden" name="kind" value="notice"/><input type="hidden" name="confirmation" value="DELETE"/>
+          <button class="mm-danger-link" type="submit">Delete permanently</button>
+         </form>
+        }</article>
      }
     </section>
     @if(Model.SelectedTeamId is Guid activeTeamId){
@@ -449,6 +465,14 @@
          @foreach(var l in Model.Members(a)){<tr><td>@l.PersonName</td><td>@(l.Present?"Present":"Absent")</td><td>@l.Hours</td><td>@l.RegularHours</td><td>@l.OvertimeHours</td></tr>}
         </tbody></table></div>
        </details>
+       @if(Model.Admin&&Model.SelectedTeamId is Guid){
+        <form class="mm-delete-inline" action="/manpower/groups/activity/delete" method="post"
+              onsubmit="return confirm('Permanently DELETE attendance, approvals, permit and payroll data from SQL? This cannot be undone.')">
+         @Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="teamId" value="@Model.SelectedTeamId"/>
+         <input type="hidden" name="id" value="@a.Id"/><input type="hidden" name="kind" value="attendance"/><input type="hidden" name="confirmation" value="DELETE"/>
+         <button class="mm-danger-link" type="submit">Delete attendance permanently</button>
+        </form>
+       }
        @if(Model.CanApprove(a)){
         <form action="/manpower/attendance/approve" method="post" onsubmit="return confirm('Have you checked the attendance and Work Permit? Your approval is recorded.')">@Html.AntiForgeryToken()
          <input type="hidden" name="reportId" value="@a.Id"/><button class="mm-button">Approve</button></form>
