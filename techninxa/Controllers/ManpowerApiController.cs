@@ -403,21 +403,12 @@ public sealed partial class ManpowerApiController : ControllerBase
         await db.SaveChangesAsync(ct);return Ok(new{id=group.Id.ToString(),message="Group saved."});
     }
     [HttpPost("groups/{groupId:guid}/archive")]
-    public async Task<IActionResult> ArchiveGroup(Guid groupId,CancellationToken ct)
-    {
+    public async Task<IActionResult> ArchiveGroup(Guid groupId,CancellationToken ct) {
         var actor=await Current(ct);if(actor==null)return Unauthorized();
         if(!actor.IsManpowerAdmin)return Forbid();
-        var g=await db.Groups.FindAsync([groupId],ct);if(g==null)return NotFound();
-        var recipients=await notifications.GetActiveGroupRecipientIdsAsync(groupId,
-            excludingPersonId:actor.Id,ct:ct);
-        recipients.AddRange(await notifications.GetActiveAdminIdsAsync(actor.Id,ct));
-        g.IsArchived=true;
-        await notifications.EnqueueSystemEventAsync("Group archived",
-            $"The {g.Name} workspace was archived by {actor.Name}. Contact an administrator if you still need access to its work records.",
-            "operations","important",actor.Id,actor.Name,recipients,groupId,ct);
-        await db.SaveChangesAsync(ct);
-        return Ok(new{message="Group archived; attendance evidence and payroll retained."});
+        return StatusCode(410,new{error="Archiving is disabled. Use the confirmed permanent Group deletion endpoint."});
     }
+
     [HttpPost("groups/assign")]
     public async Task<IActionResult> Assign([FromBody] AssignmentInput input,CancellationToken ct)
     {
