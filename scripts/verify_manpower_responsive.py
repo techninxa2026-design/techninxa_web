@@ -152,40 +152,50 @@ def verify_admin_journeys(page):
     for width in (390, 1440):
         page.set_viewport_size({"width":width,"height":900})
 
-        # Group assignment must be clickable/touch-friendly, not Ctrl/Cmd
-        # multiple select. Selected worker count survives filtering.
+        # Group first shows Team cards; individual room tabs are not exposed
+        # until a Team has been selected.
         response = page.goto(BASE + "/manpower?tab=groups&groupId=" + group)
         assert response.status == 200
+        assert page.locator(".mm-team-directory-card").count() >= 2
+        assert page.locator('#mm-chat').count()==0, "Group directory leaked Team chat"
         assert page.locator(".mm-group-choice").count() > 0
-        assert page.locator('[role="tablist"] [role="tab"]').count()==4
-        assert page.locator('#mm-chat').is_visible()
-        assert not page.locator('#mm-attendance').is_visible()
         search_groups = page.locator('[data-mm-group-search]')
         search_groups.fill("no-matching-project-zzzz")
         assert page.locator('[data-mm-group-choice]:visible').count()==0
         search_groups.fill("")
         assert page.locator('[data-mm-group-choice]:visible').count()>0
-        page.locator('#mm-tab-people').click()
-        assert page.locator('#mm-people').is_visible()
-        assert not page.locator('#mm-chat').is_visible()
-        assert page.locator('#mm-tab-people').get_attribute('aria-selected') == 'true'
+
+        # Created Team picker remains at Group level, never inside a Team room.
         assign = page.locator('form[action="/manpower/groups/teams/save"]').first
-        assert assign.count() == 1, "No group team editor available"
+        assert assign.count() == 1, "No group Team editor available"
         assign.locator("xpath=..").evaluate("e=>e.open=true")
         picker = assign.locator("[data-mm-member-picker]")
         assert picker.is_visible()
         assert assign.locator("select[multiple]").count() == 0
         options = picker.locator("input[name=teamIds]")
-        assert options.count() > 0, "No created teams available"
+        assert options.count() > 0, "No created Teams available"
         options.first.check()
         assert "1 selected" in picker.locator("[data-mm-picker-count]").inner_text()
         query = picker.locator("[data-mm-picker-search]")
         query.fill("no-such-team-ever")
         assert picker.locator(".mm-picker-option:visible").count() == 0
-        assert options.first.is_checked(), "Filtering must not remove selection"
+        assert options.first.is_checked(), "Filtering must not remove Team selection"
         query.fill("")
         assert picker.locator(".mm-picker-option:visible").count() > 0
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+
+        # Enter an actual Team room and verify the five independent sections.
+        target_team=fixture["teamsByRole"]["supervisor"]
+        response=page.goto(BASE + "/manpower?tab=groups&groupId="+group+"&teamId="+target_team)
+        assert response.status==200
+        assert page.locator('[role="tablist"] [role="tab"]').count()==5
+        assert page.locator('#mm-chat').is_visible()
+        assert not page.locator('#mm-attendance').is_visible()
+        assert page.locator('#mm-tab-notices').count()==1
+        page.locator('#mm-tab-people').click()
+        assert page.locator('#mm-people').is_visible()
+        assert not page.locator('#mm-chat').is_visible()
+        assert page.locator('#mm-tab-people').get_attribute('aria-selected') == 'true'
 
         # Existing complaint status remains selected when editing, rather than
         # misleadingly resetting to Open.
@@ -349,6 +359,10 @@ def verify_role_journeys(browser):
 
             groups=page.goto(BASE+"/manpower?tab=groups&groupId="+group)
             assert groups.status==200
+            assert page.locator(".mm-team-directory-card").count()>0, "No authorized Team rooms"
+            team_id=fixture["teamsByRole"][role]
+            group_room=page.goto(BASE+"/manpower?tab=groups&groupId="+group+"&teamId="+team_id)
+            assert group_room.status==200
             assert page.locator('.mm-chat-compose textarea[name="text"], .mm-chat-compose input[name="text"]').is_visible()
             assert "QA Browser" in page.content() or "API test deployment" in page.content()
             can_publish=page.locator("#mm-attendance-dialog").count()>0
