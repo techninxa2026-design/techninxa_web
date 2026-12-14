@@ -66,8 +66,8 @@ public sealed partial class ManpowerController : Controller
         base.OnActionExecuting(context);
     }
     private IActionResult Denied()=>StatusCode(403,"You do not have permission for this action.");
-    private IActionResult Back(string tab="home",Guid? groupId=null)=>
-        RedirectToAction("Index",new{tab,groupId});
+    private IActionResult Back(string tab="home",Guid? groupId=null,Guid? teamId=null)=>
+        RedirectToAction("Index",new{tab,groupId,teamId});
     private bool Member(Guid group)=>Admin||UserId!=null&&db.Groups.Any(g=>g.Id==group&&!g.IsArchived)&&
         db.Assignments.Any(a=>a.GroupId==group&&a.PersonId==UserId);
     private string Role(Guid group)=>Admin?"admin":db.Assignments.Where(a=>a.GroupId==group&&a.PersonId==UserId)
@@ -75,6 +75,12 @@ public sealed partial class ManpowerController : Controller
     private bool Supervisor(Guid group)=>Admin||Member(group)&&Role(group)=="supervisor";
     private bool Engineer(Guid group)=>!Admin&&Member(group)&&Role(group)=="engineer";
     private bool NoticePublisher()=>scheduling.CanPublishNotice(UserId,Admin);
+    private bool TeamAccess(Guid groupId,Guid? teamId) =>
+        ManpowerTeamWorkspaceAccess.CanEnter(db,groupId,teamId,UserId,Admin);
+    private bool TeamSupervisor(Guid groupId,Guid? teamId) =>
+        ManpowerTeamWorkspaceAccess.CanPublish(db,groupId,teamId,UserId,Admin);
+    private bool TeamEngineer(Guid groupId,Guid? teamId) =>
+        ManpowerTeamWorkspaceAccess.CanRaiseIssue(db,groupId,teamId,UserId,Admin);
 
     [HttpGet("login")]
     public IActionResult Login()=>SignedIn?RedirectToAction("Index"):View("Login");
@@ -137,7 +143,7 @@ public sealed partial class ManpowerController : Controller
     public async Task<IActionResult> Index(string tab="home",Guid? groupId=null,DateTime? date=null,
         string? q=null,string? month=null,bool archived=false,Guid? editItem=null,string? inventorySearch=null,
         Guid? supplierId=null,string? supplierSearch=null,string? supplierStockFilter=null,
-        string? supplierProductSearch=null,string? supplierProductFilter=null) {
+        string? supplierProductSearch=null,string? supplierProductFilter=null,Guid? teamId=null) {
         if(!SignedIn)return RedirectToAction("Login");
         if(string.Equals(tab,"availability",StringComparison.OrdinalIgnoreCase) &&
             !scheduling.CanViewAvailability(UserId,Admin))return Denied();
@@ -145,14 +151,14 @@ public sealed partial class ManpowerController : Controller
             string.Equals(tab,"suppliers",StringComparison.OrdinalIgnoreCase)||
             string.Equals(tab,"worker-rates",StringComparison.OrdinalIgnoreCase))&&!Admin)return Denied();
         var page=await LoadPage(tab,groupId,date,q,month,archived,editItem,inventorySearch,
-            supplierId,supplierSearch,supplierStockFilter,supplierProductSearch,supplierProductFilter);
+            supplierId,supplierSearch,supplierStockFilter,supplierProductSearch,supplierProductFilter,teamId);
         return View("Index",page);
     }
     private async Task<ManpowerPage> LoadPage(string tab,Guid? groupId,DateTime? date,string? query,string? month,
         bool archived=false,Guid? editItem=null,string? inventorySearch=null,Guid? supplierId=null,
         string? supplierSearch=null,string? supplierStockFilter=null,string? supplierProductSearch=null,
-        string? supplierProductFilter=null) {
-        var p=new ManpowerPage{Admin=Admin,SiteAdmin=SiteAdmin,UserId=UserId,Tab=(tab??"home").ToLowerInvariant(),SelectedGroupId=groupId,
+        string? supplierProductFilter=null,Guid? teamId=null) {
+        var p=new ManpowerPage{Admin=Admin,SiteAdmin=SiteAdmin,UserId=UserId,Tab=(tab??"home").ToLowerInvariant(),SelectedGroupId=groupId,SelectedTeamId=teamId,
             Date=(date??DateTime.Today).Date,Search=query??"",InventoryArchivedView=archived,
             EditInventoryItemId=editItem,InventorySearch=inventorySearch??"",
             SupplierSearch=supplierSearch??"",SupplierStockFilter=NormalizeSupplierFilter(supplierStockFilter),
@@ -165,7 +171,10 @@ public sealed partial class ManpowerController : Controller
         p.Assignments=Admin?await db.Assignments.ToListAsync():
             await db.Assignments.Where(a=>a.PersonId==UserId||
                 db.Assignments.Any(m=>m.GroupId==a.GroupId&&m.PersonId==UserId)).ToListAsync();
-        p.GroupTeams=Admin?await db.GroupTeams.AsNoTracking().ToListAsync():[];
+        p.GroupTeams=Admin?await db.GroupTeams.AsNoTracking().ToListAsync():
+            await db.GroupTeams.AsNoTracking().Where(link=>
+                db.TeamMembers.Any(member=>member.TeamId==link.TeamId&&member.PersonId==UserId))
+                .ToListAsync();
         p.Groups=Admin?await db.Groups.Where(g=>!g.IsArchived).OrderBy(g=>g.Name).ToListAsync():
             await db.Groups.Where(g=>!g.IsArchived&&db.Assignments.Any(a=>a.GroupId==g.Id&&a.PersonId==UserId))
                 .OrderBy(g=>g.Name).ToListAsync();
@@ -173,6 +182,9 @@ public sealed partial class ManpowerController : Controller
         p.Events=await db.Events.Where(e=>gids.Contains(e.GroupId)).OrderByDescending(e=>e.CreatedAtUtc).Take(500).ToListAsync();
         p.Complaints=await db.Complaints.Where(e=>gids.Contains(e.GroupId))
             .OrderByDescending(e=>e.CreatedAtUtc).Take(500).ToListAsync();
+        p.TeamNotices=await db.TeamNotices.AsNoTracking()
+            .Where(n=>gids.Contains(n.GroupId))
+            .OrderByDescending(n=>n.CreatedAtUtc).Take(500).ToListAsync();
         p.Attendance=Admin?await db.Attendance.OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc).ToListAsync():
             await db.Attendance.Where(a=>gids.Contains(a.GroupId))
                 .OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc).ToListAsync();
@@ -231,6 +243,10 @@ public sealed partial class ManpowerController : Controller
             }
         }
         if(groupId!=null&&!p.Groups.Any(g=>g.Id==groupId))p.SelectedGroupId=null;
+        if(p.SelectedTeamId is Guid target &&
+            (p.SelectedGroupId is not Guid g ||
+                !p.GroupTeams.Any(link=>link.GroupId==g&&link.TeamId==target)))
+            p.SelectedTeamId=null;
         return p;
     }
     private static string NormalizeSupplierFilter(string? value) => value?.Trim().ToLowerInvariant() switch {
