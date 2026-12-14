@@ -36,7 +36,7 @@
      <div class="mm-permanent-actions">
       <form method="post" action="/manpower/permanent-work/requests/review">@Html.AntiForgeryToken()
        <input type="hidden" name="id" value="@request.Id"/><input type="hidden" name="approve" value="true"/>
-       <button class="mm-button" type="submit">Approve once</button></form>
+       <button class="mm-button" type="submit">Approve</button></form>
       <form method="post" action="/manpower/permanent-work/requests/review">@Html.AntiForgeryToken()
        <input type="hidden" name="id" value="@request.Id"/><input type="hidden" name="approve" value="false"/>
        <button class="mm-button secondary" type="submit">Reject</button></form>

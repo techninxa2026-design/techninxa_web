@@ -24,12 +24,14 @@
     sync();
   }
 
+  // Group directory has no room tabs. Do not abort other controls (Group
+  // search, Team selection and form enhancements) when the tablist is absent.
   const tablist = document.querySelector('.mm-section-tabs[role="tablist"]');
-  if (!tablist) return;
-  const tabs = [...tablist.querySelectorAll('[role="tab"][aria-controls]')];
-  const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
-  const ids = new Set(panels.filter(Boolean).map(panel => panel.id));
-  if (!panels.every(Boolean)) return;
+  if (tablist) {
+    const tabs = [...tablist.querySelectorAll('[role="tab"][aria-controls]')];
+    const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
+    const ids = new Set(panels.filter(Boolean).map(panel => panel.id));
+    if (panels.every(Boolean)) {
 
   const selectPanel = (targetId, {focus = false, updateHistory = false, reveal = false} = {}) => {
     const id = ids.has(targetId) ? targetId : 'mm-chat';
@@ -79,6 +81,8 @@
   });
   window.addEventListener('hashchange', () => selectPanel(location.hash.slice(1)));
   window.addEventListener('popstate', () => selectPanel(location.hash.slice(1)));
+    }
+  }
 
   const groupSearch = document.querySelector('[data-mm-group-search]');
   if (groupSearch) {

@@ -22,7 +22,8 @@
 <link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/><link rel="stylesheet" href="/css/manpower-design.css"/><link rel="stylesheet" href="/css/manpower-ux.css?v=20261202.2"/><link rel="stylesheet" href="/css/manpower-crm.css"/><link rel="stylesheet" href="/css/manpower-modern.css?v=20261202.1"/>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<link rel="stylesheet" href="/css/manpower-inventory.css?v=20261202.2"/>}
 @if(tab=="notifications"){<link rel="stylesheet" href="/css/manpower-notifications.css?v=20261202.1"/>}
-<link rel="stylesheet" href="/css/manpower-scrollbars.css?v=20261203.1"/><link rel="stylesheet" href="/css/manpower-scheduling.css?v=20261213.5"/>
+<link rel="stylesheet" href="/css/manpower-scrollbars.css?v=20261203.1"/>
+<link rel="stylesheet" href="/css/manpower-team-workspaces.css?v=20261214.1"/><link rel="stylesheet" href="/css/manpower-scheduling.css?v=20261213.5"/>
 @if(tab=="worker-rates"){<link rel="stylesheet" href="/css/manpower-worker-rates.css?v=20261203.1"/>}
 </head>
 <body>
@@ -180,11 +181,80 @@
    <section class="mm-group-detail">
    @if(selected==null){<div class="mm-empty-state">No active groups are available for this account.</div>}
    else{
+    @if(Model.UsesTeamRooms(selected.Id)&&Model.SelectedTeamId is null){
+     <div class="mm-card mm-team-directory-header">
+      <span class="mm-team-directory-icon">◈</span>
+      <div><p class="mm-eyebrow">GROUP / TEAM WORKSPACES</p><h2>@selected.Name</h2><p>@selected.Description</p>
+       <p class="mm-muted">Select a team to open its private conversation, notice board, attendance and issues.</p></div>
+     </div>
+     <div class="mm-team-directory-grid" aria-label="Teams in @selected.Name">
+      @foreach(var link in Model.TeamsInGroup(selected.Id)){
+       var team=Model.Teams.FirstOrDefault(t=>t.Id==link.TeamId);
+       if(team is null)continue;
+       var people=Model.RoomWorkers(selected.Id,link.TeamId).ToList();
+       <a class="mm-card mm-team-directory-card" href="/manpower?tab=groups&amp;groupId=@selected.Id&amp;teamId=@link.TeamId">
+        <div class="mm-team-directory-card-top"><span class="mm-team-directory-icon">T</span><span class="mm-team-entry">Open workspace →</span></div>
+        <h3>@team.Name</h3><p>@team.Description</p>
+        <div class="mm-team-directory-card-meta"><span>@people.Count members</span><span>Chat · Notices · Attendance · Issues</span></div>
+       </a>
+      }
+     </div>
+     @if(Model.Admin){<div class="mm-team-directory-management"><details class="mm-card mm-team-group-manager" open><summary>Assign existing teams to this group</summary>
+      <p class="mm-muted">Choose an existing team, not individual workers. Its active members receive group access automatically. Adding or removing workers in that team keeps group access synchronized.</p>
+      <form action="/manpower/groups/teams/save" method="post" class="mm-form">@Html.AntiForgeryToken()
+       <input type="hidden" name="groupId" value="@selected.Id"/>
+       <fieldset class="mm-member-picker" data-mm-member-picker data-mm-require-member>
+        <legend>Select created teams</legend>
+        <div class="mm-picker-toolbar"><label class="mm-picker-search">Find a team<input type="search" data-mm-picker-search placeholder="Search existing teams" autocomplete="off"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
+        <div class="mm-checkboxes mm-picker-options mm-group-team-options">
+         @foreach(var team in Model.Teams){
+          var linked=Model.TeamsInGroup(selected.Id).FirstOrDefault(t=>t.TeamId==team.Id);
+          <label class="mm-check mm-picker-option mm-group-team-option">
+           <input type="checkbox" name="teamIds" value="@team.Id"/>
+           <span class="mm-group-team-icon" aria-hidden="true">T</span>
+           <span><b>@team.Name</b><small>@Model.TeamMembers.Count(m=>m.TeamId==team.Id) registered members@(linked is null?"":" · Linked")</small></span>
+          </label>
+         }
+        </div>
+        @if(!Model.Teams.Any()){<p class="mm-muted">No teams available. Create a team in Teams first.</p>}
+        <p class="mm-picker-feedback" data-mm-picker-feedback role="status">Select one or more teams to add them to this group.</p>
+       </fieldset>
+       <label>Group roles for selected teams<select name="role">
+         <option value="auto">Use each worker's registered role</option>
+         <option value="member">All selected members</option>
+         <option value="engineer">All selected engineers</option>
+         <option value="supervisor">All selected supervisors</option>
+       </select></label>
+       <label>Assigned on<input name="assignedOn" type="date" required value="@DateTime.Today.ToString("yyyy-MM-dd")"/></label>
+       <button class="mm-button" type="submit">Add selected teams</button>
+      </form>
+      <div class="mm-divider"></div>
+      <h4 class="mm-heading">Teams linked to this group</h4>
+      @if(!Model.TeamsInGroup(selected.Id).Any()){<p class="mm-muted">No teams linked yet. Existing individual assignments are kept until you select teams.</p>}
+      @foreach(var link in Model.TeamsInGroup(selected.Id)){
+       var teamName=Model.Teams.FirstOrDefault(t=>t.Id==link.TeamId)?.Name??"Removed team";
+       <div class="mm-member-row mm-group-linked-team">
+        <span><b>@teamName</b><small>@Model.TeamMembers.Count(m=>m.TeamId==link.TeamId) members · @(link.Role=="auto"?"Registered roles":ManpowerRoles.Label(link.Role)) · @link.AssignedOn.ToString("dd MMM yyyy")</small></span>
+        <form action="/manpower/groups/teams/remove" method="post">@Html.AntiForgeryToken()
+         <input type="hidden" name="groupId" value="@selected.Id"/>
+         <input type="hidden" name="teamId" value="@link.TeamId"/>
+         <button type="submit" class="mm-button secondary small" data-mm-confirm-action="Remove this team and synchronize the group membership?">Remove team</button>
+        </form>
+       </div>
+      }
+     </details></div>}
+    }else{
     var groupEvents=Model.GroupEvents(selected.Id).ToList();
+    @if(Model.UsesTeamRooms(selected.Id)){
+     <nav class="mm-team-room-breadcrumb" aria-label="Group and Team navigation">
+      <a href="/manpower?tab=groups&amp;groupId=@selected.Id">← All teams</a>
+      <span aria-hidden="true">/</span><strong>@Model.ActiveTeam?.Name</strong>
+     </nav>
+    }
     <div class="mm-card mm-group-header"><div class="mm-row">
       @if(!string.IsNullOrWhiteSpace(selected.ImagePath)){<img class="mm-cover" src="/manpower/groups/@selected.Id/image" alt="@selected.Name cover"/>}
       else{<div class="mm-cover mm-illustration">♧</div>}
-      <div><p class="mm-eyebrow">LIVE WORKSPACE / @Model.Role(selected.Id).ToUpperInvariant()</p><h2>@selected.Name</h2><p>@selected.Description</p></div>
+      <div><p class="mm-eyebrow">TEAM WORKSPACE / @Model.RoomRole(selected.Id,Model.SelectedTeamId,Model.UserId).ToUpperInvariant()</p><h2>@(Model.ActiveTeam?.Name??selected.Name)</h2><p>@selected.Name · @selected.Description</p></div>
      </div>
      <div class="mm-pills"><span class="mm-pill">@Model.GroupMembers(selected.Id).Count() members</span><span class="mm-pill">@Model.GroupReports(selected.Id).Count() attendance reports</span></div>
      @if(!Model.GroupMembers(selected.Id).Any()){
@@ -201,7 +271,8 @@
     </div>
     <nav class="mm-section-tabs" role="tablist" aria-label="Group workspace sections">
       <a href="#mm-chat" id="mm-tab-chat" role="tab" aria-controls="mm-chat" aria-selected="true" tabindex="0">Chat</a>
-      <a href="#mm-attendance" id="mm-tab-attendance" role="tab" aria-controls="mm-attendance" aria-selected="false" tabindex="-1">Attendance <span class="mm-tab-count">@Model.GroupReports(selected.Id).Count()</span></a>
+      <a href="#mm-notices" id="mm-tab-notices" role="tab" aria-controls="mm-notices" aria-selected="false" tabindex="-1">Notices <span class="mm-tab-count">@Model.RoomNotices(selected.Id).Count()</span></a>
+     <a href="#mm-attendance" id="mm-tab-attendance" role="tab" aria-controls="mm-attendance" aria-selected="false" tabindex="-1">Attendance <span class="mm-tab-count">@Model.GroupReports(selected.Id).Count()</span></a>
       <a href="#mm-issues" id="mm-tab-issues" role="tab" aria-controls="mm-issues" aria-selected="false" tabindex="-1">Issues <span class="mm-tab-count">@Model.GroupComplaints(selected.Id).Count(c=>c.Status!="Resolved")</span></a>
       <a href="#mm-people" id="mm-tab-people" role="tab" aria-controls="mm-people" aria-selected="false" tabindex="-1">People <span class="mm-tab-count">@Model.GroupMembers(selected.Id).Count()</span></a>
     </nav>
@@ -209,11 +280,11 @@
      <div class="mm-chat-header">
       <div class="mm-chat-heading">
        <span class="mm-chat-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l-2 2v-9.5A7.5 7.5 0 0 1 10.5 4H12a8 8 0 0 1 8 7.5Z"/><path d="M8 11h8M8 14h5"/></svg></span>
-       <div><p class="mm-eyebrow">TEAM COMMUNICATION</p><h3>Group conversation</h3><p class="mm-muted">A shared conversation for @Model.GroupMembers(selected.Id).Count() assigned people.</p></div>
+       <div><p class="mm-eyebrow">TEAM COMMUNICATION</p><h3>Team conversation</h3><p class="mm-muted">A shared conversation for @Model.GroupMembers(selected.Id).Count() assigned people.</p></div>
       </div>
       <span class="mm-chat-sync"><span aria-hidden="true"></span>Auto-refreshes every 12 seconds</span>
      </div>
-     <div class="mm-chat" id="mm-chat-list" data-group-id="@selected.Id" data-user-id="@Model.UserId" data-site-admin="@Model.SiteAdmin.ToString().ToLowerInvariant()" data-since="@(groupEvents.LastOrDefault()?.CreatedAtUtc.ToString("O",CultureInfo.InvariantCulture)??"")" role="log" aria-label="Conversation for @selected.Name" aria-live="polite" aria-relevant="additions">
+     <div class="mm-chat" id="mm-chat-list" data-group-id="@selected.Id" data-team-id="@Model.SelectedTeamId" data-user-id="@Model.UserId" data-site-admin="@Model.SiteAdmin.ToString().ToLowerInvariant()" data-since="@(groupEvents.LastOrDefault()?.CreatedAtUtc.ToString("O",CultureInfo.InvariantCulture)??"")" role="log" aria-label="Conversation for @selected.Name" aria-live="polite" aria-relevant="additions">
       @if(!groupEvents.Any()){
        <div class="mm-chat-empty" data-chat-empty><span class="mm-chat-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l-2 2v-9.5A7.5 7.5 0 0 1 10.5 4H12a8 8 0 0 1 8 7.5Z"/><path d="M8 11h8M8 14h5"/></svg></span><b>Start the conversation</b><p>Send a clear update to everyone assigned to this workspace.</p></div>
       }
@@ -234,12 +305,27 @@
       }
      </div>
      <form action="/manpower/groups/message" method="post" class="mm-chat-compose" data-mm-chat-ajax>@Html.AntiForgeryToken()
-      <input type="hidden" name="groupId" value="@selected.Id"/>
+      <input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="teamId" value="@Model.SelectedTeamId"/>
       <label class="mm-chat-compose-label" for="mm-chat-text">Message your team</label>
       <textarea id="mm-chat-text" name="text" rows="1" maxlength="3000" required aria-label="Message to group" placeholder="Write a message…" data-mm-chat-counter></textarea>
       <div class="mm-chat-compose-footer"><small>Enter to send · Shift + Enter for a new line <span data-mm-character-count>0 / 3000</span></small><button class="mm-button" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="M22 2 11 13"/></svg><span data-mm-send-label>Send</span></button></div>
       <output class="mm-chat-feedback" role="status" aria-live="polite"></output>
      </form>
+    </section>
+    <section id="mm-notices" class="mm-card mm-workspace-panel" role="tabpanel" aria-labelledby="mm-tab-notices" tabindex="-1">
+     <div class="mm-panel-heading"><div><p class="mm-eyebrow">TEAM ANNOUNCEMENTS</p><h3>Notice board</h3><p class="mm-muted">Important announcements stay inside the selected Team.</p></div></div>
+     @if(Model.CanPublish(selected.Id)&&Model.SelectedTeamId is Guid){
+      <form action="/manpower/groups/team-notices" method="post" class="mm-form mm-team-notice-form">
+       @Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="teamId" value="@Model.SelectedTeamId"/>
+       <label>Notice title<input name="title" maxlength="140" minlength="3" required placeholder="e.g. Tomorrow's schedule"/></label>
+       <label>Message<textarea name="text" maxlength="3000" rows="3" required placeholder="Tell the team what they need to know"></textarea></label>
+       <button type="submit" class="mm-button">Publish notice</button>
+      </form>
+     }
+     @if(!Model.RoomNotices(selected.Id).Any()){<div class="mm-panel-empty"><b>No team notices yet</b><p>Announcements for this Team will appear here.</p></div>}
+     @foreach(var notice in Model.RoomNotices(selected.Id).Take(50)){
+      <article class="mm-team-notice-item"><div class="mm-row"><h4>@notice.Title</h4><time datetime="@notice.CreatedAtUtc.ToString("O")">@notice.CreatedAtUtc.ToString("dd MMM yyyy HH:mm") UTC</time></div><p>@notice.Text</p><small>Published by @notice.AuthorName</small></article>
+     }
     </section>
     <section id="mm-attendance" class="mm-card mm-workspace-panel" role="tabpanel" aria-labelledby="mm-tab-attendance" tabindex="-1">
      <div class="mm-panel-heading">
@@ -268,7 +354,7 @@
        </details>
        @if(Model.CanApprove(a)){
         <form action="/manpower/attendance/approve" method="post" onsubmit="return confirm('Have you checked the attendance and Work Permit? Your approval is recorded.')">@Html.AntiForgeryToken()
-         <input type="hidden" name="reportId" value="@a.Id"/><button class="mm-button">✓ Engineer approve attendance</button></form>
+         <input type="hidden" name="reportId" value="@a.Id"/><button class="mm-button">Approve</button></form>
        }
       </article>
      }
@@ -280,12 +366,12 @@
       <div class="mm-panel-empty"><span aria-hidden="true">✓</span><b>No issues reported</b><p>Engineering issues raised by this group will appear here.</p></div>
      }
      @if(Model.CanComplain(selected.Id)){<form action="/manpower/groups/complaint" method="post" class="mm-form">@Html.AntiForgeryToken()
-      <input name="groupId" type="hidden" value="@selected.Id"/>
+      <input name="groupId" type="hidden" value="@selected.Id"/><input name="teamId" type="hidden" value="@Model.SelectedTeamId"/>
       <label>Report an issue<textarea name="text" rows="3" maxlength="3000" required></textarea></label><button class="mm-button">Publish highlighted complaint</button></form>}
      @foreach(var c in Model.GroupComplaints(selected.Id)){<article class="mm-complaint-item">
       <div class="mm-row"><b>⚠ @Model.Name(c.AuthorId)</b><span class="mm-pill @(c.Status=="Resolved"?"green":"red")">@c.Status</span></div><p>@c.Text</p>
       @if(Model.CanPublish(selected.Id)){<form action="/manpower/groups/complaint-status" method="post" class="mm-row">@Html.AntiForgeryToken()
-       <input name="groupId" type="hidden" value="@selected.Id"/><input name="complaintId" type="hidden" value="@c.Id"/>
+       <input name="groupId" type="hidden" value="@selected.Id"/><input name="teamId" type="hidden" value="@Model.SelectedTeamId"/><input name="complaintId" type="hidden" value="@c.Id"/>
        <select name="status" aria-label="Complaint status for @Model.Name(c.AuthorId)"><option selected="@(c.Status=="Open")">Open</option><option selected="@(c.Status=="Under Review")">Under Review</option><option selected="@(c.Status=="Resolved")">Resolved</option></select><button class="mm-button small">Update status</button>
       </form>}
      </article>}
@@ -362,7 +448,7 @@
         </div>
         <ol class="mm-wizard-progress" aria-label="Attendance publication progress"><li class="is-current" data-mm-progress-step="0"><span>1</span> Work Permit</li><li data-mm-progress-step="1"><span>2</span> Crew hours</li><li data-mm-progress-step="2"><span>3</span> Review</li></ol>
         <form action="/manpower/attendance/publish" method="post" enctype="multipart/form-data" id="mm-attendance-form" class="mm-form mm-attendance-wizard">
-          @Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/>
+          @Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="teamId" value="@Model.SelectedTeamId"/>
           <fieldset class="mm-wizard-step" data-mm-wizard-step="0">
            <legend>Step 1 · Verify the Work Permit</legend>
            <p class="mm-step-help">Capture a clear image of the complete document. The printed five-digit PTW number must be verified before you can continue.</p>
@@ -399,6 +485,7 @@
           </fieldset>
         </form>
       </dialog>
+    }
     }
    }
    </section></div>
@@ -552,7 +639,7 @@
     <a href="/manpower/attendance/@a.Id/permit" target="_blank" rel="noopener">View and zoom Work Permit photo ↗</a>
     <details><summary>Review member-wise hours</summary><div class="mm-table-scroll"><table><thead><tr><th>Member</th><th>Present</th><th>Hours</th><th>OT</th></tr></thead><tbody>@foreach(var line in Model.Members(a)){<tr><td>@line.PersonName</td><td>@(line.Present?"Yes":"No")</td><td>@line.Hours</td><td>@line.OvertimeHours</td></tr>}</tbody></table></details>
     <form action="/manpower/attendance/approve" method="post" onsubmit="return confirm('Confirm you reviewed the Work Permit and all attendance entries?')">@Html.AntiForgeryToken()
-     <input name="reportId" type="hidden" value="@a.Id"/><button class="mm-button">✓ Confirm engineer approval</button></form>
+     <input name="reportId" type="hidden" value="@a.Id"/><button class="mm-button">Approve</button></form>
    </article>
   }
   @if(!Model.Pending.Any()){<div class="mm-card">✓ All assigned attendance has been reviewed.</div>}

@@ -91,6 +91,12 @@ public sealed partial class ManpowerApiController : ControllerBase
         db.Groups.Any(g=>g.Id==groupId&&!g.IsArchived) &&
         db.Assignments.Any(a=>a.GroupId==groupId&&a.PersonId==p.Id&&a.Role=="engineer");
     private bool NoticePublisher(MmPerson p) => scheduling.CanPublishNotice(p.Id,p.IsManpowerAdmin);
+    private bool TeamAccess(MmPerson p,Guid groupId,Guid? teamId) =>
+        ManpowerTeamWorkspaceAccess.CanEnter(db,groupId,teamId,p.Id,p.IsManpowerAdmin);
+    private bool TeamSupervisor(MmPerson p,Guid groupId,Guid? teamId) =>
+        ManpowerTeamWorkspaceAccess.CanPublish(db,groupId,teamId,p.Id,p.IsManpowerAdmin);
+    private bool TeamEngineer(MmPerson p,Guid groupId,Guid? teamId) =>
+        ManpowerTeamWorkspaceAccess.CanRaiseIssue(db,groupId,teamId,p.Id,p.IsManpowerAdmin);
     private object PublicPerson(MmPerson p, bool admin) => new {
         id=p.Id.ToString(), name=p.Name, username=p.Username, isAdmin=p.IsManpowerAdmin,
         hourlyRate=admin?p.HourlyRate:null, requestedRole=p.RequestedRole,
@@ -190,10 +196,21 @@ public sealed partial class ManpowerApiController : ControllerBase
         var permittedIds=admin?groupsAll.Select(g=>g.Id).ToHashSet():
             assignments.Where(a=>a.PersonId==actor.Id).Select(a=>a.GroupId)
                 .Where(g=>groupsAll.Any(x=>x.Id==g)).ToHashSet();
-        var groupAssignments=assignments.Where(a=>permittedIds.Contains(a.GroupId)).ToList();
-        var groupTeams=admin?await db.GroupTeams.AsNoTracking().ToListAsync(ct):[];
-        var groups=groupsAll.Where(g=>permittedIds.Contains(g.Id)).ToList();
+        var groupTeamsAll=await db.GroupTeams.AsNoTracking().ToListAsync(ct);
         var teamMembersAll=await db.TeamMembers.AsNoTracking().ToListAsync(ct);
+        var actorTeamIds=teamMembersAll.Where(t=>t.PersonId==actor.Id).Select(t=>t.TeamId).ToHashSet();
+        var groupTeams=admin?groupTeamsAll:groupTeamsAll
+            .Where(link=>permittedIds.Contains(link.GroupId)&&actorTeamIds.Contains(link.TeamId)).ToList();
+        var groupAssignments=assignments.Where(a=>permittedIds.Contains(a.GroupId)&&
+            (admin||!groupTeamsAll.Any(link=>link.GroupId==a.GroupId)||
+            groupTeams.Any(link=>link.GroupId==a.GroupId&&teamMembersAll.Any(member=>
+                member.TeamId==link.TeamId&&member.PersonId==a.PersonId)))).ToList();
+        var groups=groupsAll.Where(g=>permittedIds.Contains(g.Id)).ToList();
+        bool VisibleTeamRecord(Guid groupId,Guid? teamId) =>
+            admin || groupTeamsAll.Any(link=>link.GroupId==groupId)
+                ? admin || teamId.HasValue&&groupTeams.Any(link=>
+                    link.GroupId==groupId&&link.TeamId==teamId)
+                : teamId is null;
         var teamIds=admin?(await db.Teams.AsNoTracking().Select(t=>t.Id).ToListAsync(ct)).ToHashSet():
             teamMembersAll.Where(t=>t.PersonId==actor.Id).Select(t=>t.TeamId).ToHashSet();
         var teams=await db.Teams.AsNoTracking().Where(t=>teamIds.Contains(t.Id)).ToListAsync(ct);
@@ -203,12 +220,18 @@ public sealed partial class ManpowerApiController : ControllerBase
               .Append(actor.Id).ToHashSet();
         var people=await db.People.AsNoTracking().Where(p=>admin ||
             (p.DeletedAtUtc==null&&visiblePeopleIds!.Contains(p.Id))).ToListAsync(ct);
-        var events=await db.Events.AsNoTracking().Where(e=>permittedIds.Contains(e.GroupId))
-            .OrderByDescending(e=>e.CreatedAtUtc).Take(2000).ToListAsync(ct);
-        var complaints=await db.Complaints.AsNoTracking().Where(c=>permittedIds.Contains(c.GroupId))
-            .OrderByDescending(c=>c.CreatedAtUtc).Take(1000).ToListAsync(ct);
-        var attendance=await db.Attendance.AsNoTracking().Where(a=>admin||permittedIds.Contains(a.GroupId))
-            .OrderByDescending(a=>a.WorkDate).Take(2000).ToListAsync(ct);
+        var events=(await db.Events.AsNoTracking().Where(e=>permittedIds.Contains(e.GroupId))
+            .OrderByDescending(e=>e.CreatedAtUtc).Take(2500).ToListAsync(ct))
+            .Where(e=>VisibleTeamRecord(e.GroupId,e.TeamId)).Take(2000).ToList();
+        var complaints=(await db.Complaints.AsNoTracking().Where(c=>permittedIds.Contains(c.GroupId))
+            .OrderByDescending(c=>c.CreatedAtUtc).Take(1500).ToListAsync(ct))
+            .Where(c=>VisibleTeamRecord(c.GroupId,c.TeamId)).Take(1000).ToList();
+        var attendance=(await db.Attendance.AsNoTracking().Where(a=>admin||permittedIds.Contains(a.GroupId))
+            .OrderByDescending(a=>a.WorkDate).Take(2500).ToListAsync(ct))
+            .Where(a=>VisibleTeamRecord(a.GroupId,a.TeamId)).Take(2000).ToList();
+        var teamNotices=(await db.TeamNotices.AsNoTracking().Where(n=>permittedIds.Contains(n.GroupId))
+            .OrderByDescending(n=>n.CreatedAtUtc).Take(1000).ToListAsync(ct))
+            .Where(n=>VisibleTeamRecord(n.GroupId,n.TeamId)).ToList();
         var attIds=attendance.Select(a=>a.Id).ToHashSet();
         var lines=await db.AttendanceLines.AsNoTracking().Where(a=>attIds.Contains(a.AttendanceId)).ToListAsync(ct);
         var approvals=await db.Approvals.AsNoTracking().Where(a=>attIds.Contains(a.AttendanceId)).ToListAsync(ct);
@@ -230,7 +253,7 @@ public sealed partial class ManpowerApiController : ControllerBase
             var entries=lines.Where(l=>l.AttendanceId==a.Id).ToList();
             var approvalsFor=approvals.Where(x=>x.AttendanceId==a.Id).ToList();
             return new {
-                id=a.Id.ToString(),groupId=a.GroupId.ToString(),groupName=a.GroupName,
+                id=a.Id.ToString(),groupId=a.GroupId.ToString(),teamId=a.TeamId?.ToString(),groupName=a.GroupName,
                 date=Day(a.WorkDate),authorId=a.PublishedById?.ToString()??"",
                 createdAt=Iso(a.PublishedAtUtc),isSuperseded=a.IsSuperseded,
                 present=entries.ToDictionary(l=>l.PersonId.ToString(),l=>l.Present),
@@ -260,13 +283,17 @@ public sealed partial class ManpowerApiController : ControllerBase
                 members=groupAssignments.Where(a=>a.GroupId==g.Id).Select(a=>
                     new{personId=a.PersonId.ToString(),a.Role,assignedOn=Day(a.AssignedOn)})}),
             events=events.Select(e=>new{id=e.Id.ToString(),groupId=e.GroupId.ToString(),
-                e.Kind,authorId=e.AuthorId?.ToString()??"",e.Text,
+                teamId=e.TeamId?.ToString(),e.Kind,authorId=e.AuthorId?.ToString()??"",e.Text,
                 timestamp=Iso(e.CreatedAtUtc),referenceId=e.ReferenceId?.ToString()}),
             attendance=mappedReports,
             complaints=complaints.Select(c=>new{id=c.Id.ToString(),groupId=c.GroupId.ToString(),
-                authorId=c.AuthorId.ToString(),c.Text,c.Status,createdAt=Iso(c.CreatedAtUtc)}),
+                teamId=c.TeamId?.ToString(),authorId=c.AuthorId.ToString(),c.Text,c.Status,createdAt=Iso(c.CreatedAtUtc)}),
+            teamNotices=teamNotices.Select(n=>new{id=n.Id.ToString(),
+                groupId=n.GroupId.ToString(),teamId=n.TeamId.ToString(),
+                authorId=n.AuthorId?.ToString()??"",n.AuthorName,n.Title,n.Text,
+                createdAt=Iso(n.CreatedAtUtc)}),
             workNotices=notices.Select(n=>new{id=n.Id.ToString(),authorId=n.AuthorId?.ToString()??"",
-                teamId=n.TeamId?.ToString(),n.Company,n.Location,date=Day(n.WorkDate),n.ReportingTime,n.Instructions,
+                groupId=n.GroupId?.ToString(),teamId=n.TeamId?.ToString(),n.Company,n.Location,date=Day(n.WorkDate),n.ReportingTime,n.Instructions,
                 createdAt=Iso(n.CreatedAtUtc),
                 memberIds=noticeMembers.Where(m=>m.NoticeId==n.Id).Select(m=>m.PersonId.ToString())})
         });
@@ -275,11 +302,11 @@ public sealed partial class ManpowerApiController : ControllerBase
         List<Guid>? PermanentMemberIds=null,Guid? PermanentEngineerId=null);
     public sealed record GroupInput(Guid? Id,string Name,string? Description);
     public sealed record AssignmentInput(Guid GroupId,List<Guid> PersonIds,string Role,DateTime AssignedOn);
-    public sealed record MessageInput(string Text);
-    public sealed record ComplaintStatusInput(string Status);
+    public sealed record MessageInput(string Text,Guid? TeamId=null);
+    public sealed record ComplaintStatusInput(string Status,Guid? TeamId=null);
     public sealed record NoticeInput(string Company,string Location,DateTime Date,
         string ReportingTime,string? Instructions,List<Guid> MemberIds,Guid? TeamId=null,
-        List<Guid>? PermanentMemberIds=null);
+        List<Guid>? PermanentMemberIds=null,Guid? GroupId=null);
     public sealed record WorkerInput(Guid? Id,string Name,string Username,string? Password,decimal? HourlyRate,string? RequestedRole=null);
     public sealed record RateInput(decimal Multiplier);
 
@@ -505,23 +532,23 @@ public sealed partial class ManpowerApiController : ControllerBase
     public async Task<IActionResult> Message(Guid groupId,[FromBody] MessageInput input,CancellationToken ct)
     {
         var actor=await Current(ct);if(actor==null)return Unauthorized();
-        if(!Member(actor,groupId))return Forbid();
+        if(!TeamAccess(actor,groupId,input.TeamId))return Forbid();
         if(string.IsNullOrWhiteSpace(input.Text)||input.Text.Length>3000)
             return BadRequest(new{error="Message must be 1–3000 characters."});
-        var e=new MmEvent{GroupId=groupId,AuthorId=actor.Id,Kind="chat",Text=input.Text.Trim()};
+        var e=new MmEvent{GroupId=groupId,TeamId=input.TeamId,AuthorId=actor.Id,Kind="chat",Text=input.Text.Trim()};
         db.Events.Add(e);await db.SaveChangesAsync(ct);
         return Ok(new{id=e.Id.ToString(),createdAt=Iso(e.CreatedAtUtc)});
     }
     [HttpGet("groups/{groupId:guid}/events")]
-    public async Task<IActionResult> GroupEvents(Guid groupId,DateTime? since,CancellationToken ct)
+    public async Task<IActionResult> GroupEvents(Guid groupId,DateTime? since,Guid? teamId,CancellationToken ct)
     {
         var actor=await Current(ct);if(actor==null)return Unauthorized();
-        if(!Member(actor,groupId))return Forbid();
-        var events=await db.Events.AsNoTracking().Where(e=>e.GroupId==groupId&&
+        if(!TeamAccess(actor,groupId,teamId))return Forbid();
+        var events=await db.Events.AsNoTracking().Where(e=>e.GroupId==groupId&&e.TeamId==teamId&&
             (since==null||e.CreatedAtUtc>since)).OrderBy(e=>e.CreatedAtUtc).Take(300)
             .ToListAsync(ct);
         return Ok(events.Select(e=>new{id=e.Id.ToString(),e.Kind,e.Text,
-            groupId=e.GroupId.ToString(),authorId=e.AuthorId?.ToString()??"",
+            groupId=e.GroupId.ToString(),teamId=e.TeamId?.ToString(),authorId=e.AuthorId?.ToString()??"",
             timestamp=Iso(e.CreatedAtUtc),referenceId=e.ReferenceId?.ToString()}));
     }
     [HttpPost("groups/{groupId:guid}/complaints")]
@@ -529,20 +556,20 @@ public sealed partial class ManpowerApiController : ControllerBase
     public async Task<IActionResult> Complaint(Guid groupId,[FromBody] MessageInput input,CancellationToken ct)
     {
         var actor=await Current(ct);if(actor==null)return Unauthorized();
-        if(!Engineer(actor,groupId))return Forbid();
+        if(!TeamEngineer(actor,groupId,input.TeamId))return Forbid();
         if(string.IsNullOrWhiteSpace(input.Text)||input.Text.Length>3000)
             return BadRequest(new{error="Complaint must be 1–3000 characters."});
-        var c=new MmComplaint{GroupId=groupId,AuthorId=actor.Id,Text=input.Text.Trim()};
+        var c=new MmComplaint{GroupId=groupId,TeamId=input.TeamId,AuthorId=actor.Id,Text=input.Text.Trim()};
         db.Complaints.Add(c);
-        db.Events.Add(new MmEvent{GroupId=groupId,AuthorId=actor.Id,Kind="complaint",
+        db.Events.Add(new MmEvent{GroupId=groupId,TeamId=input.TeamId,AuthorId=actor.Id,Kind="complaint",
             ReferenceId=c.Id,Text=c.Text});
         var groupName=await db.Groups.Where(g=>g.Id==groupId).Select(g=>g.Name).FirstOrDefaultAsync(ct)??"a group";
-        var supervisors=await notifications.GetActiveGroupRecipientIdsAsync(groupId,["supervisor"],actor.Id,ct);
+        var supervisors=ManpowerTeamWorkspaceAccess.MemberIdsForRole(db,groupId,input.TeamId,"supervisor",actor.Id);
         var admins=await notifications.GetActiveAdminIdsAsync(actor.Id,ct);
         var summary=c.Text.Length>220?c.Text[..220]+"…":c.Text;
         await notifications.EnqueueSystemEventAsync("New issue reported",
             $"{actor.Name} reported an issue in {groupName}: {summary}","safety","important",
-            actor.Id,actor.Name,supervisors.Concat(admins),groupId,ct);
+            actor.Id,actor.Name,supervisors.Concat(admins),groupId,ct,input.TeamId);
         await db.SaveChangesAsync(ct);return Ok(new{id=c.Id.ToString()});
     }
     [HttpPost("groups/{groupId:guid}/complaints/{id:guid}/status")]
@@ -550,10 +577,10 @@ public sealed partial class ManpowerApiController : ControllerBase
         [FromBody] ComplaintStatusInput input,CancellationToken ct)
     {
         var actor=await Current(ct);if(actor==null)return Unauthorized();
-        if(!Supervisor(actor,groupId))return Forbid();
+        if(!TeamSupervisor(actor,groupId,input.TeamId))return Forbid();
         if(input.Status is not ("Open" or "Under Review" or "Resolved"))
             return BadRequest(new{error="Invalid complaint status."});
-        var c=await db.Complaints.SingleOrDefaultAsync(x=>x.Id==id&&x.GroupId==groupId,ct);
+        var c=await db.Complaints.SingleOrDefaultAsync(x=>x.Id==id&&x.GroupId==groupId&&x.TeamId==input.TeamId,ct);
         if(c==null)return NotFound();
         var priorStatus=c.Status;
         c.Status=input.Status;
@@ -561,7 +588,7 @@ public sealed partial class ManpowerApiController : ControllerBase
             var groupName=await db.Groups.Where(g=>g.Id==groupId).Select(g=>g.Name).FirstOrDefaultAsync(ct)??"your group";
             await notifications.EnqueueSystemEventAsync("Issue status updated",
                 $"Your issue in {groupName} is now {input.Status}.","operations",
-                input.Status=="Resolved"?"important":"normal",actor.Id,actor.Name,[c.AuthorId],groupId,ct);
+                input.Status=="Resolved"?"important":"normal",actor.Id,actor.Name,[c.AuthorId],groupId,ct,input.TeamId);
         }
         await db.SaveChangesAsync(ct);return Ok(new{message="Status updated."});
     }
@@ -570,7 +597,13 @@ public sealed partial class ManpowerApiController : ControllerBase
     {
         var actor=await Current(ct);if(actor==null)return Unauthorized();
         if(!NoticePublisher(actor))return Forbid();
+        if(input.GroupId is Guid noticeGroup &&
+            (input.TeamId is not Guid team || !TeamSupervisor(actor,noticeGroup,team)))
+            return Forbid();
         var ids=(input.MemberIds??[]).Distinct().ToList();
+        if(input.GroupId is Guid g && input.TeamId is Guid t &&
+           ids.Except(ManpowerTeamWorkspaceAccess.MemberIds(db,g,t)).Any())
+            return BadRequest(new{error="A group notice can only assign members of its selected Team."});
         if(string.IsNullOrWhiteSpace(input.Company)||input.Company.Length>160||
            string.IsNullOrWhiteSpace(input.Location)||input.Location.Length>250||
            string.IsNullOrWhiteSpace(input.ReportingTime)||input.ReportingTime.Length>20||
@@ -588,7 +621,7 @@ public sealed partial class ManpowerApiController : ControllerBase
             input.Date,ids,(input.PermanentMemberIds??[]).Distinct().ToList(),
             input.Company,input.Location,ct);
         var n=new MmWorkNotice{AuthorId=actor.Id,AuthorName=actor.Name,TeamId=input.TeamId,
-            Company=input.Company.Trim(),Location=input.Location.Trim(),WorkDate=input.Date.Date,
+            GroupId=input.GroupId,Company=input.Company.Trim(),Location=input.Location.Trim(),WorkDate=input.Date.Date,
             ReportingTime=input.ReportingTime.Trim(),Instructions=(input.Instructions??"").Trim()};
         db.WorkNotices.Add(n);
         foreach(var id in ids)db.WorkNoticeMembers.Add(new MmWorkNoticeMember{NoticeId=n.Id,PersonId=id});
@@ -596,7 +629,7 @@ public sealed partial class ManpowerApiController : ControllerBase
             .Concat(await notifications.GetActiveAdminIdsAsync(actor.Id,ct)).Distinct().ToArray();
         await notifications.EnqueueSystemEventAsync("New work notice",
             $"{n.Company} assigned you to {n.Location} on {n.WorkDate:dd MMM yyyy} at {n.ReportingTime}. Open Public notices for the instructions.",
-            "operations","important",actor.Id,actor.Name,recipients,ct:ct);
+            "operations","important",actor.Id,actor.Name,recipients,groupId:input.GroupId,ct:ct,teamId:input.TeamId);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Ok(new{id=n.Id.ToString()});
@@ -936,10 +969,10 @@ public sealed partial class ManpowerApiController : ControllerBase
     [EnableRateLimiting("public-write")]
     [RequestSizeLimit(22*1024*1024)]
     public async Task<IActionResult> ScanPermit([FromForm] Guid groupId,
-        [FromForm] IFormFile? permit,CancellationToken ct)
+        [FromForm] Guid? teamId,[FromForm] IFormFile? permit,CancellationToken ct)
     {
         var actor=await Current(ct);if(actor==null)return Unauthorized();
-        if(!Supervisor(actor,groupId))return Forbid();
+        if(!TeamSupervisor(actor,groupId,teamId))return Forbid();
         if(permit==null)return BadRequest(new{error="A Work Permit image is required."});
         ManpowerPermitReader.Scan? scan=null;
         try{
@@ -953,12 +986,12 @@ public sealed partial class ManpowerApiController : ControllerBase
     [EnableRateLimiting("public-write")]
     [RequestSizeLimit(22*1024*1024)]
     public async Task<IActionResult> PublishAttendance(
-        [FromForm] Guid groupId,[FromForm] DateTime workDate,
+        [FromForm] Guid groupId,[FromForm] Guid? teamId,[FromForm] DateTime workDate,
         [FromForm] string? confirmedCode,[FromForm] string? linesJson,
         [FromForm] IFormFile? permit,CancellationToken ct)
     {
         var actor=await Current(ct);if(actor==null)return Unauthorized();
-        if(!Supervisor(actor,groupId))return Forbid();
+        if(!TeamSupervisor(actor,groupId,teamId))return Forbid();
         if(workDate==default||workDate.Date>DateTime.Today.AddDays(14))
             return BadRequest(new{error="Invalid work date."});
         if(permit==null||string.IsNullOrWhiteSpace(linesJson))
@@ -973,13 +1006,13 @@ public sealed partial class ManpowerApiController : ControllerBase
             return BadRequest(new{error="Hours must be 0–24 in half-hour increments. Absent workers have 0 hours."});
         var group=await db.Groups.AsNoTracking().SingleOrDefaultAsync(g=>g.Id==groupId&&!g.IsArchived,ct);
         if(group==null)return NotFound();
-        var assignments=await db.Assignments.AsNoTracking().Where(a=>a.GroupId==groupId).ToListAsync(ct);
-        if(assignments.Count==0||assignments.Count!=lines.Count ||
-            assignments.Any(a=>!lines.Any(l=>l.PersonId==a.PersonId)))
-            return BadRequest(new{error="Attendance must include all currently assigned group members."});
-        var people=await db.People.AsNoTracking().Where(p=>assignments.Select(a=>a.PersonId).Contains(p.Id)&&p.IsActive)
+        var personIds=ManpowerTeamWorkspaceAccess.MemberIds(db,groupId,teamId);
+        if(personIds.Count==0||personIds.Count!=lines.Count ||
+            personIds.Any(id=>!lines.Any(l=>l.PersonId==id)))
+            return BadRequest(new{error="Attendance must include each active member of the selected team."});
+        var people=await db.People.AsNoTracking().Where(p=>personIds.Contains(p.Id)&&p.IsActive)
             .ToDictionaryAsync(p=>p.Id,ct);
-        if(people.Count!=assignments.Count)return BadRequest(new{error="Group contains inactive workers."});
+        if(people.Count!=personIds.Count)return BadRequest(new{error="Team includes inactive workers."});
         ManpowerPermitReader.Scan? scan=null;
         try{
             scan=await reader.ReadAndStoreAsync(permit,ct);
@@ -988,11 +1021,11 @@ public sealed partial class ManpowerApiController : ControllerBase
                 return BadRequest(new{error="The confirmed five-digit code does not match OCR."});
             }
             await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
-            var previous=await db.Attendance.Where(a=>a.GroupId==groupId&&a.WorkDate==workDate.Date&&!a.IsSuperseded)
+            var previous=await db.Attendance.Where(a=>a.GroupId==groupId&&a.TeamId==teamId&&a.WorkDate==workDate.Date&&!a.IsSuperseded)
                 .ToListAsync(ct);
             foreach(var old in previous)old.IsSuperseded=true;
             var setting=await db.Settings.FindAsync([1],ct);
-            var record=new MmAttendance{GroupId=groupId,GroupName=group.Name,PublishedById=actor.Id,
+            var record=new MmAttendance{GroupId=groupId,TeamId=teamId,GroupName=group.Name,PublishedById=actor.Id,
                 PublisherName=actor.Name,WorkDate=workDate.Date,PermitCode=scan.Code,
                 PermitPhotoPath=scan.PrivateFileName,ScannedAtUtc=scan.ScannedAtUtc,
                 OvertimeMultiplier=setting?.OvertimeMultiplier??1m};
@@ -1003,23 +1036,22 @@ public sealed partial class ManpowerApiController : ControllerBase
                     PersonId=worker.Id,PersonName=worker.Name,Present=line.Present,
                     Hours=line.Present?line.Hours:0,RateSnapshot=worker.HourlyRate});
             }
-            db.Events.Add(new MmEvent{GroupId=groupId,AuthorId=actor.Id,Kind="attendance",
+            db.Events.Add(new MmEvent{GroupId=groupId,TeamId=teamId,AuthorId=actor.Id,Kind="attendance",
                 ReferenceId=record.Id,Text="Official attendance published - PTW "+scan.Code});
             var adminIds=await notifications.GetActiveAdminIdsAsync(actor.Id,ct);
             var adminSet=adminIds.ToHashSet();
-            var otherMembers=assignments.Where(a=>a.Role!="engineer"&&a.PersonId!=actor.Id&&!adminSet.Contains(a.PersonId))
-                .Select(a=>a.PersonId).Distinct().ToArray();
-            var engineers=assignments.Where(a=>a.Role=="engineer"&&a.PersonId!=actor.Id&&!adminSet.Contains(a.PersonId))
-                .Select(a=>a.PersonId).Distinct().ToArray();
+            var engineers=ManpowerTeamWorkspaceAccess.MemberIdsForRole(db,groupId,teamId,"engineer",actor.Id)
+                .Where(id=>!adminSet.Contains(id)).ToArray();
+            var otherMembers=personIds.Where(id=>id!=actor.Id&&!adminSet.Contains(id)&&!engineers.Contains(id)).ToArray();
             await notifications.EnqueueSystemEventAsync("Attendance published",
                 $"{actor.Name} published attendance for {group.Name} on {workDate:dd MMM yyyy}. Open the group workspace to review it.",
-                "operations","normal",actor.Id,actor.Name,otherMembers,groupId,ct);
+                "operations","normal",actor.Id,actor.Name,otherMembers,groupId,ct,teamId);
             await notifications.EnqueueSystemEventAsync("Attendance review required",
                 $"Attendance for {group.Name} on {workDate:dd MMM yyyy} is waiting for your engineer review.",
-                "operations","important",actor.Id,actor.Name,engineers,groupId,ct);
+                "operations","important",actor.Id,actor.Name,engineers,groupId,ct,teamId);
             await notifications.EnqueueForAdminsAsync("Attendance published for review",
                 $"{actor.Name} published attendance for {group.Name} on {workDate:dd MMM yyyy}; assigned engineers can now review it.",
-                "operations","important",actor.Id,actor.Name,groupId,ct);
+                "operations","important",actor.Id,actor.Name,groupId,ct,teamId);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return Ok(new{id=record.Id.ToString(),permitCode=record.PermitCode,
@@ -1036,7 +1068,8 @@ public sealed partial class ManpowerApiController : ControllerBase
         var actor=await Current(ct);if(actor==null)return Unauthorized();
         var report=await db.Attendance.FindAsync([id],ct);
         if(report==null)return NotFound();
-        if(report.PublishedById==actor.Id || report.IsSuperseded || !Engineer(actor,report.GroupId))
+        if(report.PublishedById==actor.Id || report.IsSuperseded ||
+           !TeamEngineer(actor,report.GroupId,report.TeamId))
             return Forbid();
         await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
         await db.Entry(report).ReloadAsync(ct);
@@ -1048,12 +1081,12 @@ public sealed partial class ManpowerApiController : ControllerBase
         var groupName=await db.Groups.Where(g=>g.Id==report.GroupId).Select(g=>g.Name).FirstOrDefaultAsync(ct)??report.GroupName;
         var approvalRecipients=new List<Guid>();
         if(report.PublishedById is Guid publisherId)approvalRecipients.Add(publisherId);
-        approvalRecipients.AddRange(await notifications.GetActiveGroupRecipientIdsAsync(
-            report.GroupId,["supervisor"],actor.Id,ct));
+        approvalRecipients.AddRange(ManpowerTeamWorkspaceAccess.MemberIdsForRole(
+            db,report.GroupId,report.TeamId,"supervisor",actor.Id));
         approvalRecipients.AddRange(await notifications.GetActiveAdminIdsAsync(actor.Id,ct));
         await notifications.EnqueueSystemEventAsync("Attendance approved",
             $"{actor.Name} approved attendance for {groupName} on {report.WorkDate:dd MMM yyyy}.",
-            "operations","normal",actor.Id,actor.Name,approvalRecipients,report.GroupId,ct);
+            "operations","normal",actor.Id,actor.Name,approvalRecipients,report.GroupId,ct,report.TeamId);
         try{await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);}
         catch(DbUpdateException){return Conflict(new{error="Approval already exists."});}
         return Ok(new{engineerId=actor.Id.ToString(),engineerName=actor.Name,
@@ -1065,7 +1098,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         var actor=await Current(ct);if(actor==null)return Unauthorized();
         var report=await db.Attendance.AsNoTracking().SingleOrDefaultAsync(a=>a.Id==id,ct);
         if(report==null)return NotFound();
-        if(!Member(actor,report.GroupId))return Forbid();
+        if(!TeamAccess(actor,report.GroupId,report.TeamId))return Forbid();
         if(string.IsNullOrWhiteSpace(report.PermitPhotoPath))return NotFound();
         var path=reader.Resolve(report.PermitPhotoPath);
         if(!System.IO.File.Exists(path))return NotFound();

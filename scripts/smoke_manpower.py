@@ -167,6 +167,7 @@ assert "Choose team members" not in group_html
 team_match=re.search(r'<input type="checkbox" name="teamIds" value="([0-9a-f-]+)"/>\s*<span class="mm-group-team-icon" aria-hidden="true">T</span>\s*<span><b>QA Work Team</b>',group_html)
 assert team_match, "Expected created team in Group assignment picker"
 home_team_id=team_match.group(1)
+room_url="/manpower?tab=groups&groupId="+group_id+"&teamId="+home_team_id
 request(admin,"/manpower/groups/teams/save",(302,),{
     "groupId":group_id,"teamIds":home_team_id,
     "role":"auto","assignedOn":DATE,TOKEN:token(group_html)})
@@ -182,11 +183,12 @@ assert "QA Plant Alpha" not in get(outsider[3],"/manpower?tab=groups")
 response,_=request(outsider[3],"/manpower/groups/message",(403,),
     {"groupId":group_id,"text":"Illegal post",TOKEN:token(get(outsider[3],"/manpower"))})
 request(member[3],"/manpower/groups/message",(302,),
-    {"groupId":group_id,"text":"Member says hello",TOKEN:token(get(member[3],"/manpower"))})
-assert "Member says hello" in get(sup[3],"/manpower?tab=groups&groupId="+group_id)
+    {"groupId":group_id,"teamId":home_team_id,"text":"Member says hello",TOKEN:token(get(member[3],"/manpower"))})
+assert "Member says hello" in get(sup[3],room_url)
+assert "Member says hello" not in get(sup[3],"/manpower?tab=groups&groupId="+group_id), "Group directory must not leak Team chat"
 request(eng[3],"/manpower/groups/complaint",(302,),
-    {"groupId":group_id,"text":"Replace damaged harness",TOKEN:token(get(eng[3],"/manpower"))})
-assert "Replace damaged harness" in get(admin,"/manpower?tab=groups&groupId="+group_id)
+    {"groupId":group_id,"teamId":home_team_id,"text":"Replace damaged harness",TOKEN:token(get(eng[3],"/manpower"))})
+assert "Replace damaged harness" in get(admin,room_url)
 notice=get(admin,"/manpower?tab=notices")
 request(admin,"/manpower/notices/save",(302,),[
     ("company","QA Testing Ltd"),("location","North work site"),("workDate",DATE),
@@ -197,13 +199,13 @@ assert "QA Testing Ltd" not in get(outsider[3],"/manpower?tab=notices")
 
 image=jpeg_permit()
 assert len(image)>30000, len(image)
-s=get(sup[3],"/manpower?tab=groups&groupId="+group_id)
+s=get(sup[3],room_url)
 response,payload=request(sup[3],"/manpower/attendance/scan",(200,),[
-    ("groupId",group_id),(TOKEN,token(s))],
+    ("groupId",group_id),("teamId",home_team_id),(TOKEN,token(s))],
     [("permit","qa-permit.jpg","image/jpeg",image)])
 assert json.loads(payload)["code"]=="16385",payload
 response,_=request(sup[3],"/manpower/attendance/publish",(302,),[
-    ("groupId",group_id),("workDate",DATE),("confirmedCode","16385"),
+    ("groupId",group_id),("teamId",home_team_id),("workDate",DATE),("confirmedCode","16385"),
     ("present_"+sup_id.replace("-",""),"on"),("hours_"+sup_id.replace("-",""),"8"),
     ("present_"+eng_id.replace("-",""),"on"),("hours_"+eng_id.replace("-",""),"9"),
     ("hours_"+member_id.replace("-",""),"0"),(TOKEN,token(s))],
@@ -228,9 +230,9 @@ assert "2,700.00" in monthly, "8h+9h at 300/hr expected 5,100 BDT gross"
 assert "APPROVED" in monthly
 request(outsider[3],"/manpower/attendance/"+report_id.group(1)+"/permit",(403,))
 # A corrected report for the same group/date supersedes payroll and starts fresh approval.
-latest_page=get(sup[3],"/manpower?tab=groups&groupId="+group_id)
+latest_page=get(sup[3],room_url)
 request(sup[3],"/manpower/attendance/publish",(302,),[
-    ("groupId",group_id),("workDate",DATE),("confirmedCode","16385"),
+    ("groupId",group_id),("teamId",home_team_id),("workDate",DATE),("confirmedCode","16385"),
     ("present_"+sup_id.replace("-",""),"on"),("hours_"+sup_id.replace("-",""),"8"),
     ("present_"+eng_id.replace("-",""),"on"),("hours_"+eng_id.replace("-",""),"8"),
     ("hours_"+member_id.replace("-",""),"0"),(TOKEN,token(latest_page))],
@@ -546,8 +548,8 @@ linked_group=next(g for g in api("GET","/bootstrap",bearer=admin_token)["groups"
     if g["id"]==api_group)
 assert linked_group["teamAssignments"]==[{"teamId":api_team,"role":"auto","assignedOn":DATE}]
 assert {r["role"] for r in linked_group["members"]}=={"supervisor","engineer"}
-assert all(not g["teamAssignments"] for g in
-    api("GET","/bootstrap",bearer=sup_token)["groups"])
+assert any(g["id"]==api_group and len(g["teamAssignments"])==1 for g in
+    api("GET","/bootstrap",bearer=sup_token)["groups"]), "Workers see only Teams they belong to"
 api("PUT",f"/groups/{api_group}/assignments",{"members":[]},
     bearer=admin_token,expected=409)
 api("PUT",f"/groups/{api_group}/teams",{"teams":[
@@ -564,22 +566,22 @@ assert any(g["id"]==api_group for g in api("GET","/bootstrap",bearer=sup_token)[
 assert any(t["id"]==api_team for t in api("GET","/bootstrap",bearer=sup_token)["teams"])
 assert "API integration crew" in get(admin,"/manpower?tab=teams"), "API-created team must render in MVC"
 assert "API test deployment" in get(admin,"/manpower?tab=groups"), "API-created group must render in MVC"
-chat=api("POST",f"/groups/{api_group}/messages",{"text":"Message from mobile"},
+chat=api("POST",f"/groups/{api_group}/messages",{"text":"Message from mobile","teamId":api_team},
     bearer=sup_token)
 assert chat["id"]
 assert any(e["text"]=="Message from mobile" for e in
-    api("GET",f"/groups/{api_group}/events",bearer=sup_token))
-web_events=json.loads(get(sup[3],"/manpower/groups/"+api_group+"/events"))
+    api("GET",f"/groups/{api_group}/events?teamId={api_team}",bearer=sup_token))
+web_events=json.loads(get(sup[3],"/manpower/groups/"+api_group+"/events?teamId="+api_team))
 assert any(e["text"]=="Message from mobile" and e["authorId"]==sup_id for e in web_events), "MVC conversation polling must retain author identity"
-assert "Message from mobile" in get(admin,"/manpower?tab=groups&groupId="+api_group), "Flutter chat message must render in MVC"
+assert "Message from mobile" in get(admin,"/manpower?tab=groups&groupId="+api_group+"&teamId="+api_team), "Flutter chat message must render in MVC"
 eng_token=api("POST","/auth/login",{"username":eng[2],
     "password":"SmokePassword#2026"})["token"]
 eng_boot=api("GET","/bootstrap",bearer=eng_token)
 assert any(n["company"]=="QA Testing Ltd" for n in eng_boot["workNotices"]), "MVC notice must sync to the Flutter bootstrap"
 complaint=api("POST",f"/groups/{api_group}/complaints",
-    {"text":"Site safety equipment check"},bearer=eng_token)["id"]
+    {"text":"Site safety equipment check","teamId":api_team},bearer=eng_token)["id"]
 api("POST",f"/groups/{api_group}/complaints/{complaint}/status",
-    {"status":"Under Review"},bearer=admin_token)
+    {"status":"Under Review","teamId":api_team},bearer=admin_token)
 notice=api("POST","/notices",{"company":"API Work Ltd","location":"Plant 7",
     "date":DAY1,"reportingTime":"08:30","instructions":"Safety check",
     "teamId":api_team,"memberIds":[sup_id,eng_id]},bearer=admin_token)
@@ -665,14 +667,14 @@ def api_multipart(path,fields,token_,expected=200):
     assert res.status==expected,(path,res.status,expected,body[:300])
     return json.loads(body) if body else {}
 
-scan=api_multipart("/attendance/scan",{"groupId":api_group},sup_token)
+scan=api_multipart("/attendance/scan",{"groupId":api_group,"teamId":api_team},sup_token)
 assert scan["code"]=="16385"
 members=[
     {"personId":sup_id,"present":True,"hours":8},
     {"personId":eng_id,"present":True,"hours":9}
 ]
 published=api_multipart("/attendance/publish",{
-    "groupId":api_group,"workDate":DATE,"confirmedCode":"16385",
+    "groupId":api_group,"teamId":api_team,"workDate":DATE,"confirmedCode":"16385",
     "linesJson":json.dumps(members)},sup_token)
 assert published["permitCode"]=="16385"
 api("POST",f"/attendance/{published['id']}/approve",bearer=sup_token,expected=403)
@@ -786,9 +788,33 @@ request(admin,"/manpower/groups/teams/save",(302,),{
     "groupId":api_group,"teamIds":browser_team_match.group(1),
     "role":"auto","assignedOn":DATE,TOKEN:token(browser_group_page)})
 assert "QA Browser Crew" in get(admin,"/manpower?tab=groups&groupId="+api_group)
-assert "QA Browser Engineer" in get(admin,"/manpower?tab=groups&groupId="+api_group)
+assert "QA Browser Engineer" in get(admin,"/manpower?tab=groups&groupId="+api_group+"&teamId="+browser_team_match.group(1))
+# Team isolation: a Supervisor from a different linked Team must not read
+# or publish private chat and issue activity in the Browser crew's workspace.
+other_team=browser_team_match.group(1)
+# Account cleanup deliberately revokes earlier bearer sessions. Reauthenticate
+# active Team members before checking cross-Team authorization.
+fresh_supervisor=api("POST","/auth/login",{
+    "username":sup[2],"password":"SmokePassword#2026"})["token"]
+# The original Engineer account was deleted by the retention test above.
+# Use an active Engineer linked only to the Browser Team for cross-Team denial.
+browser_engineer_token=api("POST","/auth/login",{
+    "username":browser_engineer_username,"password":"SmokePassword#2026"})["token"]
+api("GET",f"/groups/{api_group}/events?teamId={other_team}",
+    bearer=fresh_supervisor,expected=403)
+api("POST",f"/groups/{api_group}/messages",
+    {"teamId":other_team,"text":"Cross-team leak attempt"},
+    bearer=fresh_supervisor,expected=403)
+api("POST",f"/groups/{api_group}/complaints",
+    {"teamId":api_team,"text":"Cross-team issue attempt"},
+    bearer=browser_engineer_token,expected=403)
+assert "Cross-team leak attempt" not in get(admin,
+    "/manpower?tab=groups&groupId="+api_group+"&teamId="+other_team)
+
 Path("/tmp/cy-manpower-browser-personas.json").write_text(json.dumps({
     "groupId":api_group,
+    "teamsByRole":{"supervisor":api_team,
+                   "engineer":other_team,"member":other_team},
     "accounts":[
       {"role":"supervisor","username":sup[2]},
       {"role":"engineer","username":browser_engineer_username},

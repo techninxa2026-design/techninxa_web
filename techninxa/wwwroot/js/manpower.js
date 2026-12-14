@@ -18,6 +18,7 @@
       fetching=true;
       try{
         const url=new URL('/manpower/groups/'+encodeURIComponent(stream.dataset.groupId)+'/events',location.origin);
+        if(stream.dataset.teamId)url.searchParams.set('teamId',stream.dataset.teamId);
         if(cursor)url.searchParams.set('since',cursor);
         const response=await fetch(url,
           {credentials:'same-origin',headers:{Accept:'application/json'}});
@@ -125,6 +126,8 @@
     try{
       const data=new FormData();
       data.append('groupId',form.elements.namedItem('groupId').value);
+      const teamId=form.elements.namedItem('teamId')?.value;
+      if(teamId)data.append('teamId',teamId);
       data.append('permit',selectedFile,selectedFile.name);
       data.append('__RequestVerificationToken',form.querySelector('[name="__RequestVerificationToken"]').value);
       const response=await fetch('/manpower/attendance/scan',{

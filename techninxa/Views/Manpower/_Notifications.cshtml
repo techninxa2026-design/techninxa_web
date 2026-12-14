@@ -82,6 +82,7 @@
                     <div class="mn-card-top"><div class="mn-tags"><span class="mn-category">@item.Category</span><span class="mn-priority @item.Priority">@item.Priority</span>@if(!string.IsNullOrWhiteSpace(item.GroupName)){<span class="mn-audience-tag">@item.GroupName</span>}</div><time datetime="@item.CreatedAtUtc.ToString("O")">@item.CreatedAtUtc.ToString("dd MMM yyyy · HH:mm",CultureInfo.InvariantCulture) UTC</time></div>
                     <h4>@item.Title</h4><p class="mn-message">@item.Message</p>
                     <div class="mn-card-footer"><span>From @item.CreatedByName</span>
+                        <form action="/manpower/notifications/open" method="post">@Html.AntiForgeryToken()<input type="hidden" name="notificationId" value="@item.Id"/><button class="mn-read-button mn-open-notification" type="submit">Open details →</button></form>
                         @if(!item.IsRead){<form action="/manpower/notifications/read" method="post">@Html.AntiForgeryToken()<input type="hidden" name="notificationId" value="@item.Id"/><button class="mn-read-button" type="submit">Mark as read</button></form>}
                         else{<span class="mn-read-state">Read</span>}
                     </div>
