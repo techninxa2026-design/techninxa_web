@@ -90,7 +90,8 @@ public sealed partial class ManpowerApiController {
             unreadCount,
             notifications=items.Select(item=>new {
                 id=item.Id.ToString(),item.Title,item.Message,item.Category,item.Priority,
-                item.AudienceType,groupId=item.GroupId?.ToString(),teamId=item.TeamId?.ToString(),item.GroupName,
+                item.AudienceType,groupId=item.GroupId?.ToString(),teamId=item.TeamId?.ToString(),
+                workEventId=item.WorkEventId?.ToString(),item.GroupName,
                 item.CreatedByName,createdAt=Iso(item.CreatedAtUtc),
                 item.IsRead,readAt=item.ReadAtUtc is null?null:Iso(item.ReadAtUtc.Value)
             })
@@ -106,7 +107,8 @@ public sealed partial class ManpowerApiController {
         return Ok(new {
             notifications=items.Select(item=>new {
                 id=item.Id.ToString(),item.Title,item.Message,item.Category,item.Priority,
-                item.AudienceType,groupId=item.GroupId?.ToString(),teamId=item.TeamId?.ToString(),item.GroupName,
+                item.AudienceType,groupId=item.GroupId?.ToString(),teamId=item.TeamId?.ToString(),
+                workEventId=item.WorkEventId?.ToString(),item.GroupName,
                 item.CreatedByName,createdAt=Iso(item.CreatedAtUtc),
                 item.RecipientCount,readCount=Math.Max(0,item.RecipientCount-item.UnreadCount),
                 item.UnreadCount

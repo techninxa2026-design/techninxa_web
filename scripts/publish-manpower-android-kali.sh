@@ -5,7 +5,7 @@ set -Eeuo pipefail
 umask 077
 
 repo="techninxa2026-design/cytech_manpower_ms"
-tag="v1.4.8"
+tag="v1.4.9"
 container="techninxa_web-app-1"
 apk_path="/app/wwwroot/uploads/cytech-manpower.apk"
 site_url="https://cytechbd.com/download-app"
@@ -38,7 +38,7 @@ assert any(m["Destination"]=="/app/wwwroot/uploads" and m["Type"]=="volume" for 
 
 # Do not accidentally publish a different app/version or a stale release.
 gh api "repos/$repo/contents/pubspec.yaml?ref=main" --jq .content | base64 --decode |
-  grep -Eq '^version:[[:space:]]*1\.4\.8\+14[[:space:]]*$' ||
+  grep -Eq '^version:[[:space:]]*1\.4\.9\+15[[:space:]]*$' ||
   die "Android main does not declare v1.4.7+13."
 expected_sha="$(gh api "repos/$repo/commits/main" --jq .sha)"
 [[ -n "$expected_sha" ]] || die "Unable to verify Android main commit."

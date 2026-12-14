@@ -23,7 +23,8 @@
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<link rel="stylesheet" href="/css/manpower-inventory.css?v=20261202.2"/>}
 @if(tab=="notifications"){<link rel="stylesheet" href="/css/manpower-notifications.css?v=20261202.1"/>}
 <link rel="stylesheet" href="/css/manpower-scrollbars.css?v=20261203.1"/>
-<link rel="stylesheet" href="/css/manpower-team-workspaces.css?v=20261214.1"/><link rel="stylesheet" href="/css/manpower-scheduling.css?v=20261213.5"/>
+<link rel="stylesheet" href="/css/manpower-team-workspaces.css?v=20261214.1"/>
+<link rel="stylesheet" href="/css/manpower-work-events.css?v=20261214.2"/><link rel="stylesheet" href="/css/manpower-scheduling.css?v=20261213.5"/>
 @if(tab=="worker-rates"){<link rel="stylesheet" href="/css/manpower-worker-rates.css?v=20261203.1"/>}
 </head>
 <body>
@@ -195,7 +196,7 @@
        <a class="mm-card mm-team-directory-card" href="/manpower?tab=groups&amp;groupId=@selected.Id&amp;teamId=@link.TeamId">
         <div class="mm-team-directory-card-top"><span class="mm-team-directory-icon">T</span><span class="mm-team-entry">Open workspace →</span></div>
         <h3>@team.Name</h3><p>@team.Description</p>
-        <div class="mm-team-directory-card-meta"><span>@people.Count members</span><span>Chat · Notices · Attendance · Issues</span></div>
+        <div class="mm-team-directory-card-meta"><span>@people.Count members</span><span>Chat · Notices · Attendance · Issues · Work events</span></div>
        </a>
       }
      </div>
@@ -242,7 +243,17 @@
         </form>
        </div>
       }
-     </details></div>}
+     </details>
+      <details class="mm-card mm-permanent-danger"><summary>Delete this Group permanently</summary>
+       <p>This deletes Team chats, Work Events, attendance and other related SQL records. There is no archive or recovery.</p>
+       <form action="/manpower/groups/delete" method="post" class="mm-form"
+             onsubmit="return confirm('Permanently delete this Group and its SQL data?')">
+        @Html.AntiForgeryToken()<input type="hidden" name="id" value="@selected.Id"/>
+        <label>Type <strong>@selected.Name</strong> to confirm<input name="confirmation" required autocomplete="off" placeholder="@selected.Name"/></label>
+        <button class="mm-button mm-danger-button" type="submit">Delete Group permanently</button>
+       </form>
+      </details>
+     </div>}
     }else{
     var groupEvents=Model.GroupEvents(selected.Id).ToList();
     @if(Model.UsesTeamRooms(selected.Id)){
@@ -272,6 +283,9 @@
     <nav class="mm-section-tabs" role="tablist" aria-label="Group workspace sections">
       <a href="#mm-chat" id="mm-tab-chat" role="tab" aria-controls="mm-chat" aria-selected="true" tabindex="0">Chat</a>
       <a href="#mm-notices" id="mm-tab-notices" role="tab" aria-controls="mm-notices" aria-selected="false" tabindex="-1">Notices <span class="mm-tab-count">@Model.RoomNotices(selected.Id).Count()</span></a>
+      @if(Model.SelectedTeamId!=null){
+       <a href="#mm-workevents" id="mm-tab-workevents" role="tab" aria-controls="mm-workevents" aria-selected="false" tabindex="-1">Work events <span class="mm-tab-count">@Model.RoomWorkEvents(selected.Id).Count(e=>e.EndedAtUtc==null)</span></a>
+      }
      <a href="#mm-attendance" id="mm-tab-attendance" role="tab" aria-controls="mm-attendance" aria-selected="false" tabindex="-1">Attendance <span class="mm-tab-count">@Model.GroupReports(selected.Id).Count()</span></a>
       <a href="#mm-issues" id="mm-tab-issues" role="tab" aria-controls="mm-issues" aria-selected="false" tabindex="-1">Issues <span class="mm-tab-count">@Model.GroupComplaints(selected.Id).Count(c=>c.Status!="Resolved")</span></a>
       <a href="#mm-people" id="mm-tab-people" role="tab" aria-controls="mm-people" aria-selected="false" tabindex="-1">People <span class="mm-tab-count">@Model.GroupMembers(selected.Id).Count()</span></a>
@@ -293,6 +307,14 @@
        <article data-event-id="@ev.Id" data-kind="@ev.Kind" data-author-id="@ev.AuthorId" data-created-at="@ev.CreatedAtUtc.ToString("O",CultureInfo.InvariantCulture)" class="mm-chat-item @(ev.Kind=="chat"?"mm-chat-message":"mm-chat-event") @(mine?"is-mine":"") @(ev.Kind=="attendance"?"mm-notice-item":ev.Kind=="complaint"?"mm-complaint-item":"")">
         <div class="mm-chat-message-meta"><span class="mm-chat-avatar" aria-hidden="true">@Model.Name(ev.AuthorId)[..1].ToUpperInvariant()</span><b>@Model.Name(ev.AuthorId)</b><time datetime="@ev.CreatedAtUtc.ToString("O",CultureInfo.InvariantCulture)">@ev.CreatedAtUtc.ToString("dd MMM · HH:mm",CultureInfo.InvariantCulture) UTC</time>@if(ev.Kind!="chat"){<span class="mm-chat-kind">@(ev.Kind=="attendance"?"Attendance update":"Issue update")</span>}</div>
         <p>@ev.Text</p>
+        @if(Model.Admin&&Model.SelectedTeamId is Guid&&ev.Kind=="chat"){
+         <form class="mm-delete-inline" action="/manpower/groups/activity/delete" method="post"
+               onsubmit="return confirm('Permanently delete this chat message from SQL? This cannot be undone.')">
+          @Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="teamId" value="@Model.SelectedTeamId"/>
+          <input type="hidden" name="id" value="@ev.Id"/><input type="hidden" name="kind" value="chat"/><input type="hidden" name="confirmation" value="DELETE"/>
+          <button class="mm-danger-link" type="submit">Delete permanently</button>
+         </form>
+        }
         @if(ev.Kind=="attendance"&&ev.ReferenceId!=null){
          var matching=Model.Attendance.FirstOrDefault(a=>a.Id==ev.ReferenceId);
          if(matching!=null){
@@ -324,9 +346,111 @@
      }
      @if(!Model.RoomNotices(selected.Id).Any()){<div class="mm-panel-empty"><b>No team notices yet</b><p>Announcements for this Team will appear here.</p></div>}
      @foreach(var notice in Model.RoomNotices(selected.Id).Take(50)){
-      <article class="mm-team-notice-item"><div class="mm-row"><h4>@notice.Title</h4><time datetime="@notice.CreatedAtUtc.ToString("O")">@notice.CreatedAtUtc.ToString("dd MMM yyyy HH:mm") UTC</time></div><p>@notice.Text</p><small>Published by @notice.AuthorName</small></article>
+      <article class="mm-team-notice-item"><div class="mm-row"><h4>@notice.Title</h4><time datetime="@notice.CreatedAtUtc.ToString("O")">@notice.CreatedAtUtc.ToString("dd MMM yyyy HH:mm") UTC</time></div><p>@notice.Text</p><small>Published by @notice.AuthorName</small>
+        @if(Model.Admin&&Model.SelectedTeamId is Guid){
+         <form class="mm-delete-inline" action="/manpower/groups/activity/delete" method="post"
+               onsubmit="return confirm('Permanently delete this Team notice?')">
+          @Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="teamId" value="@Model.SelectedTeamId"/>
+          <input type="hidden" name="id" value="@notice.Id"/><input type="hidden" name="kind" value="notice"/><input type="hidden" name="confirmation" value="DELETE"/>
+          <button class="mm-danger-link" type="submit">Delete permanently</button>
+         </form>
+        }</article>
      }
     </section>
+    @if(Model.SelectedTeamId is Guid activeTeamId){
+     <section id="mm-workevents" class="mm-card mm-workspace-panel mm-work-event-panel" role="tabpanel" aria-labelledby="mm-tab-workevents" tabindex="-1">
+      <div class="mm-panel-heading"><div>
+       <p class="mm-eyebrow">TEAM PLANNING &amp; DELIVERY</p>
+       <h3>Work events</h3>
+       <p class="mm-muted">Assign Team workers, publish work dates and attach a document. Every Team member receives a notification; supervisors and Admin confirm completion.</p>
+      </div></div>
+      @if(Model.CanPublish(selected.Id)){
+       <details class="mm-work-event-create">
+        <summary class="mm-button mm-inline">+ Declare work event</summary>
+        <form action="/manpower/groups/work-events/create" method="post" enctype="multipart/form-data"
+              class="mm-form mm-work-event-form" data-mm-workevent-form>
+         @Html.AntiForgeryToken()
+         <input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="teamId" value="@activeTeamId"/>
+         <div class="mm-work-event-form-grid">
+          <label>Work title<input name="title" required minlength="3" maxlength="160" placeholder="e.g. Main panel installation"/></label>
+          <label>Starting date<input type="date" name="startDate" required value="@ManpowerWorkEventService.TodayInBangladesh.ToString("yyyy-MM-dd")"/></label>
+          <label>Ending date (optional)<input type="date" name="endDate" aria-describedby="mm-work-event-date-hint"/></label>
+         </div>
+         <p id="mm-work-event-date-hint" class="mm-muted">Leave the ending date empty for ongoing work. Completion is confirmed manually by Supervisor or Admin.</p>
+         <label>Work description<textarea name="description" rows="3" maxlength="3000" placeholder="Site location, tasks, safety requirements…"></textarea></label>
+         <fieldset class="mm-work-event-workers"><legend>Who is working on this event?</legend>
+          <div class="mm-work-event-worker-grid">
+          @foreach(var worker in Model.RoomWorkers(selected.Id,activeTeamId)){
+           <label class="mm-work-event-worker"><input name="memberIds" type="checkbox" value="@worker.Id"/>
+            <span class="mm-work-event-worker-avatar">@worker.Name[..1].ToUpperInvariant()</span>
+            <span><b>@worker.Name</b><small>@Model.RoomRole(selected.Id,activeTeamId,worker.Id)</small></span>
+           </label>
+          }
+          </div>
+          <small>Select one or multiple workers from this Team.</small>
+         </fieldset>
+         <label class="mm-work-event-upload">Supporting document (optional)
+          <input name="document" type="file" accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg" data-mm-document/>
+          <small>PDF, Word, TXT, JPG or PNG · 5 MB maximum · Private to this Team</small>
+         </label>
+         <div class="mm-work-event-actions"><button class="mm-button" type="submit">Publish work event &amp; notify Team</button></div>
+         <output class="mm-work-event-feedback" role="status" aria-live="polite"></output>
+        </form>
+       </details>
+      }
+      <div class="mm-work-event-list" data-mm-work-events-list>
+       @if(!Model.RoomWorkEvents(selected.Id).Any()){
+        <div class="mm-panel-empty"><b>No Work Events declared</b><p>Declared activities, dates, assigned workers and documents will appear here.</p></div>
+       }
+       @foreach(var work in Model.RoomWorkEvents(selected.Id)){
+        var today=ManpowerWorkEventService.TodayInBangladesh;
+        var ready=work.EndedAtUtc==null&&work.StartDate.Date<=today&&
+            (work.PlannedEndDate==null||work.PlannedEndDate.Value.Date<=today);
+        <article class="mm-work-event-card" id="workevent-@work.Id" data-workevent-id="@work.Id">
+         <div class="mm-work-event-card-top">
+          <div><p class="mm-eyebrow">WORK EVENT</p><h4>@work.Title</h4></div>
+          <span class="mm-pill @(work.EndedAtUtc!=null?"green":work.StartDate>today?"":"red")">
+           @(work.EndedAtUtc!=null?"Completed":work.StartDate>today?"Upcoming":"In progress")
+          </span>
+         </div>
+         @if(!string.IsNullOrWhiteSpace(work.Description)){<p class="mm-work-event-description">@work.Description</p>}
+         <div class="mm-work-event-dates">
+          <div><span>Starting date</span><strong>@work.StartDate.ToString("dd MMM yyyy")</strong></div>
+          <div><span>Ending date</span><strong>@(work.PlannedEndDate?.ToString("dd MMM yyyy")??"Not specified")</strong></div>
+         </div>
+         <div class="mm-work-event-crew"><b>Assigned workers</b>
+          <div class="mm-work-event-tags">
+           @foreach(var worker in Model.EventWorkers(work.Id)){<span>@worker.Name</span>}
+          </div>
+         </div>
+         <div class="mm-work-event-card-footer">
+          @if(work.DocumentName!=null){<a class="mm-button secondary mm-inline" href="/manpower/groups/work-events/@work.Id/document">Download document · @work.DocumentName</a>}
+          <span class="mm-muted">Declared by @work.CreatedByName</span>
+         </div>
+         @if(work.EndedAtUtc!=null){<p class="mm-work-event-complete">✓ Completed @work.EndedAtUtc.Value.ToString("dd MMM yyyy HH:mm") UTC</p>}
+         @if(Model.CanPublish(selected.Id)&&work.EndedAtUtc==null){
+          <form action="/manpower/groups/work-events/end" method="post" class="mm-work-event-end"
+                onsubmit="return confirm('Mark this Work Event completed and notify all Team members?')">
+           @Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/>
+           <input type="hidden" name="teamId" value="@activeTeamId"/><input type="hidden" name="id" value="@work.Id"/>
+           <button type="submit" class="mm-button secondary" disabled="@(!ready)">End work event</button>
+           @if(!ready){<small>Available on or after the planned ending date.</small>}
+          </form>
+         }
+         @if(Model.Admin){
+          <form class="mm-delete-inline" action="/manpower/groups/activity/delete" method="post"
+                onsubmit="return confirm('Permanently DELETE this Work Event, document and related SQL data?')">
+           @Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="teamId" value="@activeTeamId"/>
+           <input type="hidden" name="id" value="@work.Id"/><input type="hidden" name="kind" value="workevent"/>
+           <input type="hidden" name="confirmation" value="DELETE"/>
+           <button type="submit" class="mm-danger-link">Delete permanently</button>
+          </form>
+         }
+        </article>
+       }
+      </div>
+     </section>
+    }
     <section id="mm-attendance" class="mm-card mm-workspace-panel" role="tabpanel" aria-labelledby="mm-tab-attendance" tabindex="-1">
      <div class="mm-panel-heading">
       <div><p class="mm-eyebrow">VERIFIED FIELD RECORDS</p><h3>Attendance notices</h3><p class="mm-muted">Review Work Permits, working hours and individual engineer approvals.</p></div>
@@ -352,6 +476,14 @@
          @foreach(var l in Model.Members(a)){<tr><td>@l.PersonName</td><td>@(l.Present?"Present":"Absent")</td><td>@l.Hours</td><td>@l.RegularHours</td><td>@l.OvertimeHours</td></tr>}
         </tbody></table></div>
        </details>
+       @if(Model.Admin&&Model.SelectedTeamId is Guid){
+        <form class="mm-delete-inline" action="/manpower/groups/activity/delete" method="post"
+              onsubmit="return confirm('Permanently DELETE attendance, approvals, permit and payroll data from SQL? This cannot be undone.')">
+         @Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="teamId" value="@Model.SelectedTeamId"/>
+         <input type="hidden" name="id" value="@a.Id"/><input type="hidden" name="kind" value="attendance"/><input type="hidden" name="confirmation" value="DELETE"/>
+         <button class="mm-danger-link" type="submit">Delete attendance permanently</button>
+        </form>
+       }
        @if(Model.CanApprove(a)){
         <form action="/manpower/attendance/approve" method="post" onsubmit="return confirm('Have you checked the attendance and Work Permit? Your approval is recorded.')">@Html.AntiForgeryToken()
          <input type="hidden" name="reportId" value="@a.Id"/><button class="mm-button">Approve</button></form>
@@ -374,6 +506,14 @@
        <input name="groupId" type="hidden" value="@selected.Id"/><input name="teamId" type="hidden" value="@Model.SelectedTeamId"/><input name="complaintId" type="hidden" value="@c.Id"/>
        <select name="status" aria-label="Complaint status for @Model.Name(c.AuthorId)"><option selected="@(c.Status=="Open")">Open</option><option selected="@(c.Status=="Under Review")">Under Review</option><option selected="@(c.Status=="Resolved")">Resolved</option></select><button class="mm-button small">Update status</button>
       </form>}
+      @if(Model.Admin&&Model.SelectedTeamId is Guid){
+       <form class="mm-delete-inline" action="/manpower/groups/activity/delete" method="post"
+             onsubmit="return confirm('Permanently delete this engineering issue and its activity history?')">
+        @Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="teamId" value="@Model.SelectedTeamId"/>
+        <input type="hidden" name="id" value="@c.Id"/><input type="hidden" name="kind" value="issue"/><input type="hidden" name="confirmation" value="DELETE"/>
+        <button class="mm-danger-link" type="submit">Delete issue permanently</button>
+       </form>
+      }
      </article>}
     </section>
     <section id="mm-people" class="mm-card mm-workspace-panel" role="tabpanel" aria-labelledby="mm-tab-people" tabindex="-1">
@@ -390,7 +530,16 @@
        <label>Description<textarea name="description" rows="2" maxlength="1000">@selected.Description</textarea></label>
        <label>Replace image<input name="image" type="file" accept="image/png,image/jpeg,image/webp"/></label>
        <button class="mm-button">Update group</button></form>
-      <form action="/manpower/groups/archive" method="post" onsubmit="return confirm('Archive this group? Historic attendance is preserved.')">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@selected.Id"/><button class="mm-button secondary">Archive group</button></form>
+      <div class="mm-permanent-danger">
+        <strong>Permanent deletion</strong>
+        <p>Irreversibly removes this Group, Team records, chats, Work Events, documents, attendance, Work Permits and linked payroll data. There is no archive or restore.</p>
+        <form action="/manpower/groups/delete" method="post" class="mm-form"
+              onsubmit="return confirm('This PERMANENTLY deletes the Group and linked SQL records. Continue?')">
+         @Html.AntiForgeryToken()<input type="hidden" name="id" value="@selected.Id"/>
+         <label>Type <b>@selected.Name</b> to confirm<input name="confirmation" required autocomplete="off" placeholder="@selected.Name"/></label>
+         <button class="mm-button mm-danger-button" type="submit">Delete Group permanently</button>
+        </form>
+       </div>
      </details>
      <details class="mm-card mm-team-group-manager" open><summary>Assign existing teams to this group</summary>
       <p class="mm-muted">Choose an existing team, not individual workers. Its active members receive group access automatically. Adding or removing workers in that team keeps group access synchronized.</p>
@@ -752,6 +901,7 @@
  }
 </main></div>
 <script src="/js/manpower.js?v=20261202.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261202.1" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
+ <script src="/js/manpower-work-events.js?v=20261214.2" defer></script>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<script src="/js/manpower-inventory.js?v=20261202.2" defer></script>}
 @if(tab=="worker-rates"){<script src="/js/manpower-worker-rates.js?v=20261203.1" defer></script>}
 </body></html>

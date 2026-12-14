@@ -27,6 +27,8 @@ public sealed partial class ManpowerController : Controller
     private readonly ManpowerPermanentWorkService permanentWork;
     private readonly ManpowerTeamPermanenceService teamPermanence;
     private readonly ManpowerGroupTeamService groupTeamService;
+    private readonly ManpowerWorkEventService workEventService;
+    private readonly ManpowerHardDeleteService hardDelete;
     private readonly ILogger<ManpowerController> logger;
 
     public ManpowerController(ManpowerDbContext db, ManpowerPermitReader reader,
@@ -36,6 +38,8 @@ public sealed partial class ManpowerController : Controller
         ManpowerPermanentWorkService permanentWork,
         ManpowerTeamPermanenceService teamPermanence,
         ManpowerGroupTeamService groupTeamService,
+        ManpowerWorkEventService workEventService,
+        ManpowerHardDeleteService hardDelete,
         ILogger<ManpowerController> logger)
     {
         this.db = db;
@@ -47,6 +51,8 @@ public sealed partial class ManpowerController : Controller
         this.permanentWork = permanentWork;
         this.teamPermanence = teamPermanence;
         this.groupTeamService = groupTeamService;
+        this.workEventService = workEventService;
+        this.hardDelete = hardDelete;
         this.logger = logger;
     }
 
@@ -185,6 +191,24 @@ public sealed partial class ManpowerController : Controller
         p.TeamNotices=await db.TeamNotices.AsNoTracking()
             .Where(n=>gids.Contains(n.GroupId))
             .OrderByDescending(n=>n.CreatedAtUtc).Take(500).ToListAsync();
+        // Load only the selected Team's Work Events. SQL document bytes are
+        // intentionally excluded; they are read only via authorized download.
+        if(groupId is Guid selectedGroup && teamId is Guid selectedTeam &&
+            p.GroupTeams.Any(link=>link.GroupId==selectedGroup&&link.TeamId==selectedTeam)){
+            p.WorkEvents=await db.WorkEvents.AsNoTracking()
+                .Where(e=>e.GroupId==selectedGroup&&e.TeamId==selectedTeam)
+                .OrderByDescending(e=>e.StartDate).Take(300)
+                .Select(e=>new MmWorkEvent {
+                    Id=e.Id,GroupId=e.GroupId,TeamId=e.TeamId,Title=e.Title,
+                    Description=e.Description,StartDate=e.StartDate,
+                    PlannedEndDate=e.PlannedEndDate,EndedAtUtc=e.EndedAtUtc,
+                    CreatedAtUtc=e.CreatedAtUtc,CreatedByName=e.CreatedByName,
+                    DocumentName=e.DocumentName
+                }).ToListAsync();
+            var workIds=p.WorkEvents.Select(e=>e.Id).ToArray();
+            p.WorkEventMembers=await db.WorkEventMembers.AsNoTracking()
+                .Where(m=>workIds.Contains(m.WorkEventId)).ToListAsync();
+        }
         p.Attendance=Admin?await db.Attendance.OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc).ToListAsync():
             await db.Attendance.Where(a=>gids.Contains(a.GroupId))
                 .OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc).ToListAsync();
@@ -548,6 +572,7 @@ public sealed partial class ManpowerController : Controller
         var t=await db.Teams.FindAsync(id);if(t==null)return NotFound();
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,HttpContext.RequestAborted);
         await teamPermanence.ReleaseForDeletedTeamAsync(id,UserId,HttpContext.RequestAborted);
+        await hardDelete.DeleteTeamWorkspacesAsync(id,HttpContext.RequestAborted);
         await groupTeamService.RemoveDeletedTeamAsync(id,UserId,ActorName,HttpContext.RequestAborted);
         var members=await db.TeamMembers.Where(x=>x.TeamId==id).Select(x=>x.PersonId).Distinct().ToListAsync();
         db.TeamMembers.RemoveRange(db.TeamMembers.Where(x=>x.TeamId==id));
@@ -586,18 +611,9 @@ public sealed partial class ManpowerController : Controller
         await db.SaveChangesAsync();return Back("groups",g.Id);
     }
     [HttpPost("groups/archive")]
-    public async Task<IActionResult> ArchiveGroup(Guid id) {
-        if(!Admin)return Denied();
-        var group=await db.Groups.FindAsync(id);if(group==null)return NotFound();
-        var recipients=await notifications.GetActiveGroupRecipientIdsAsync(id,excludingPersonId:UserId,
-            ct:HttpContext.RequestAborted);
-        recipients.AddRange(await notifications.GetActiveAdminIdsAsync(UserId,HttpContext.RequestAborted));
-        group.IsArchived=true;
-        await notifications.EnqueueSystemEventAsync("Group archived",
-            $"The {group.Name} workspace was archived by {ActorName}. Contact an administrator if you still need access to its work records.",
-            "operations","important",UserId,ActorName,recipients,id,HttpContext.RequestAborted);
-        await db.SaveChangesAsync();return Back("groups");
-    }
+    public IActionResult ArchiveGroup(Guid id) =>
+        StatusCode(410,"Archiving is disabled. Administrators must use confirmed permanent deletion.");
+
     [HttpPost("groups/assign")]
     public async Task<IActionResult> Assign(Guid groupId,Guid? personId,Guid[]? personIds,string role,DateTime assignedOn) {
         if(!Admin)return Denied();

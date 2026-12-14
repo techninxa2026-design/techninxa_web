@@ -53,7 +53,8 @@ public sealed partial class ManpowerController {
             }else if(!Member(groupId)&&!Admin)return Back("notifications");
             var url=$"/manpower?tab=groups&groupId={groupId:D}";
             if(item.TeamId is not Guid teamId)return Redirect(url);
-            var section=title.Contains("issue")||title.Contains("complaint")?"mm-issues":
+            var section=item.WorkEventId.HasValue||title.Contains("work event")?
+                "mm-workevents":title.Contains("issue")||title.Contains("complaint")?"mm-issues":
                 title.Contains("attendance")?"mm-attendance":
                 title.Contains("notice")?"mm-notices":"mm-chat";
             url+=$"&teamId={teamId:D}";

@@ -32,7 +32,7 @@ public sealed class ManpowerNotificationService(
     public async Task<int> EnqueueSystemEventAsync(string? title, string? message,
         string category, string priority, Guid? actorId, string actorName,
         IEnumerable<Guid> recipientIds, Guid? groupId = null, CancellationToken ct = default,
-        Guid? teamId = null) {
+        Guid? teamId = null, Guid? workEventId = null) {
         var cleanTitle = (title ?? "").Trim();
         var cleanMessage = (message ?? "").Trim();
         var cleanActorName = string.IsNullOrWhiteSpace(actorName) ? "Cytech Manpower system" : actorName.Trim();
@@ -55,6 +55,7 @@ public sealed class ManpowerNotificationService(
             AudienceType = "system",
             GroupId = groupId,
             TeamId = teamId,
+            WorkEventId = workEventId,
             CreatedById = actorId,
             CreatedByName = cleanActorName[..Math.Min(120, cleanActorName.Length)],
             CreatedAtUtc = DateTime.UtcNow
@@ -69,10 +70,10 @@ public sealed class ManpowerNotificationService(
     public async Task<int> PublishSystemEventAsync(string? title, string? message,
         string category, string priority, Guid? actorId, string actorName,
         IEnumerable<Guid> recipientIds, Guid? groupId = null, CancellationToken ct = default,
-        Guid? teamId = null) {
+        Guid? teamId = null, Guid? workEventId = null) {
         try {
             var count = await EnqueueSystemEventAsync(title, message, category, priority,
-                actorId, actorName, recipientIds, groupId, ct, teamId);
+                actorId, actorName, recipientIds, groupId, ct, teamId, workEventId);
             if (count > 0) await db.SaveChangesAsync(ct);
             return count;
         } catch (OperationCanceledException) when (ct.IsCancellationRequested) {
@@ -182,6 +183,7 @@ public sealed class ManpowerNotificationService(
                       Id=notice.Id, Title=notice.Title, Message=notice.Message,
                       Category=notice.Category, Priority=notice.Priority,
                       AudienceType=notice.AudienceType, GroupId=notice.GroupId, TeamId=notice.TeamId,
+                      WorkEventId=notice.WorkEventId,
                       GroupName=groupRow==null?null:groupRow.Name,
                       CreatedByName=notice.CreatedByName, CreatedAtUtc=notice.CreatedAtUtc,
                       IsRead=receipt.ReadAtUtc!=null, ReadAtUtc=receipt.ReadAtUtc
@@ -220,6 +222,7 @@ public sealed class ManpowerNotificationService(
         return rows.Select(row=>new ManpowerNotificationInboxItem {
             Id=row.Id,Title=row.Title,Message=row.Message,Category=row.Category,Priority=row.Priority,
             AudienceType=row.AudienceType,GroupId=row.GroupId,TeamId=row.TeamId,
+            WorkEventId=row.WorkEventId,
             GroupName=row.GroupId is Guid groupId&&groups.TryGetValue(groupId,out var groupName)?groupName:null,
             CreatedByName=row.CreatedByName,CreatedAtUtc=row.CreatedAtUtc,
             IsRead=states.TryGetValue(row.Id,out var unread)&&unread==0
@@ -238,6 +241,7 @@ public sealed class ManpowerNotificationService(
                       Id=notice.Id, Title=notice.Title, Message=notice.Message,
                       Category=notice.Category, Priority=notice.Priority,
                       AudienceType=notice.AudienceType, GroupId=notice.GroupId, TeamId=notice.TeamId,
+                      WorkEventId=notice.WorkEventId,
                       GroupName=groupRow==null?null:groupRow.Name,
                       CreatedByName=notice.CreatedByName, CreatedAtUtc=notice.CreatedAtUtc,
                       RecipientCount=db.NotificationRecipients.Count(r=>r.NotificationId==notice.Id),
@@ -301,6 +305,7 @@ public sealed class ManpowerNotificationInboxItem {
     public string AudienceType { get; init; } = "all";
     public Guid? GroupId { get; init; }
     public Guid? TeamId { get; init; }
+    public Guid? WorkEventId { get; init; }
     public string? GroupName { get; init; }
     public string CreatedByName { get; init; } = "";
     public DateTime CreatedAtUtc { get; init; }
@@ -317,6 +322,7 @@ public sealed class ManpowerNotificationSentItem {
     public string AudienceType { get; init; } = "all";
     public Guid? GroupId { get; init; }
     public Guid? TeamId { get; init; }
+    public Guid? WorkEventId { get; init; }
     public string? GroupName { get; init; }
     public string CreatedByName { get; init; } = "";
     public DateTime CreatedAtUtc { get; init; }

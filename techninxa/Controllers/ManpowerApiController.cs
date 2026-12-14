@@ -31,6 +31,8 @@ public sealed partial class ManpowerApiController : ControllerBase
     private readonly ManpowerPermanentWorkService permanentWork;
     private readonly ManpowerTeamPermanenceService teamPermanence;
     private readonly ManpowerGroupTeamService groupTeamService;
+    private readonly ManpowerWorkEventService workEventService;
+    private readonly ManpowerHardDeleteService hardDelete;
     private readonly ILogger<ManpowerApiController> logger;
 
     public ManpowerApiController(ManpowerDbContext db, ManpowerPermitReader reader,
@@ -40,6 +42,8 @@ public sealed partial class ManpowerApiController : ControllerBase
         ManpowerPermanentWorkService permanentWork,
         ManpowerTeamPermanenceService teamPermanence,
         ManpowerGroupTeamService groupTeamService,
+        ManpowerWorkEventService workEventService,
+        ManpowerHardDeleteService hardDelete,
         ILogger<ManpowerApiController> logger)
     {
         this.db = db;
@@ -51,6 +55,8 @@ public sealed partial class ManpowerApiController : ControllerBase
         this.permanentWork = permanentWork;
         this.teamPermanence = teamPermanence;
         this.groupTeamService = groupTeamService;
+        this.workEventService = workEventService;
+        this.hardDelete = hardDelete;
         this.logger = logger;
     }
 
@@ -232,6 +238,20 @@ public sealed partial class ManpowerApiController : ControllerBase
         var teamNotices=(await db.TeamNotices.AsNoTracking().Where(n=>permittedIds.Contains(n.GroupId))
             .OrderByDescending(n=>n.CreatedAtUtc).Take(1000).ToListAsync(ct))
             .Where(n=>VisibleTeamRecord(n.GroupId,n.TeamId)).ToList();
+        var workEvents=(await db.WorkEvents.AsNoTracking()
+            .Where(e=>permittedIds.Contains(e.GroupId))
+            .OrderByDescending(e=>e.StartDate).Take(1300)
+            .Select(e=>new MmWorkEvent {
+                Id=e.Id,GroupId=e.GroupId,TeamId=e.TeamId,Title=e.Title,
+                Description=e.Description,StartDate=e.StartDate,
+                PlannedEndDate=e.PlannedEndDate,EndedAtUtc=e.EndedAtUtc,
+                CreatedAtUtc=e.CreatedAtUtc,CreatedByName=e.CreatedByName,
+                DocumentName=e.DocumentName
+            }).ToListAsync(ct))
+            .Where(e=>VisibleTeamRecord(e.GroupId,e.TeamId)).Take(1000).ToList();
+        var workEventIds=workEvents.Select(e=>e.Id).ToArray();
+        var workEventMembers=await db.WorkEventMembers.AsNoTracking()
+            .Where(m=>workEventIds.Contains(m.WorkEventId)).ToListAsync(ct);
         var attIds=attendance.Select(a=>a.Id).ToHashSet();
         var lines=await db.AttendanceLines.AsNoTracking().Where(a=>attIds.Contains(a.AttendanceId)).ToListAsync(ct);
         var approvals=await db.Approvals.AsNoTracking().Where(a=>attIds.Contains(a.AttendanceId)).ToListAsync(ct);
@@ -292,6 +312,8 @@ public sealed partial class ManpowerApiController : ControllerBase
                 groupId=n.GroupId.ToString(),teamId=n.TeamId.ToString(),
                 authorId=n.AuthorId?.ToString()??"",n.AuthorName,n.Title,n.Text,
                 createdAt=Iso(n.CreatedAtUtc)}),
+            workEvents=workEvents.Select(e=>ManpowerWorkEventService.Summary(e,
+                workEventMembers.Where(m=>m.WorkEventId==e.Id).Select(m=>m.PersonId))),
             workNotices=notices.Select(n=>new{id=n.Id.ToString(),authorId=n.AuthorId?.ToString()??"",
                 groupId=n.GroupId?.ToString(),teamId=n.TeamId?.ToString(),n.Company,n.Location,date=Day(n.WorkDate),n.ReportingTime,n.Instructions,
                 createdAt=Iso(n.CreatedAtUtc),
@@ -365,6 +387,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         var team=await db.Teams.FindAsync([id],ct);if(team==null)return NotFound();
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         await teamPermanence.ReleaseForDeletedTeamAsync(id,actor.Id,ct);
+        await hardDelete.DeleteTeamWorkspacesAsync(id,ct);
         await groupTeamService.RemoveDeletedTeamAsync(id,actor.Id,actor.Name,ct);
         var members=await db.TeamMembers.Where(m=>m.TeamId==id).Select(m=>m.PersonId).Distinct().ToListAsync(ct);
         db.TeamMembers.RemoveRange(db.TeamMembers.Where(m=>m.TeamId==id));
@@ -396,21 +419,12 @@ public sealed partial class ManpowerApiController : ControllerBase
         await db.SaveChangesAsync(ct);return Ok(new{id=group.Id.ToString(),message="Group saved."});
     }
     [HttpPost("groups/{groupId:guid}/archive")]
-    public async Task<IActionResult> ArchiveGroup(Guid groupId,CancellationToken ct)
-    {
+    public async Task<IActionResult> ArchiveGroup(Guid groupId,CancellationToken ct) {
         var actor=await Current(ct);if(actor==null)return Unauthorized();
         if(!actor.IsManpowerAdmin)return Forbid();
-        var g=await db.Groups.FindAsync([groupId],ct);if(g==null)return NotFound();
-        var recipients=await notifications.GetActiveGroupRecipientIdsAsync(groupId,
-            excludingPersonId:actor.Id,ct:ct);
-        recipients.AddRange(await notifications.GetActiveAdminIdsAsync(actor.Id,ct));
-        g.IsArchived=true;
-        await notifications.EnqueueSystemEventAsync("Group archived",
-            $"The {g.Name} workspace was archived by {actor.Name}. Contact an administrator if you still need access to its work records.",
-            "operations","important",actor.Id,actor.Name,recipients,groupId,ct);
-        await db.SaveChangesAsync(ct);
-        return Ok(new{message="Group archived; attendance evidence and payroll retained."});
+        return StatusCode(410,new{error="Archiving is disabled. Use the confirmed permanent Group deletion endpoint."});
     }
+
     [HttpPost("groups/assign")]
     public async Task<IActionResult> Assign([FromBody] AssignmentInput input,CancellationToken ct)
     {

@@ -46,6 +46,16 @@ public sealed class ManpowerPage {
     public IEnumerable<MmTeamNotice> RoomNotices(Guid groupId) =>
         SelectedTeamId is Guid teamId?TeamNotices.Where(n=>n.GroupId==groupId&&n.TeamId==teamId):[];
     public List<MmTeamNotice> TeamNotices { get; set; } = [];
+    public List<MmWorkEvent> WorkEvents { get; set; } = [];
+    public List<MmWorkEventMember> WorkEventMembers { get; set; } = [];
+    public IEnumerable<MmWorkEvent> RoomWorkEvents(Guid groupId) =>
+        SelectedTeamId is Guid teamId ? WorkEvents
+            .Where(e=>e.GroupId==groupId&&e.TeamId==teamId)
+            .OrderByDescending(e=>e.StartDate).ThenByDescending(e=>e.CreatedAtUtc)
+            : [];
+    public IEnumerable<MmPerson> EventWorkers(Guid eventId) =>
+        WorkEventMembers.Where(m=>m.WorkEventId==eventId)
+            .Select(m=>People.FirstOrDefault(p=>p.Id==m.PersonId)).OfType<MmPerson>();
     public List<MmEvent> Events { get; set; } = [];
     public List<MmAttendance> Attendance { get; set; } = [];
     public List<MmAttendanceLine> Lines { get; set; } = [];
