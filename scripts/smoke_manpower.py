@@ -789,6 +789,20 @@ request(admin,"/manpower/groups/teams/save",(302,),{
     "role":"auto","assignedOn":DATE,TOKEN:token(browser_group_page)})
 assert "QA Browser Crew" in get(admin,"/manpower?tab=groups&groupId="+api_group)
 assert "QA Browser Engineer" in get(admin,"/manpower?tab=groups&groupId="+api_group+"&teamId="+browser_team_match.group(1))
+# Team isolation: a Supervisor from a different linked Team must not read
+# or publish private chat and issue activity in the Browser crew's workspace.
+other_team=browser_team_match.group(1)
+api("GET",f"/groups/{api_group}/events?teamId={other_team}",
+    bearer=sup_token,expected=403)
+api("POST",f"/groups/{api_group}/messages",
+    {"teamId":other_team,"text":"Cross-team leak attempt"},
+    bearer=sup_token,expected=403)
+api("POST",f"/groups/{api_group}/complaints",
+    {"teamId":other_team,"text":"Cross-team issue attempt"},
+    bearer=eng_token,expected=403)
+assert "Cross-team leak attempt" not in get(admin,
+    "/manpower?tab=groups&groupId="+api_group+"&teamId="+other_team)
+
 Path("/tmp/cy-manpower-browser-personas.json").write_text(json.dumps({
     "groupId":api_group,
     "accounts":[
