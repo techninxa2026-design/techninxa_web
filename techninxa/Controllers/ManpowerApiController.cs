@@ -31,6 +31,8 @@ public sealed partial class ManpowerApiController : ControllerBase
     private readonly ManpowerPermanentWorkService permanentWork;
     private readonly ManpowerTeamPermanenceService teamPermanence;
     private readonly ManpowerGroupTeamService groupTeamService;
+    private readonly ManpowerWorkEventService workEventService;
+    private readonly ManpowerHardDeleteService hardDelete;
     private readonly ILogger<ManpowerApiController> logger;
 
     public ManpowerApiController(ManpowerDbContext db, ManpowerPermitReader reader,
@@ -40,6 +42,8 @@ public sealed partial class ManpowerApiController : ControllerBase
         ManpowerPermanentWorkService permanentWork,
         ManpowerTeamPermanenceService teamPermanence,
         ManpowerGroupTeamService groupTeamService,
+        ManpowerWorkEventService workEventService,
+        ManpowerHardDeleteService hardDelete,
         ILogger<ManpowerApiController> logger)
     {
         this.db = db;
@@ -51,6 +55,8 @@ public sealed partial class ManpowerApiController : ControllerBase
         this.permanentWork = permanentWork;
         this.teamPermanence = teamPermanence;
         this.groupTeamService = groupTeamService;
+        this.workEventService = workEventService;
+        this.hardDelete = hardDelete;
         this.logger = logger;
     }
 
