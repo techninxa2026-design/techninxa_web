@@ -9,6 +9,8 @@ namespace Techninxa.Manpower;
 [Migration("20261214000200_ManpowerWorkEvents")]
 public sealed class ManpowerWorkEventsMigration : Migration {
     protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
+IF COL_LENGTH(N'dbo.MmNotifications', N'WorkEventId') IS NULL
+    ALTER TABLE dbo.MmNotifications ADD WorkEventId uniqueidentifier NULL;
 IF OBJECT_ID(N'dbo.MmWorkEvents', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.MmWorkEvents (
