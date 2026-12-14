@@ -9,6 +9,7 @@ public sealed class ManpowerPage {
     public Guid? UserId { get; set; }
     public string Tab { get; set; } = "home";
     public Guid? SelectedGroupId { get; set; }
+    public Guid? SelectedTeamId { get; set; }
     public DateTime Date { get; set; } = DateTime.Today;
     public DateTime Month { get; set; } = DateTime.Today;
     public string Search { get; set; } = "";
@@ -19,7 +20,32 @@ public sealed class ManpowerPage {
     public List<MmGroup> Groups { get; set; } = [];
     public List<MmAssignment> Assignments { get; set; } = [];
     public List<MmGroupTeam> GroupTeams { get; set; } = [];
-    public IEnumerable<MmGroupTeam> TeamsInGroup(Guid groupId) => GroupTeams.Where(x=>x.GroupId==groupId);
+    public IEnumerable<MmGroupTeam> TeamsInGroup(Guid groupId) =>
+        GroupTeams.Where(x=>x.GroupId==groupId);
+    public MmTeam? ActiveTeam => SelectedTeamId is Guid id?Teams.FirstOrDefault(t=>t.Id==id):null;
+    public bool UsesTeamRooms(Guid groupId) => GroupTeams.Any(link=>link.GroupId==groupId);
+    public IEnumerable<MmPerson> RoomWorkers(Guid groupId,Guid? teamId) =>
+        teamId is Guid target && GroupTeams.Any(t=>t.GroupId==groupId&&t.TeamId==target)
+            ? TeamMembers.Where(m=>m.TeamId==target)
+                .Select(m=>People.FirstOrDefault(p=>p.Id==m.PersonId))
+                .OfType<MmPerson>().Where(p=>p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin)
+                .DistinctBy(p=>p.Id)
+            : Enumerable.Empty<MmPerson>();
+    public string RoomRole(Guid groupId,Guid? teamId,Guid? personId) {
+        if(Admin)return "admin";
+        if(personId is not Guid id)return "";
+        if(teamId is Guid target){
+            var link=GroupTeams.FirstOrDefault(x=>x.GroupId==groupId&&x.TeamId==target);
+            if(link is null||!TeamMembers.Any(m=>m.TeamId==target&&m.PersonId==id))return "";
+            if(link.Role!="auto")return link.Role;
+            var requested=People.FirstOrDefault(p=>p.Id==id)?.RequestedRole;
+            return ManpowerRoles.IsWorkerRole(requested)?requested!.ToLowerInvariant():"member";
+        }
+        return UsesTeamRooms(groupId)?"":Assignments.FirstOrDefault(a=>a.GroupId==groupId&&a.PersonId==id)?.Role??"";
+    }
+    public IEnumerable<MmTeamNotice> RoomNotices(Guid groupId) =>
+        SelectedTeamId is Guid teamId?TeamNotices.Where(n=>n.GroupId==groupId&&n.TeamId==teamId):[];
+    public List<MmTeamNotice> TeamNotices { get; set; } = [];
     public List<MmEvent> Events { get; set; } = [];
     public List<MmAttendance> Attendance { get; set; } = [];
     public List<MmAttendanceLine> Lines { get; set; } = [];
@@ -117,15 +143,17 @@ public sealed class ManpowerPage {
     public int InventoryOutOfStockCount => ActiveInventoryItems.Count(item => item.QuantityOnHand == 0);
     public string Name(Guid? id)=>id==null||id==Guid.Empty?"Cytech Administrator":People.FirstOrDefault(x=>x.Id==id)?.Name??"Former member";
     public string Role(Guid group)=>Admin?"admin":Assignments.FirstOrDefault(a=>a.GroupId==group&&a.PersonId==UserId)?.Role??"";
-    public bool CanPublish(Guid group)=>Admin||Role(group)=="supervisor";
-    public bool CanComplain(Guid group)=>!Admin&&Role(group)=="engineer";
+    public bool CanPublish(Guid group) => Admin ||
+        RoomRole(group,SelectedTeamId,UserId)=="supervisor";
+    public bool CanComplain(Guid group)=>!Admin&&
+        RoomRole(group,SelectedTeamId,UserId)=="engineer";
     public bool CanWorkNotice=>Admin||Assignments.Any(a=>a.PersonId==UserId&&
         (a.Role=="supervisor"||a.Role=="engineer")&&Groups.Any(g=>g.Id==a.GroupId));
     public bool HasEngineerRole=>!Admin&&Assignments.Any(a=>a.PersonId==UserId&&a.Role=="engineer"&&
         Groups.Any(g=>g.Id==a.GroupId));
     public bool CanApprove(MmAttendance a)=>!Admin&&!a.IsSuperseded&&a.PublishedById!=UserId&&
         Groups.Any(g=>g.Id==a.GroupId)&&
-        Assignments.Any(x=>x.GroupId==a.GroupId&&x.PersonId==UserId&&x.Role=="engineer")&&
+        RoomRole(a.GroupId,a.TeamId,UserId)=="engineer"&&
         !Approvals.Any(x=>x.AttendanceId==a.Id&&x.EngineerId==UserId);
     public IEnumerable<MmAttendance> Pending=>Attendance.Where(CanApprove)
         .OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc);
@@ -134,14 +162,29 @@ public sealed class ManpowerPage {
     public IEnumerable<MmAttendanceLine> Members(MmAttendance report)=>Lines.Where(x=>x.AttendanceId==report.Id);
     public IEnumerable<MmApproval> Engineers(MmAttendance report)=>Approvals.Where(x=>x.AttendanceId==report.Id)
         .OrderBy(x=>x.ApprovedAtUtc);
-    public IEnumerable<MmAttendance> GroupReports(Guid id)=>Attendance.Where(a=>a.GroupId==id)
+    private bool RoomRecord(Guid groupId,Guid? teamId) =>
+        !UsesTeamRooms(groupId)?teamId is null:
+        SelectedTeamId is Guid selected && teamId==selected;
+    public IEnumerable<MmAttendance> GroupReports(Guid id)=>Attendance
+        .Where(a=>a.GroupId==id&&RoomRecord(id,a.TeamId))
         .OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc);
-    public IEnumerable<MmEvent> GroupEvents(Guid id)=>Events.Where(a=>a.GroupId==id)
+    public IEnumerable<MmEvent> GroupEvents(Guid id)=>Events
+        .Where(a=>a.GroupId==id&&RoomRecord(id,a.TeamId))
         .OrderBy(a=>a.CreatedAtUtc);
-    public IEnumerable<MmComplaint> GroupComplaints(Guid id)=>Complaints.Where(a=>a.GroupId==id)
+    public IEnumerable<MmComplaint> GroupComplaints(Guid id)=>Complaints
+        .Where(a=>a.GroupId==id&&RoomRecord(id,a.TeamId))
         .OrderByDescending(a=>a.CreatedAtUtc);
-    public IEnumerable<MmAssignment> GroupMembers(Guid id)=>Assignments.Where(a=>a.GroupId==id)
-        .OrderBy(a=>a.Role).ThenBy(a=>Name(a.PersonId));
+    public IEnumerable<MmAssignment> GroupMembers(Guid id) {
+        if(UsesTeamRooms(id)&&SelectedTeamId is Guid teamId &&
+           GroupTeams.Any(link=>link.GroupId==id&&link.TeamId==teamId)) {
+            return RoomWorkers(id,teamId).Select(p=>new MmAssignment {
+                GroupId=id,PersonId=p.Id,Role=RoomRole(id,teamId,p.Id),
+                AssignedOn=GroupTeams.First(l=>l.GroupId==id&&l.TeamId==teamId).AssignedOn
+            }).OrderBy(a=>a.Role).ThenBy(a=>Name(a.PersonId));
+        }
+        return Assignments.Where(a=>a.GroupId==id)
+            .OrderBy(a=>a.Role).ThenBy(a=>Name(a.PersonId));
+    }
     public IEnumerable<MmPerson> AllTeamWorkers=>People.Where(p=>!Admin||TeamMembers.Any(t=>t.PersonId==p.Id));
     public IEnumerable<MmAttendance> DailyReports=>Attendance.Where(a=>!a.IsSuperseded&&a.WorkDate==Date.Date&&
         (SelectedGroupId==null||a.GroupId==SelectedGroupId));
