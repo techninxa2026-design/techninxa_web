@@ -67,38 +67,58 @@
                         Request a quote <span class="cy-home-arrow" aria-hidden="true"></span>
                     </a>
                 </div>
-                @if (ViewData["AndroidAppAvailable"] is true)
-                {
-                    <section class="cy-home-app-download" id="cy-home-app-download" aria-labelledby="cy-home-app-title">
+                @{
+                    var androidAvailable = ViewData["AndroidAppAvailable"] is true;
+                    var desktopAvailable = ViewData["DesktopAppAvailable"] is true;
+                }
+                <section class="cy-home-app-download @(!androidAvailable ? "cy-home-app-download--no-qr" : "")"
+                         id="cy-home-app-download" aria-labelledby="cy-home-app-title">
+                    @if (androidAvailable)
+                    {
                         <div class="cy-home-app-download__qr">
                             <img src="~/assets/cytech-manpower-download.svg" asp-append-version="true"
                                  alt="QR code to download the Cytech Manpower Android app"
                                  width="152" height="152" loading="lazy" decoding="async" />
                         </div>
-                        <div class="cy-home-app-download__copy">
-                            <span class="cy-home-app-download__eyebrow">CYTECH MANPOWER · ANDROID</span>
-                            <h2 id="cy-home-app-title">Scan to download our app</h2>
-                            <p>Open the camera on your Android phone, or download the installer directly.</p>
-                            <a class="cy-home-app-download__button" href="/download-app">
-                                Download Android app
-                                <svg aria-hidden="true" viewBox="0 0 20 20" focusable="false">
-                                    <path d="M10 2.5v10m0 0 4-4m-4 4-4-4M3.5 13.5v3h13v-3" />
-                                </svg>
-                            </a>
+                    }
+                    <div class="cy-home-app-download__copy">
+                        <span class="cy-home-app-download__eyebrow">CYTECH MANPOWER</span>
+                        <h2 id="cy-home-app-title">Download our app</h2>
+                        <p>Get Cytech Manpower for Android and Windows. Use your existing account.</p>
+                        <div class="cy-home-app-download__buttons">
+                            @if (androidAvailable)
+                            {
+                                <a class="cy-home-app-download__button" href="/download-app">
+                                    Download Android app
+                                    <svg aria-hidden="true" viewBox="0 0 20 20" focusable="false">
+                                        <path d="M10 2.5v10m0 0 4-4m-4 4-4-4M3.5 13.5v3h13v-3" />
+                                    </svg>
+                                </a>
+                            }
+                            else
+                            {
+                                <span class="cy-home-app-download__status">Android installer coming soon</span>
+                            }
+                            @if (desktopAvailable)
+                            {
+                                <a class="cy-home-app-download__button cy-home-app-download__button--windows" href="/download-desktop">
+                                    Download Windows app
+                                    <svg aria-hidden="true" viewBox="0 0 20 20" focusable="false">
+                                        <path d="M3 4h14v10H3zM7 17h6m-3-3v3" />
+                                    </svg>
+                                </a>
+                            }
+                            else
+                            {
+                                <span class="cy-home-app-download__status">Windows installer coming soon</span>
+                            }
                         </div>
-                    </section>
-                }
-                else
-                {
-                    <section class="cy-home-app-download cy-home-app-download--unavailable"
-                             id="cy-home-app-download" aria-labelledby="cy-home-app-title">
-                        <div class="cy-home-app-download__copy" role="status">
-                            <span class="cy-home-app-download__eyebrow">CYTECH MANPOWER · ANDROID</span>
-                            <h2 id="cy-home-app-title">The app installer is being prepared</h2>
-                            <p>The QR code and direct Android download will appear here when the installer is available.</p>
-                        </div>
-                    </section>
-                }
+                        @if (desktopAvailable)
+                        {
+                            <small class="cy-home-app-download__platform">Windows 10/11 · 64-bit EXE. Windows may show a publisher warning.</small>
+                        }
+                    </div>
+                </section>
             </div>
 
             <ul class="cy-home-highlights" aria-label="Service areas">

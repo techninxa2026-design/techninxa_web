@@ -49,6 +49,9 @@ namespace techninxa.Controllers
             var appPath = Path.Combine(webRoot, "uploads", "cytech-manpower.apk");
             ViewData["AndroidAppAvailable"] =
                 System.IO.File.Exists(appPath) && new FileInfo(appPath).Length > 0;
+            var desktopPath = Path.Combine(webRoot, "uploads", "cytech-manpower-desktop.exe");
+            ViewData["DesktopAppAvailable"] =
+                System.IO.File.Exists(desktopPath) && new FileInfo(desktopPath).Length > 0;
             return View("Home", await _catalogue.ListAsync(ct));
         }
 

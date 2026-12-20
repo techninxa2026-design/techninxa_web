@@ -223,3 +223,23 @@
 .cy-home-app-download--unavailable .cy-home-app-download__copy p {
     margin-bottom: 0;
 }
+
+/* Independent platform availability; the Android QR retains its existing URL. */
+.cy-home-app-download--no-qr { grid-template-columns: minmax(0, 1fr); }
+.cy-home-app-download__buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+}
+.cy-home-app-download__button--windows {
+    background: #f6f8fb;
+    color: #102338;
+}
+.cy-home-app-download__button--windows:hover { background: #dce9f5; }
+.cy-home-app-download__status, .cy-home-app-download__platform {
+    color: #d4e0ed;
+    font-size: 10px;
+    line-height: 1.4;
+}
+.cy-home-app-download__platform { display: block; margin-top: 7px; }
