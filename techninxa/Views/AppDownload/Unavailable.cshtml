@@ -1,11 +1,12 @@
 @{
-    ViewData["Title"] = "Cytech Manpower app";
-    ViewData["Description"] = "Download the Cytech Manpower Android app.";
+    var platform = ViewData["DesktopDownload"] is true ? "Windows" : "Android";
+    ViewData["Title"] = $"Cytech Manpower {platform} app";
+    ViewData["Description"] = $"Download the Cytech Manpower {platform} app.";
 }
 
 <section class="cy-app-download-unavailable" aria-labelledby="app-download-title">
     <section class="cy-app-download-unavailable__content" aria-labelledby="app-download-title">
-        <span>CYTECH MANPOWER · ANDROID</span>
+        <span>CYTECH MANPOWER · @platform.ToUpperInvariant()</span>
         <h1 id="app-download-title">The app installer is not available right now.</h1>
         <p>Please contact our team for access, or return to the Cytech home page.</p>
         <div class="cy-app-download-unavailable__actions">

@@ -58,3 +58,13 @@ outbound access to GitHub and cytechbd.com. An existing signing keystore must
 be preserved for users upgrading an already-installed APK. If the signed
 workflow fails because secrets were not configured, complete the existing
 Android signing setup first rather than building an unsigned or debug APK.
+
+## Windows desktop download
+
+The same home card now displays independent Android and Windows download buttons. The Android QR and /download-app remain unchanged. /download-desktop serves a single Windows EXE attachment from the persistent uploads volume (cytech-manpower-desktop.exe). Install it normally; Cytech Manpower appears in Start/Search and Installed Apps, and users can pin it to the taskbar. The same online account and web backend are used. No Store is involved.
+
+After the web revision is deployed, use the exact tested desktop release tag:
+
+    bash scripts/publish-manpower-desktop-kali.sh desktop-RELEASE_COMMIT_PREFIX --allow-unsigned
+
+Unsigned desktop previews have an explicit acknowledgment because they are not publicly trusted code-signed releases. Remove the flag and use the production- release tag once a trusted publisher certificate and signed production validation are available. The script requires the exact release commit's Windows CI to have passed, validates the EXE, SHA-256 and release metadata, copies atomically to the existing uploads volume, verifies the public download byte-for-byte and attachment filename, and rolls back the previous EXE if verification fails. It does not change the APK, SQL, or existing volume.
