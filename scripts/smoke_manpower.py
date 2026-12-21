@@ -206,9 +206,9 @@ response,payload=request(sup[3],"/manpower/attendance/scan",(200,),[
 assert json.loads(payload)["code"]=="16385",payload
 response,_=request(sup[3],"/manpower/attendance/publish",(302,),[
     ("groupId",group_id),("teamId",home_team_id),("workDate",DATE),("confirmedCode","16385"),
-    ("present_"+sup_id.replace("-",""),"on"),("hours_"+sup_id.replace("-",""),"8"),
-    ("present_"+eng_id.replace("-",""),"on"),("hours_"+eng_id.replace("-",""),"9"),
-    ("hours_"+member_id.replace("-",""),"0"),(TOKEN,token(s))],
+    ("attendance_"+sup_id.replace("-",""),"present"),("regular_"+sup_id.replace("-",""),"8"),("overtime_"+sup_id.replace("-",""),"0"),
+    ("attendance_"+eng_id.replace("-",""),"present"),("regular_"+eng_id.replace("-",""),"8"),("overtime_"+eng_id.replace("-",""),"1"),
+    ("attendance_"+member_id.replace("-",""),"absent"),("regular_"+member_id.replace("-",""),"0"),("overtime_"+member_id.replace("-",""),"0"),(TOKEN,token(s))],
     [("permit","qa-permit.jpg","image/jpeg",image)])
 records=get(admin,"/manpower?tab=records")
 assert "16385" in records and "QA Plant Alpha" in records
@@ -233,9 +233,9 @@ request(outsider[3],"/manpower/attendance/"+report_id.group(1)+"/permit",(403,))
 latest_page=get(sup[3],room_url)
 request(sup[3],"/manpower/attendance/publish",(302,),[
     ("groupId",group_id),("teamId",home_team_id),("workDate",DATE),("confirmedCode","16385"),
-    ("present_"+sup_id.replace("-",""),"on"),("hours_"+sup_id.replace("-",""),"8"),
-    ("present_"+eng_id.replace("-",""),"on"),("hours_"+eng_id.replace("-",""),"8"),
-    ("hours_"+member_id.replace("-",""),"0"),(TOKEN,token(latest_page))],
+    ("attendance_"+sup_id.replace("-",""),"present"),("regular_"+sup_id.replace("-",""),"8"),("overtime_"+sup_id.replace("-",""),"0"),
+    ("attendance_"+eng_id.replace("-",""),"present"),("regular_"+eng_id.replace("-",""),"8"),("overtime_"+eng_id.replace("-",""),"0"),
+    ("attendance_"+member_id.replace("-",""),"absent"),("regular_"+member_id.replace("-",""),"0"),("overtime_"+member_id.replace("-",""),"0"),(TOKEN,token(latest_page))],
     [("permit","qa-permit.jpg","image/jpeg",image)])
 records=get(admin,"/manpower?tab=records")
 assert "Superseded" in records
@@ -589,8 +589,8 @@ event_url="/manpower?tab=groups&groupId="+api_group+"&teamId="+api_team
 event_form=get(admin,event_url)
 request(admin,"/manpower/groups/work-events/create",(302,),[
     ("groupId",api_group),("teamId",api_team),
-    ("title","Safety commissioning"),("description","Verify control cabinet"),
-    ("startDate",DATE),("endDate",DATE),
+    ("title","Safety commissioning"),("requiredWorkerCount","2"),("description","Verify control cabinet"),
+    ("startDate",DATE),("endDate",DAY1),
     ("memberIds",sup_id),("memberIds",eng_id),
     (TOKEN,token(event_form))
 ],files=[("document","test-work.pdf","application/pdf",
@@ -601,6 +601,9 @@ event_id=created_work["id"]
 assert set(created_work["memberIds"])=={sup_id,eng_id}
 assert created_work["documentName"]=="test-work.pdf"
 assert created_work["hasDocument"] is True
+assert created_work["requiredWorkerCount"]==2 and created_work["completedWorkerCount"]==0 and not created_work["endedAt"]
+assert not created_work["description"]
+request(sup[3],"/manpower/groups/work-events/create",(403,),[("groupId",api_group),("teamId",api_team),("title","Forbidden"),("startDate",DATE),("requiredWorkerCount","1"),("memberIds",sup_id),(TOKEN,token(get(sup[3],event_url)))])
 assert any(e["id"]==event_id for e in api("GET","/bootstrap",bearer=eng_token)["workEvents"])
 assert "Safety commissioning" in get(sup[3],event_url)
 assert "Safety commissioning" not in get(outsider[3],"/manpower?tab=groups&groupId="+api_group)
@@ -610,16 +613,7 @@ with urllib.request.urlopen(req,timeout=30) as result:
     assert result.status==200 and result.read().startswith(b"%PDF-")
 api("GET",event_path,bearer=outsider_token,expected=403)
 api("POST",event_path+"/"+event_id+"/end",bearer=eng_token,expected=403)
-assert api("POST",event_path+"/"+event_id+"/end",bearer=sup_token)["message"]
-assert any(e["id"]==event_id and e["endedAt"] for e in
-    api("GET",event_path,bearer=eng_token)["workEvents"])
 api("POST",event_path+"/"+event_id+"/end",bearer=sup_token,expected=400)
-api("DELETE",f"/groups/{api_group}/teams/{api_team}/activity/workevent/{event_id}",
-    bearer=sup_token,expected=403)
-api("DELETE",f"/groups/{api_group}/teams/{api_team}/activity/workevent/{event_id}",
-    bearer=admin_token,expected=204)
-assert all(e["id"]!=event_id for e in api("GET",event_path,bearer=admin_token)["workEvents"])
-api("GET",event_path+"/"+event_id+"/document",bearer=eng_token,expected=404)
 
 notice=api("POST","/notices",{"company":"API Work Ltd","location":"Plant 7",
     "date":DAY1,"reportingTime":"08:30","instructions":"Safety check",
@@ -709,17 +703,30 @@ def api_multipart(path,fields,token_,expected=200):
 scan=api_multipart("/attendance/scan",{"groupId":api_group,"teamId":api_team},sup_token)
 assert scan["code"]=="16385"
 members=[
-    {"personId":sup_id,"present":True,"hours":8},
-    {"personId":eng_id,"present":True,"hours":9}
+    {"personId":sup_id,"present":True,"hours":8,"regularHours":8,"overtimeHours":0},
+    {"personId":eng_id,"present":True,"hours":9,"regularHours":8,"overtimeHours":1}
 ]
+invalid=[dict(members[0],regularHours=7,overtimeHours=1),members[1]]
+api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
+    "confirmedCode":"16385","linesJson":json.dumps(invalid)},sup_token,expected=400)
 published=api_multipart("/attendance/publish",{
     "groupId":api_group,"teamId":api_team,"workDate":DATE,"confirmedCode":"16385",
-    "linesJson":json.dumps(members)},sup_token)
+    "linesJson":json.dumps(members),"workEventId":event_id},sup_token)
+assert next(e for e in api("GET",event_path,bearer=sup_token)["workEvents"] if e["id"]==event_id)["completedWorkerCount"]==0
 assert published["permitCode"]=="16385"
 api("POST",f"/attendance/{published['id']}/approve",bearer=sup_token,expected=403)
 api("POST",f"/attendance/{published['id']}/approve",bearer=admin_token,expected=403)
 approval=api("POST",f"/attendance/{published['id']}/approve",bearer=eng_token)
 assert approval["engineerName"]=="QA Engineer"
+finished=next(e for e in api("GET",event_path,bearer=eng_token)["workEvents"] if e["id"]==event_id)
+assert finished["completedWorkerCount"]==2 and finished["endedAt"],finished
+api("DELETE",f"/groups/{api_group}/teams/{api_team}/activity/workevent/{event_id}",
+    bearer=sup_token,expected=403)
+api("DELETE",f"/groups/{api_group}/teams/{api_team}/activity/workevent/{event_id}",
+    bearer=admin_token,expected=204)
+assert all(e["id"]!=event_id for e in api("GET",event_path,bearer=admin_token)["workEvents"])
+api("GET",event_path+"/"+event_id+"/document",bearer=eng_token,expected=404)
+
 api("POST",f"/attendance/{published['id']}/approve",bearer=eng_token,expected=409)
 ledger=api("GET",f"/payroll?month={DATE[:7]}&groupId={api_group}",bearer=admin_token)
 assert ledger["totalGross"]==5250,(ledger["totalGross"],"Expected 16 regular hours at 300 plus 1 overtime hour at 1.5x")
@@ -870,3 +877,4 @@ Path("/tmp/cy-manpower-browser-personas.json").write_text(json.dumps({
 }),encoding="utf-8")
 
 print("Manpower end-to-end smoke passed",flush=True)
+

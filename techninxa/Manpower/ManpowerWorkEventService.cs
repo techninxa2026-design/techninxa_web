@@ -19,7 +19,7 @@ public sealed class ManpowerWorkEventService(
 
     public static object Summary(MmWorkEvent workEvent, IEnumerable<Guid> memberIds) => new {
         id=workEvent.Id.ToString(), groupId=workEvent.GroupId.ToString(),
-        teamId=workEvent.TeamId.ToString(), workEvent.Title, workEvent.Description,
+        teamId=workEvent.TeamId.ToString(), workEvent.Title, description="", workEvent.RequiredWorkerCount, workEvent.CompletedWorkerCount,
         startDate=workEvent.StartDate.ToString("yyyy-MM-dd"),
         endDate=workEvent.PlannedEndDate?.ToString("yyyy-MM-dd"),
         endedAt=workEvent.EndedAtUtc?.ToString("O"),
@@ -90,10 +90,10 @@ public sealed class ManpowerWorkEventService(
     public async Task<MmWorkEvent> CreateAsync(Guid groupId,Guid teamId,
         string? title,string? description,DateTime startDate,DateTime? plannedEndDate,
         IEnumerable<Guid>? selectedMemberIds,IFormFile? document,Guid? actorId,
-        string actorName,CancellationToken ct=default) {
-        title=(title??"").Trim();description=(description??"").Trim();
-        if(title.Length is <3 or >160 || description.Length>3000)
-            throw new WorkEventRuleException("Work event title must be 3–160 characters; description at most 3000.");
+        string actorName,CancellationToken ct=default,int? requiredWorkerCount=null) {
+        title=(title??"").Trim();
+        if(title.Length is <3 or >160)
+            throw new WorkEventRuleException("Work event title must be 3–160 characters.");
         if(startDate==default || startDate.Date<TodayInBangladesh.AddYears(-1) ||
            startDate.Date>TodayInBangladesh.AddYears(5))
             throw new WorkEventRuleException("Choose a valid Work Event starting date.");
@@ -108,10 +108,12 @@ public sealed class ManpowerWorkEventService(
         var eligible=ManpowerTeamWorkspaceAccess.MemberIds(db,groupId,teamId);
         if(members.Length==0 || members.Except(eligible).Any())
             throw new WorkEventRuleException("Select one or more currently assigned workers in this Team.");
+        var target=requiredWorkerCount??members.Length;
+        if(target<1||target>members.Length)throw new WorkEventRuleException("PO manpower must be between 1 and the number of assigned workers.");
         var attachment=await ValidateDocumentAsync(document,ct);
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         var workEvent=new MmWorkEvent {
-            GroupId=groupId,TeamId=teamId,Title=title,Description=description,
+            GroupId=groupId,TeamId=teamId,Title=title,Description="",RequiredWorkerCount=target,
             StartDate=startDate.Date,PlannedEndDate=plannedEndDate?.Date,
             CreatedById=actorId,CreatedByName=actorName,
             DocumentName=attachment?.name,DocumentType=attachment?.type,
@@ -130,7 +132,7 @@ public sealed class ManpowerWorkEventService(
             (plannedEndDate.HasValue?$"; expected end {plannedEndDate.Value:dd MMM yyyy}":
                 "; no ending date set");
         await notifications.EnqueueSystemEventAsync("New work event scheduled",
-            $"{actorName} created {title}. {dates}. {members.Length} worker(s) assigned. Open Work Events to see the document and details.",
+            $"{actorName} created {title}. {dates}. {members.Length} worker(s) assigned; PO target {target}. Open Work Events to see the document and details.",
             "operations","important",actorId,actorName,recipients,groupId,ct,teamId,workEvent.Id);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -141,11 +143,49 @@ public sealed class ManpowerWorkEventService(
         string actorName,CancellationToken ct=default) {
         if(workEvent.EndedAtUtc!=null)
             throw new WorkEventRuleException("This work event is already ended.");
+        if(workEvent.RequiredWorkerCount.HasValue)throw new WorkEventRuleException("This PO event ends automatically when its required workers have approved attendance.");
         if(workEvent.StartDate.Date>TodayInBangladesh)
             throw new WorkEventRuleException("Cannot end a work event before its starting date.");
         if(workEvent.PlannedEndDate is DateTime expected &&
            expected.Date>TodayInBangladesh)
             throw new WorkEventRuleException("The planned ending date has not arrived.");
+        await CompleteAsync(workEvent,actorId,actorName,ct);
+    }
+
+    // An attendance record must explicitly identify the event; it cannot credit a
+    // different team or an upcoming/completed event. Caller holds the SQL transaction.
+    public async Task<bool> IsValidAttendanceEventAsync(Guid id,Guid groupId,Guid? teamId,DateTime date,CancellationToken ct) =>
+        await db.WorkEvents.AnyAsync(e=>e.Id==id&&e.GroupId==groupId&&e.TeamId==teamId&&
+            e.RequiredWorkerCount!=null&&e.EndedAtUtc==null&&e.StartDate<=date.Date&&date.Date<=TodayInBangladesh,ct);
+
+    private IQueryable<MmWorkEventMember> CompletedWorkers(Guid[] eventIds) =>
+        db.WorkEventMembers.Where(m=>eventIds.Contains(m.WorkEventId)&&
+            db.AttendanceLines.Any(line=>line.PersonId==m.PersonId&&line.Present&&line.Hours>0&&
+                db.Attendance.Any(a=>a.Id==line.AttendanceId&&a.WorkEventId==m.WorkEventId&&
+                    !a.IsSuperseded&&db.Approvals.Any(ap=>ap.AttendanceId==a.Id))));
+
+    public async Task LoadProgressAsync(IEnumerable<MmWorkEvent> items,CancellationToken ct=default) {
+        var active=items.Where(e=>e.RequiredWorkerCount.HasValue&&e.EndedAtUtc==null).ToArray();
+        if(active.Length==0)return;
+        var ids=active.Select(e=>e.Id).ToArray();
+        var counts=await CompletedWorkers(ids).GroupBy(m=>m.WorkEventId)
+            .Select(g=>new {Id=g.Key,Count=g.Count()}).ToDictionaryAsync(g=>g.Id,g=>g.Count,ct);
+        foreach(var item in active)item.CompletedWorkerCount=counts.GetValueOrDefault(item.Id);
+    }
+
+    // Called after the approval has been saved, before committing its transaction.
+    public async Task TryAutoCompleteAsync(MmAttendance report,Guid? actorId,string actorName,CancellationToken ct=default) {
+        if(report.WorkEventId is not Guid id||report.IsSuperseded)return;
+        var item=await db.WorkEvents.SingleOrDefaultAsync(e=>e.Id==id&&e.GroupId==report.GroupId&&e.TeamId==report.TeamId,ct);
+        if(item==null||item.EndedAtUtc!=null||item.RequiredWorkerCount is not int target||
+            report.WorkDate<item.StartDate||report.WorkDate>TodayInBangladesh)return;
+        var count=await CompletedWorkers([id]).CountAsync(ct);
+        if(count<target)return;
+        item.CompletedWorkerCount=count;
+        await CompleteAsync(item,actorId,actorName,ct);
+    }
+
+    private async Task CompleteAsync(MmWorkEvent workEvent,Guid? actorId,string actorName,CancellationToken ct) {
         workEvent.EndedAtUtc=DateTime.UtcNow;
         workEvent.EndedById=actorId;
         db.Events.Add(new MmEvent{GroupId=workEvent.GroupId,TeamId=workEvent.TeamId,
@@ -154,7 +194,7 @@ public sealed class ManpowerWorkEventService(
         var recipients=ManpowerTeamWorkspaceAccess.MemberIds(db,workEvent.GroupId,workEvent.TeamId)
             .Concat(await notifications.GetActiveAdminIdsAsync(ct:ct)).Distinct().ToArray();
         await notifications.EnqueueSystemEventAsync("Work event ended",
-            $"{actorName} completed {workEvent.Title} on {TodayInBangladesh:dd MMM yyyy}. Open Work Events for details.",
+            workEvent.RequiredWorkerCount.HasValue ? $"PO target reached: {workEvent.CompletedWorkerCount}/{workEvent.RequiredWorkerCount} assigned workers have approved attendance. {workEvent.Title} completed automatically." : $"{actorName} completed {workEvent.Title} on {TodayInBangladesh:dd MMM yyyy}. Open Work Events for details.",
             "operations","important",actorId,actorName,recipients,workEvent.GroupId,ct,
             workEvent.TeamId,workEvent.Id);
         await db.SaveChangesAsync(ct);
@@ -188,7 +228,7 @@ public sealed class ManpowerWorkEventService(
             if(item.PlannedEndDate<=today && item.EndReminderSentAtUtc==null){
                 item.EndReminderSentAtUtc=DateTime.UtcNow;
                 await notifications.EnqueueSystemEventAsync("Work event ending date",
-                    $"{item.Title} is due to end {item.PlannedEndDate:dd MMM yyyy}. Supervisor or Admin must mark it complete.",
+                    item.RequiredWorkerCount.HasValue ? $"{item.Title} has reached its planned end date. It will close automatically once the PO manpower target is reached." : $"{item.Title} is due to end {item.PlannedEndDate:dd MMM yyyy}. Supervisor or Admin must mark it complete.",
                     "operations","important",item.CreatedById,"Cytech Work Events",
                     recipients,item.GroupId,ct,item.TeamId,item.Id);
             }
@@ -213,3 +253,4 @@ public sealed class ManpowerWorkEventReminderWorker(
         }
     }
 }
+

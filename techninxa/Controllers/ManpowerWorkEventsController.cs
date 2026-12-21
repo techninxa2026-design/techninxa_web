@@ -13,11 +13,11 @@ public sealed partial class ManpowerController {
     [RequestSizeLimit(8*1024*1024)]
     public async Task<IActionResult> CreateWorkEvent(Guid groupId,Guid teamId,
         string? title,string? description,DateTime startDate,DateTime? endDate,
-        Guid[]? memberIds,IFormFile? document,CancellationToken ct){
-        if(!TeamSupervisor(groupId,teamId))return Denied();
+        Guid[]? memberIds,IFormFile? document,int? requiredWorkerCount,CancellationToken ct){
+        if(!Admin)return Denied();
         try{
             await workEventService.CreateAsync(groupId,teamId,title,description,
-                startDate,endDate,memberIds,document,UserId,ActorName,ct);
+                startDate,endDate,memberIds,document,UserId,ActorName,ct,requiredWorkerCount);
             TempData["Success"]="Work event created. All Team members and administrators have been notified.";
         }catch(WorkEventRuleException ex){TempData["Error"]=ex.Message;}
         return WorkEventReturn(groupId,teamId);
@@ -89,3 +89,4 @@ public sealed partial class ManpowerController {
         return Back("groups");
     }
 }
+

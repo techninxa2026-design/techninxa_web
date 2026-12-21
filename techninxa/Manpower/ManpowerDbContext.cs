@@ -92,6 +92,7 @@ public sealed class MmAttendance {
     public DateTime ScannedAtUtc { get; set; }
     [Column(TypeName="decimal(4,2)")] public decimal OvertimeMultiplier { get; set; } = 1m;
     public bool IsSuperseded { get; set; }
+    public Guid? WorkEventId { get; set; }
 }
 [Table("MmAttendanceLines")]
 public sealed class MmAttendanceLine {
@@ -208,6 +209,8 @@ public sealed class MmWorkEvent {
     public Guid GroupId { get; set; }
     public Guid TeamId { get; set; }
     [MaxLength(160)] public string Title { get; set; } = "";
+    public int? RequiredWorkerCount { get; set; }
+    public int CompletedWorkerCount { get; set; }
     [MaxLength(3000)] public string Description { get; set; } = "";
     public DateTime StartDate { get; set; }
     public DateTime? PlannedEndDate { get; set; }
@@ -529,3 +532,4 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
         return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 }
+
