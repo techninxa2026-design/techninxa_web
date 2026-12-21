@@ -402,6 +402,11 @@ owned=api("GET","/permanent-work",bearer=eng_token)
 assert len(owned["permanent"])==1 and owned["permanent"][0]["workerId"]==member_id
 assert owned["permanent"][0]["teamId"]==home_team
 assert owned["permanent"][0]["teamName"]=="QA Work Team"
+route_with_permanent=api("GET",f"/groups/{group_id}/attendance-routing?teamId={home_team}",bearer=sup_token)
+assert route_with_permanent["permanentWorkerIds"]==[member_id],route_with_permanent
+permanent_page=get(sup[3],room_url)
+assert 'data-mm-permanent="true"' in permanent_page
+
 assert all(not t["permanentMemberIds"] for t in
     api("GET","/bootstrap",bearer=member_token)["teams"])
 assert 'name="permanentMembers"' in get(admin,"/manpower?tab=teams")
@@ -505,6 +510,8 @@ request(admin,"/manpower/teams/save",(302,),[
     ("permanentSelectionProvided","true"),("permanentEngineerId",eng_id),
     (TOKEN,token(team_page))])
 assert api("GET","/permanent-work",bearer=eng_token)["permanent"]==[]
+assert api("GET",f"/groups/{group_id}/attendance-routing?teamId={home_team}",bearer=sup_token)["permanentWorkerIds"]==[]
+
 assert any(r["date"]==DAY9 and r["status"]=="rejected" for r in
     api("GET","/permanent-work",bearer=eng_token)["requests"])
 released=api("POST","/notices",{
@@ -884,6 +891,21 @@ api("POST",f"/groups/{api_group}/complaints",
     bearer=browser_engineer_token,expected=403)
 assert "Cross-team leak attempt" not in get(admin,
     "/manpower?tab=groups&groupId="+api_group+"&teamId="+other_team)
+# The engineer's PO authorization covers the group, even without access to that
+# Team's chat. Supervisors still see only title/start.
+cross_po_room="/manpower?tab=groups&groupId="+api_group+"&teamId="+api_team
+request(admin,"/manpower/groups/work-events/create",(302,),[
+    ("groupId",api_group),("teamId",api_team),("title","Cross-team PO review QA"),
+    ("startDate",DATE),("requiredWorkerCount","1"),("memberIds",sup_id),
+    (TOKEN,token(get(admin,cross_po_room)))
+],files=[("document","cross-review.pdf","application/pdf",b"%PDF-1.7\n1 0 obj<<>>endobj\n%%EOF")])
+cross_po=next(e for e in api("GET",event_path,bearer=browser_engineer_token)["workEvents"] if e["title"]=="Cross-team PO review QA")
+assert cross_po["canViewDetails"] and cross_po["requiredWorkerCount"]==1 and cross_po["memberIds"]==[sup_id]
+assert any(e["id"]==cross_po["id"] and e["canViewDetails"] for e in api("GET","/bootstrap",bearer=browser_engineer_token)["workEvents"])
+assert "Cross-team PO review QA" in get(browser_engineer,"/manpower?tab=approvals")
+cross_public=next(e for e in api("GET",event_path,bearer=fresh_supervisor)["workEvents"] if e["id"]==cross_po["id"])
+assert cross_public["memberIds"]==[] and cross_public["documentName"] is None
+
 
 Path("/tmp/cy-manpower-browser-personas.json").write_text(json.dumps({
     "groupId":api_group,

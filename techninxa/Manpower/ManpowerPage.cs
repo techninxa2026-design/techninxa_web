@@ -214,6 +214,8 @@ public sealed class ManpowerPage {
                 a.GroupName.Contains(q,StringComparison.OrdinalIgnoreCase)||
                 a.WorkDate.ToString("yyyy-MM-dd").Contains(q,StringComparison.OrdinalIgnoreCase)||
                 a.PublisherName.Contains(q,StringComparison.OrdinalIgnoreCase)||
+                a.WorkedUnderCompany.Contains(q,StringComparison.OrdinalIgnoreCase)||
+                a.ReviewEngineerName.Contains(q,StringComparison.OrdinalIgnoreCase)||
                 Members(a).Any(l=>l.PersonName.Contains(q,StringComparison.OrdinalIgnoreCase))))
                 .OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc);
         }

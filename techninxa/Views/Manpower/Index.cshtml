@@ -475,6 +475,7 @@
        <div class="mm-metrics-inline"><span><b>@Model.Members(a).Count(l=>l.Present)</b> Present</span><span><b>@Model.Members(a).Count(l=>!l.Present)</b> Absent</span><span><b>@Model.Members(a).Sum(l=>l.Hours)</b> Hours</span><span><b>@Model.Members(a).Sum(l=>Math.Max(0,l.Hours-8))</b> OT</span></div>
        <p><b>Work Permit:</b> @a.PermitCode · <a target="_blank" rel="noopener" href="/manpower/attendance/@a.Id/permit">View full scan</a></p>
        <p class="mm-muted">Published by @a.PublisherName at @a.PublishedAtUtc.ToString("dd MMM yyyy HH:mm") UTC</p>
+       @if(a.ReviewEngineerId.HasValue){<p><b>Worked under:</b> @a.WorkedUnderCompany · @a.ReviewEngineerName</p>}
        @if(Model.Engineers(a).Any()){<div class="mm-approval green"><b>✓ ENGINEER APPROVED</b><span>@string.Join(", ",Model.Engineers(a).Select(x=>x.EngineerName+" ("+x.ApprovedAtUtc.ToString("dd MMM HH:mm")+" UTC)"))</span></div>}
        else{<div class="mm-approval red"><b>⚠ NOT YET APPROVED</b><span>Waiting for assigned engineer review</span></div>}
        <details><summary>View member-wise attendance</summary>
@@ -841,7 +842,7 @@
  @if(tab=="records"&&Model.Admin){
   <section class="mm-hero"><p class="mm-eyebrow">ADMIN / ATTENDANCE RECORDS</p><h2>Every shift. Every permit.</h2><p>Inspect the attendance history, original scans, hours, and engineer approvals.</p></section>
   <form action="/manpower" method="get" class="mm-card mm-filter"><input type="hidden" name="tab" value="records"/>
-   <label>Search<input name="q" value="@Model.Search" placeholder="Permit code, date, worker, group"/></label>
+   <label>Search<input name="q" value="@Model.Search" placeholder="Permit code, date, worker, group, company, engineer"/></label>
    <label>Group<select name="groupId"><option value="">All groups</option>@foreach(var g in Model.Groups){<option value="@g.Id" selected="@(Model.SelectedGroupId==g.Id)">@g.Name</option>}</select></label>
    <button class="mm-button">Filter</button>
   </form>
@@ -854,6 +855,7 @@
   @foreach(var a in Model.Records.Take(250)){
    <article class="mm-card"><div class="mm-row"><h3>@a.WorkDate.ToString("dd MMM yyyy") — @a.GroupName</h3><span class="mm-pill @(a.IsSuperseded?"red":"green")">@(a.IsSuperseded?"Superseded":"Current")</span></div>
     <p>PTW <b>@a.PermitCode</b> · Published by @a.PublisherName · <a href="/manpower/attendance/@a.Id/permit" target="_blank" rel="noopener">View photo</a></p>
+    @if(a.ReviewEngineerId.HasValue){<p><b>Worked under:</b> @a.WorkedUnderCompany · @a.ReviewEngineerName</p>}
     <div class="mm-pills"><span class="mm-pill">@Model.Members(a).Count(x=>x.Present) present</span><span class="mm-pill">@Model.Members(a).Count(x=>!x.Present) absent</span><span class="mm-pill">@Model.Members(a).Sum(x=>x.Hours)h worked</span><span class="mm-pill">@Model.Members(a).Sum(x=>x.OvertimeHours)h OT</span></div>
     @if(Model.Engineers(a).Any()){<div class="mm-approval green">✓ ENGINEER APPROVED — @string.Join(", ",Model.Engineers(a).Select(x=>x.EngineerName))</div>}
     else{<div class="mm-approval red">NOT YET APPROVED</div>}
