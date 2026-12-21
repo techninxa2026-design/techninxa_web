@@ -175,6 +175,7 @@
   const file = form.querySelector('#mm-permit-file');
   const verified = form.querySelector('#mm-confirm-checkbox');
   const date = form.querySelector('[name="workDate"]');
+  const workEvent = form.querySelector('[name="workEventId"]');
   const reviewer = form.querySelector('#mm-review-confirm');
   const finalButton = form.querySelector('#mm-publish-button');
   const firstNext = form.querySelector('#mm-attendance-next-0');
@@ -213,6 +214,7 @@
         ['Group', document.querySelector('.mm-group-header h2')?.textContent?.trim() || 'Current group'],
         ['Work date', date?.value || 'Not selected'],
         ['Verified PTW', code?.value || 'Not verified'],
+        ['Work Event (PO)', workEvent?.selectedOptions[0]?.textContent?.trim() || 'No Work Event'],
         ['Present', String(totals.present)],
         ['Absent', String(totals.absent)],
         ['Regular hours', totals.regular.toFixed(1) + 'h'],
@@ -272,6 +274,7 @@
     overtime.addEventListener('input',()=>{reviewer.checked=false;updateGates();});
   }
   date?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
+  workEvent?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
   file?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
   verified?.addEventListener('change', updateGates);
   reviewer?.addEventListener('change', updateGates);

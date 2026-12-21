@@ -998,7 +998,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         return Ok(new{multiplier=policy.OvertimeMultiplier});
     }
 
-    public sealed record AttendanceMemberInput(Guid PersonId,bool Present,decimal? Hours,decimal? RegularHours=null,decimal? OvertimeHours=null);
+    public sealed record AttendanceMemberInput(Guid PersonId,bool? Present,decimal? Hours,decimal? RegularHours=null,decimal? OvertimeHours=null);
     [HttpPost("attendance/scan")]
     [EnableRateLimiting("public-write")]
     [RequestSizeLimit(22*1024*1024)]
@@ -1037,12 +1037,13 @@ public sealed partial class ManpowerApiController : ControllerBase
             return BadRequest(new{error="Each assigned worker must have one attendance row."});
         var totals=new Dictionary<Guid,decimal>();
         foreach(var line in lines){
+            if(line.Present is not bool present)return BadRequest(new{error="Select Present or Absent for every worker."});
             decimal total;
             bool valid;
             if(line.RegularHours.HasValue||line.OvertimeHours.HasValue){
-                valid=ManpowerAttendanceHours.TryTotal(line.Present,line.RegularHours??-1,line.OvertimeHours??-1,out total);
+                valid=ManpowerAttendanceHours.TryTotal(present,line.RegularHours??-1,line.OvertimeHours??-1,out total);
                 valid=valid&&(!line.Hours.HasValue||line.Hours.Value==total);
-            }else valid=ManpowerAttendanceHours.TryLegacyTotal(line.Present,line.Hours??-1,out total);
+            }else valid=ManpowerAttendanceHours.TryLegacyTotal(present,line.Hours??-1,out total);
             if(!valid)return BadRequest(new{error="Select each worker. Regular hours 0–8; overtime 0–16 after 8 regular hours; absent workers have zero hours."});
             totals.Add(line.PersonId,total);
         }
@@ -1079,7 +1080,7 @@ public sealed partial class ManpowerApiController : ControllerBase
             foreach(var line in lines){
                 var worker=people[line.PersonId];
                 db.AttendanceLines.Add(new MmAttendanceLine{AttendanceId=record.Id,
-                    PersonId=worker.Id,PersonName=worker.Name,Present=line.Present,
+                    PersonId=worker.Id,PersonName=worker.Name,Present=line.Present==true,
                     Hours=totals[line.PersonId],RateSnapshot=worker.HourlyRate});
             }
             db.Events.Add(new MmEvent{GroupId=groupId,TeamId=teamId,AuthorId=actor.Id,Kind="attendance",

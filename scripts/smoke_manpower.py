@@ -709,6 +709,9 @@ members=[
 invalid=[dict(members[0],regularHours=7,overtimeHours=1),members[1]]
 api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
     "confirmedCode":"16385","linesJson":json.dumps(invalid)},sup_token,expected=400)
+missing_status=[{k:v for k,v in members[0].items() if k!="present"},members[1]]
+api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
+    "confirmedCode":"16385","linesJson":json.dumps(missing_status)},sup_token,expected=400)
 published=api_multipart("/attendance/publish",{
     "groupId":api_group,"teamId":api_team,"workDate":DATE,"confirmedCode":"16385",
     "linesJson":json.dumps(members),"workEventId":event_id},sup_token)
