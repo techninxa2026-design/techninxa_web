@@ -346,3 +346,12 @@
   .mm-crm-commandbar h2{font-size:20px}
   .mm-crm-commandbar .mm-button{width:100%}
 }
+
+
+/* Explicit attendance choices and separate regular/overtime fields. */
+#mm-attendance-form .mm-hour-row{grid-template-columns:minmax(95px,1fr) minmax(105px,1fr) minmax(85px,1fr) minmax(85px,1fr);align-items:start}
+#mm-attendance-form .mm-hour-row label{min-width:0;grid-column:auto}
+#mm-attendance-form .mm-hour-row input,#mm-attendance-form .mm-hour-row select{width:100%;max-width:none;min-width:0}
+#mm-attendance-form .mm-hour-row input[readonly]{background:#edf2f6;color:#65788a}
+@media(max-width:700px){#mm-attendance-form .mm-hour-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:360px){#mm-attendance-form .mm-hour-row{grid-template-columns:minmax(0,1fr)}}

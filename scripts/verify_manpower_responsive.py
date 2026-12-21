@@ -241,6 +241,15 @@ def verify_admin_journeys(page):
         panel.locator('#mm-attendance-next-0').click()
         assert panel.locator('[data-mm-wizard-step="1"]').is_visible()
         assert panel.locator('[data-mm-attendance-row]').count()>0
+        attendance_rows=panel.locator('[data-mm-attendance-row]')
+        assert all(attendance_rows.nth(i).locator('[data-mm-status]').input_value()=='' for i in range(attendance_rows.count()))
+        panel.locator('[data-mm-wizard-step="1"] [data-mm-wizard-next]').click()
+        assert panel.locator('[data-mm-wizard-step="1"]').is_visible()
+        for i in range(attendance_rows.count()):
+            row=attendance_rows.nth(i)
+            row.locator('[data-mm-status]').select_option('present' if i==0 else 'absent')
+        attendance_rows.first.locator('[data-mm-overtime]').fill('1')
+        assert '1.0h overtime' in panel.locator('#mm-crew-live-summary').inner_text()
         panel.locator('[data-mm-wizard-step="1"] [data-mm-wizard-next]').click()
         assert panel.locator('[data-mm-wizard-step="2"]').is_visible()
         assert '16385' in panel.locator('#mm-review-summary').inner_text()
@@ -445,3 +454,4 @@ with sync_playwright() as pw:
         verify_role_journeys(browser)
     finally:
         browser.close()
+

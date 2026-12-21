@@ -20,6 +20,11 @@ public sealed class ManpowerPage {
     public List<MmGroup> Groups { get; set; } = [];
     public List<MmAssignment> Assignments { get; set; } = [];
     public List<MmGroupTeam> GroupTeams { get; set; } = [];
+    public Dictionary<Guid,string> ReportTeamNames { get; set; } = [];
+    public string ReportTeam(Guid? id)=>id is Guid team?ReportTeamNames.GetValueOrDefault(team,"Former Team"):"Group";
+    public bool CanReviewGroup(Guid group)=>!Admin&&Groups.Any(g=>g.Id==group)&&Role(group)=="engineer";
+    public IEnumerable<MmComplaint> EngineerIssues=>Complaints.Where(c=>CanReviewGroup(c.GroupId)&&
+        (SelectedGroupId==null||SelectedGroupId==c.GroupId)).OrderByDescending(c=>c.CreatedAtUtc);
     public IEnumerable<MmGroupTeam> TeamsInGroup(Guid groupId) =>
         GroupTeams.Where(x=>x.GroupId==groupId);
     public MmTeam? ActiveTeam => SelectedTeamId is Guid id?Teams.FirstOrDefault(t=>t.Id==id):null;
@@ -163,7 +168,7 @@ public sealed class ManpowerPage {
         Groups.Any(g=>g.Id==a.GroupId));
     public bool CanApprove(MmAttendance a)=>!Admin&&!a.IsSuperseded&&a.PublishedById!=UserId&&
         Groups.Any(g=>g.Id==a.GroupId)&&
-        RoomRole(a.GroupId,a.TeamId,UserId)=="engineer"&&
+        CanReviewGroup(a.GroupId)&&
         !Approvals.Any(x=>x.AttendanceId==a.Id&&x.EngineerId==UserId);
     public IEnumerable<MmAttendance> Pending=>Attendance.Where(CanApprove)
         .OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc);
@@ -268,3 +273,4 @@ public sealed class PayrollWorker {
     public decimal Gross=>RegularPay+OvertimePay;
     public int Days=>Rows.Count(r=>r.Line.Hours>=8m);
 }
+

@@ -19,11 +19,12 @@ public sealed partial class ManpowerApiController {
             .OrderByDescending(e=>e.StartDate).ThenByDescending(e=>e.CreatedAtUtc)
             .Take(300).Select(e=>new MmWorkEvent{
                 Id=e.Id,GroupId=e.GroupId,TeamId=e.TeamId,Title=e.Title,
-                Description=e.Description,StartDate=e.StartDate,
+                Description="",RequiredWorkerCount=e.RequiredWorkerCount,CompletedWorkerCount=e.CompletedWorkerCount,StartDate=e.StartDate,
                 PlannedEndDate=e.PlannedEndDate,EndedAtUtc=e.EndedAtUtc,
                 CreatedAtUtc=e.CreatedAtUtc,CreatedByName=e.CreatedByName,
                 DocumentName=e.DocumentName
             }).ToListAsync(ct);
+        await workEventService.LoadProgressAsync(rows,ct);
         var ids=rows.Select(e=>e.Id).ToArray();
         var members=await db.WorkEventMembers.AsNoTracking()
             .Where(m=>ids.Contains(m.WorkEventId)).ToListAsync(ct);
@@ -37,15 +38,15 @@ public sealed partial class ManpowerApiController {
     public async Task<IActionResult> CreateWorkEvent(Guid groupId,Guid teamId,
         [FromForm] string? title,[FromForm] string? description,
         [FromForm] DateTime startDate,[FromForm] DateTime? endDate,
-        [FromForm] string? memberIdsJson,[FromForm] IFormFile? document,CancellationToken ct) {
+        [FromForm] string? memberIdsJson,[FromForm] IFormFile? document,[FromForm] int? requiredWorkerCount,CancellationToken ct) {
         var actor=await Current(ct);if(actor==null)return Unauthorized();
-        if(!TeamSupervisor(actor,groupId,teamId))return Forbid();
+        if(!actor.IsManpowerAdmin)return Forbid();
         Guid[] ids;
         try{ids=JsonSerializer.Deserialize<Guid[]>(memberIdsJson??"[]")??[];}
         catch(JsonException){return BadRequest(new{error="Invalid selected workers."});}
         try{
             var e=await workEventService.CreateAsync(groupId,teamId,title,description,
-                startDate,endDate,ids,document,actor.Id,actor.Name,ct);
+                startDate,endDate,ids,document,actor.Id,actor.Name,ct,requiredWorkerCount);
             return Ok(new {id=e.Id.ToString(),message="Work event created and Team notified."});
         }catch(WorkEventRuleException ex){return BadRequest(new{error=ex.Message});}
     }
@@ -109,3 +110,4 @@ public sealed partial class ManpowerApiController {
         return deleted?NoContent():NotFound();
     }
 }
+

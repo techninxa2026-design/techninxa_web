@@ -175,6 +175,7 @@
   const file = form.querySelector('#mm-permit-file');
   const verified = form.querySelector('#mm-confirm-checkbox');
   const date = form.querySelector('[name="workDate"]');
+  const workEvent = form.querySelector('[name="workEventId"]');
   const reviewer = form.querySelector('#mm-review-confirm');
   const finalButton = form.querySelector('#mm-publish-button');
   const firstNext = form.querySelector('#mm-attendance-next-0');
@@ -186,29 +187,26 @@
   const scanned = () => Boolean(file?.files?.length && verified?.checked &&
     !verified.disabled && /^[0-9]{5}$/.test(code?.value || '') && date?.checkValidity());
   const crew = () => {
-    let present = 0, absent = 0, regular = 0, overtime = 0;
-    let valid = rows.length > 0;
-    for (const row of rows) {
-      const check = row.querySelector('input[type="checkbox"]');
-      const hours = row.querySelector('input[type="number"]');
-      const value = Number(hours?.value);
-      if (!hours || hours.value === '' || !hours.checkValidity() ||
-          !Number.isFinite(value) || value < 0 || value > 24) valid = false;
-      if (check?.checked) {
-        present++;
-        regular += Math.min(Math.max(value, 0), 8);
-        overtime += Math.max(0, value - 8);
-      } else {
-        absent++;
-        if (value !== 0) valid = false;
-      }
+    let present=0, absent=0, unselected=0, regular=0, overtime=0;
+    let valid=rows.length>0;
+    for(const row of rows){
+      const status=row.querySelector('[data-mm-status]');
+      const normal=row.querySelector('[data-mm-regular]');
+      const extra=row.querySelector('[data-mm-overtime]');
+      const r=Number(normal.value), o=Number(extra.value);
+      if(!status.value){unselected++;valid=false;}
+      else if(status.value==='present'){present++;regular+=r;overtime+=o;}
+      else {absent++;if(r!==0||o!==0)valid=false;}
+      if(normal.value===''||extra.value===''||!normal.checkValidity()||!extra.checkValidity()||
+          !Number.isFinite(r)||!Number.isFinite(o)||r<0||r>8||o<0||o>16||
+          r*2%1!==0||o*2%1!==0||(o>0&&r!==8))valid=false;
     }
-    return {present, absent, regular, overtime, valid};
+    return {present,absent,unselected,regular,overtime,valid};
   };
   const updateSummary = () => {
     const totals = crew();
     if (crewSummary) crewSummary.textContent =
-      totals.present + ' present · ' + totals.absent + ' absent · ' +
+      totals.present + ' present · ' + totals.absent + ' absent · ' + totals.unselected + ' unselected · ' +
       totals.regular.toFixed(1) + 'h regular · ' + totals.overtime.toFixed(1) + 'h overtime';
     if (reviewSummary) {
       reviewSummary.replaceChildren();
@@ -216,6 +214,7 @@
         ['Group', document.querySelector('.mm-group-header h2')?.textContent?.trim() || 'Current group'],
         ['Work date', date?.value || 'Not selected'],
         ['Verified PTW', code?.value || 'Not verified'],
+        ['Work Event (PO)', workEvent?.selectedOptions[0]?.textContent?.trim() || 'No Work Event'],
         ['Present', String(totals.present)],
         ['Absent', String(totals.absent)],
         ['Regular hours', totals.regular.toFixed(1) + 'h'],
@@ -256,24 +255,26 @@
 
   // Keep an absent worker's numeric field in the POST: the backend requires
   // hours for every assigned worker, even when the hours are zero.
-  for (const row of rows) {
-    const checkbox = row.querySelector('input[type="checkbox"]');
-    const hours = row.querySelector('input[type="number"]');
-    checkbox?.addEventListener('change', () => {
-      if (!checkbox.checked) {
-        hours.dataset.lastWorked = hours.value || '8';
-        hours.value = '0';
-        hours.readOnly = true;
-      } else {
-        hours.readOnly = false;
-        hours.value = hours.dataset.lastWorked || '8';
-      }
-      row.classList.toggle('is-absent', !checkbox.checked);
-      updateGates();
-    });
-    hours?.addEventListener('input', updateGates);
+  for(const row of rows){
+    const status=row.querySelector('[data-mm-status]');
+    const regular=row.querySelector('[data-mm-regular]');
+    const overtime=row.querySelector('[data-mm-overtime]');
+    const sync=(changedStatus=false)=>{
+      const present=status.value==='present';
+      if(changedStatus){regular.value=present?'8':'0';overtime.value='0';}
+      regular.readOnly=!present;
+      const canOvertime=present&&Number(regular.value)===8;
+      overtime.readOnly=!canOvertime;
+      if(!canOvertime)overtime.value='0';
+      row.classList.toggle('is-absent',status.value==='absent');
+      reviewer.checked=false; updateGates();
+    };
+    status.addEventListener('change',()=>sync(true));
+    regular.addEventListener('input',()=>sync());
+    overtime.addEventListener('input',()=>{reviewer.checked=false;updateGates();});
   }
   date?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
+  workEvent?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
   file?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
   verified?.addEventListener('change', updateGates);
   reviewer?.addEventListener('change', updateGates);
@@ -291,7 +292,7 @@
     if (currentStep === 1) {
       const totals = crew();
       if (!totals.valid) {
-        const invalid = rows.flatMap(row=>[row.querySelector('input[type="number"]')])
+        const invalid = rows.flatMap(row=>[...row.querySelectorAll('select,input[type="number"]')])
           .find(input => !input?.checkValidity() || input?.value === '');
         invalid?.reportValidity();
         invalid?.focus();
@@ -329,3 +330,4 @@
   });
   updateGates();
 })();
+

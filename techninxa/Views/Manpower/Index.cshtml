@@ -53,7 +53,7 @@
     <a class="@(tab=="inventory-items"?"active":"")" href="/manpower?tab=inventory-items"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/><path d="M3 7v14h14"/></svg></span> <span>Item register</span></a>
     <a class="@(tab=="suppliers"?"active":"")" href="/manpower?tab=suppliers"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-5h6v5M8 9h.01M12 9h.01M16 9h.01"/></svg></span> <span>Suppliers</span></a>
   } else if(Model.HasEngineerRole){
-    <a class="@(tab=="approvals"?"active":"")" href="/manpower?tab=approvals"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><path d="m4 12 5 5L20 6"/><circle cx="12" cy="12" r="10"/></svg></span> <span>Approvals <strong class="mm-nav-count">@Model.Pending.Count()</strong></span></a>
+    <a class="@(tab=="approvals"?"active":"")" href="/manpower?tab=approvals"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><path d="m4 12 5 5L20 6"/><circle cx="12" cy="12" r="10"/></svg></span> <span>Reports &amp; approvals <strong class="mm-nav-count">@Model.Pending.Count()</strong></span></a>
   }
   <a class="@(tab=="profile"?"active":"")" href="/manpower?tab=profile"><span class="mm-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg></span> <span>Profile</span></a>
  </nav>
@@ -62,7 +62,7 @@
 <main class="mm-content">
  <form id="mm-global-antiforgery" hidden aria-hidden="true">@Html.AntiForgeryToken()</form>
  <header class="mm-top">
- <div><p class="mm-eyebrow">CYTECH / OPERATIONS</p><h1>@(tab switch {"groups"=>"Group workspaces","notices"=>"Public notices","notifications"=>"Notifications","teams"=>"Team management","users"=>"Users & roles","accounts"=>"Accounts & payroll","worker-rates"=>"Worker rates","records"=>"Attendance records","inventory"=>"Stock overview","inventory-items"=>"Inventory item register","suppliers"=>"Supplier directory","approvals"=>"Engineering approvals","appeals"=>"Member appeals","availability"=>"Worker availability","profile"=>"My profile",_=>"Workspace overview"})</h1></div>
+ <div><p class="mm-eyebrow">CYTECH / OPERATIONS</p><h1>@(tab switch {"groups"=>"Group workspaces","notices"=>"Public notices","notifications"=>"Notifications","teams"=>"Team management","users"=>"Users & roles","accounts"=>"Accounts & payroll","worker-rates"=>"Worker rates","records"=>"Attendance records","inventory"=>"Stock overview","inventory-items"=>"Inventory item register","suppliers"=>"Supplier directory","approvals"=>"Engineering reports & approvals","appeals"=>"Member appeals","availability"=>"Worker availability","profile"=>"My profile",_=>"Workspace overview"})</h1></div>
   <div class="mm-top-actions">
    <a class="mm-notification-link" href="/manpower?tab=notifications" aria-label="Open notifications" title="Notifications">
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="M10 21h4"/></svg>
@@ -362,9 +362,9 @@
       <div class="mm-panel-heading"><div>
        <p class="mm-eyebrow">TEAM PLANNING &amp; DELIVERY</p>
        <h3>Work events</h3>
-       <p class="mm-muted">Assign Team workers, publish work dates and attach a document. Every Team member receives a notification; supervisors and Admin confirm completion.</p>
+       <p class="mm-muted">Assign Team workers, publish work dates and attach a document. Every Team member receives a notification. PO events complete automatically when required workers have approved attendance.</p>
       </div></div>
-      @if(Model.CanPublish(selected.Id)){
+      @if(Model.Admin){
        <details class="mm-work-event-create">
         <summary class="mm-button mm-inline">+ Declare work event</summary>
         <form action="/manpower/groups/work-events/create" method="post" enctype="multipart/form-data"
@@ -373,11 +373,11 @@
          <input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="teamId" value="@activeTeamId"/>
          <div class="mm-work-event-form-grid">
           <label>Work title<input name="title" required minlength="3" maxlength="160" placeholder="e.g. Main panel installation"/></label>
+          <label>PO manpower required<input name="requiredWorkerCount" required type="number" min="1" step="1" aria-describedby="mm-work-event-date-hint"/></label>
           <label>Starting date<input type="date" name="startDate" required value="@ManpowerWorkEventService.TodayInBangladesh.ToString("yyyy-MM-dd")"/></label>
           <label>Ending date (optional)<input type="date" name="endDate" aria-describedby="mm-work-event-date-hint"/></label>
          </div>
-         <p id="mm-work-event-date-hint" class="mm-muted">Leave the ending date empty for ongoing work. Completion is confirmed manually by Supervisor or Admin.</p>
-         <label>Work description<textarea name="description" rows="3" maxlength="3000" placeholder="Site location, tasks, safety requirements…"></textarea></label>
+         <p id="mm-work-event-date-hint" class="mm-muted">Leave the ending date empty for ongoing work. The PO count must not exceed selected workers. Link attendance to this event; each assigned worker with approved positive hours counts once.</p>
          <fieldset class="mm-work-event-workers"><legend>Who is working on this event?</legend>
           <div class="mm-work-event-worker-grid">
           @foreach(var worker in Model.RoomWorkers(selected.Id,activeTeamId)){
@@ -413,11 +413,14 @@
            @(work.EndedAtUtc!=null?"Completed":work.StartDate>today?"Upcoming":"In progress")
           </span>
          </div>
-         @if(!string.IsNullOrWhiteSpace(work.Description)){<p class="mm-work-event-description">@work.Description</p>}
          <div class="mm-work-event-dates">
           <div><span>Starting date</span><strong>@work.StartDate.ToString("dd MMM yyyy")</strong></div>
           <div><span>Ending date</span><strong>@(work.PlannedEndDate?.ToString("dd MMM yyyy")??"Not specified")</strong></div>
          </div>
+         @if(work.RequiredWorkerCount is int target){
+          <p><b>PO progress: @work.CompletedWorkerCount / @target workers</b></p>
+          <progress max="@target" value="@Math.Min(work.CompletedWorkerCount,target)" aria-label="PO manpower progress"></progress>
+         }
          <div class="mm-work-event-crew"><b>Assigned workers</b>
           <div class="mm-work-event-tags">
            @foreach(var worker in Model.EventWorkers(work.Id)){<span>@worker.Name</span>}
@@ -428,7 +431,7 @@
           <span class="mm-muted">Declared by @work.CreatedByName</span>
          </div>
          @if(work.EndedAtUtc!=null){<p class="mm-work-event-complete">✓ Completed @work.EndedAtUtc.Value.ToString("dd MMM yyyy HH:mm") UTC</p>}
-         @if(Model.CanPublish(selected.Id)&&work.EndedAtUtc==null){
+         @if(Model.CanPublish(selected.Id)&&work.EndedAtUtc==null&&work.RequiredWorkerCount==null){
           <form action="/manpower/groups/work-events/end" method="post" class="mm-work-event-end"
                 onsubmit="return confirm('Mark this Work Event completed and notify all Team members?')">
            @Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/>
@@ -602,6 +605,11 @@
            <legend>Step 1 · Verify the Work Permit</legend>
            <p class="mm-step-help">Capture a clear image of the complete document. The printed five-digit PTW number must be verified before you can continue.</p>
            <label>Work date<input name="workDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" required/></label>
+           <label>Work Event (PO)<select name="workEventId"><option value="">No Work Event</option>
+           @foreach(var work in Model.RoomWorkEvents(selected.Id).Where(e=>e.EndedAtUtc==null&&e.RequiredWorkerCount.HasValue)){
+             <option value="@work.Id">@work.Title (@work.CompletedWorkerCount / @work.RequiredWorkerCount)</option>
+           }
+           </select></label><small>Linked, approved attendance counts towards the selected PO automatically.</small>
            <div class="mm-scanner">
             <label class="mm-upload-drop">Choose a Work Permit photo <span>JPG, PNG or WEBP · clear full-page image</span><input id="mm-permit-file" name="permit" type="file" accept="image/png,image/jpeg,image/webp" required/></label>
             <img id="mm-photo-preview" alt="Selected Work Permit preview" hidden/>
@@ -613,13 +621,14 @@
           </fieldset>
           <fieldset class="mm-wizard-step" data-mm-wizard-step="1" hidden>
            <legend>Step 2 · Confirm crew attendance</legend>
-           <p class="mm-step-help">Record the hours actually worked. Up to 8 hours per present worker count as regular hours; additional time counts as overtime. Mark absentees and use 0 hours.</p>
+           <p class="mm-step-help">Select Present or Absent for every worker. Enter regular hours (0–8) and overtime separately. Overtime is available after 8 regular hours; absent workers have 0 hours.</p>
            <div class="mm-wizard-summary" id="mm-crew-live-summary" role="status" aria-live="polite"></div>
                    @foreach(var gm in Model.GroupMembers(selected.Id)){
          <div class="mm-hour-row" data-mm-attendance-row>
           <span><b>@Model.Name(gm.PersonId)</b><small>@gm.Role.ToUpperInvariant()</small></span>
-          <label class="mm-check"><input type="checkbox" checked name="present_@gm.PersonId.ToString("N")"/> Present</label>
-          <label>Hours<input name="hours_@gm.PersonId.ToString("N")" type="number" value="8" min="0" max="24" step="0.5" required/></label>
+          <label>Attendance<select data-mm-status name="attendance_@gm.PersonId.ToString("N")" required><option value="">Select status</option><option value="present">Present</option><option value="absent">Absent</option></select></label>
+          <label>Regular hours<input data-mm-regular name="regular_@gm.PersonId.ToString("N")" type="number" value="0" min="0" max="8" step="0.5" required readonly/></label>
+          <label>Overtime hours<input data-mm-overtime name="overtime_@gm.PersonId.ToString("N")" type="number" value="0" min="0" max="16" step="0.5" required readonly/></label>
          </div>
         }
 
@@ -779,23 +788,31 @@
    }
   </div>
  }
- @if(tab=="approvals"&&!Model.Admin){
-  <section class="mm-hero"><p class="mm-eyebrow">ENGINEERING / ATTENDANCE REVIEW</p><h2>@Model.Pending.Count() attendance approval(s) pending</h2><p>Review the member entries, working hours, overtime and scanned permit before signing off.</p></section>
-  <h3 class="mm-heading">Pending</h3>
-  @foreach(var a in Model.Pending){
-   <article class="mm-card mm-pending"><div class="mm-row"><h3>@a.GroupName · @a.WorkDate.ToString("dd MMM yyyy")</h3><span class="mm-pill red">ACTION REQUIRED</span></div>
-    <p>PTW @a.PermitCode · @Model.Members(a).Count(l=>l.Present) present · @Model.Members(a).Sum(l=>l.Hours) hours · @Model.Members(a).Sum(l=>l.OvertimeHours)h OT</p>
-    <a href="/manpower/attendance/@a.Id/permit" target="_blank" rel="noopener">View and zoom Work Permit photo ↗</a>
-    <details><summary>Review member-wise hours</summary><div class="mm-table-scroll"><table><thead><tr><th>Member</th><th>Present</th><th>Hours</th><th>OT</th></tr></thead><tbody>@foreach(var line in Model.Members(a)){<tr><td>@line.PersonName</td><td>@(line.Present?"Yes":"No")</td><td>@line.Hours</td><td>@line.OvertimeHours</td></tr>}</tbody></table></details>
-    <form action="/manpower/attendance/approve" method="post" onsubmit="return confirm('Confirm you reviewed the Work Permit and all attendance entries?')">@Html.AntiForgeryToken()
-     <input name="reportId" type="hidden" value="@a.Id"/><button class="mm-button">Approve</button></form>
-   </article>
+ @if(tab=="approvals"&&Model.HasEngineerRole){
+  <section class="mm-hero"><p class="mm-eyebrow">ENGINEERING / GROUP REPORTS</p><h2>Attendance &amp; issue reports</h2><p>Review the structured reports from all teams in your assigned engineering groups.</p></section>
+  <form action="/manpower" method="get" class="mm-card mm-filter"><input type="hidden" name="tab" value="approvals"/>
+   <label>Group<select name="groupId"><option value="">All assigned groups</option>@foreach(var g in Model.Groups.Where(g=>Model.CanReviewGroup(g.Id))){<option value="@g.Id" selected="@(Model.SelectedGroupId==g.Id)">@g.Name</option>}</select></label><button class="mm-button">Filter reports</button>
+  </form>
+  <div class="mm-pills"><a class="mm-button secondary" href="#engineer-attendance-reports">Attendance reports</a><a class="mm-button secondary" href="#engineer-issue-reports">Issue reports</a></div>
+  <h3 id="engineer-attendance-reports" class="mm-heading">Attendance reports</h3>
+  @foreach(var a in Model.Attendance.Where(a=>Model.CanReviewGroup(a.GroupId)&&(Model.SelectedGroupId==null||a.GroupId==Model.SelectedGroupId)).OrderBy(a=>a.IsSuperseded).ThenByDescending(a=>a.WorkDate).Take(250)){
+    <article class="mm-card @(Model.CanApprove(a)?"mm-pending":"")"><div class="mm-row"><h3>@a.GroupName · @Model.ReportTeam(a.TeamId)</h3><span class="mm-pill @(a.IsSuperseded?"red":Model.CanApprove(a)?"red":"green")">@(a.IsSuperseded?"Superseded":Model.CanApprove(a)?"ACTION REQUIRED":Model.Engineers(a).Any()?"ENGINEER APPROVED":"Current")</span></div>
+     <p>@a.WorkDate.ToString("dd MMM yyyy") · PTW @a.PermitCode · Published by @a.PublisherName</p>
+     <div class="mm-pills"><span class="mm-pill">@Model.Members(a).Count(l=>l.Present) present</span><span class="mm-pill">@Model.Members(a).Count(l=>!l.Present) absent</span><span class="mm-pill">@Model.Members(a).Sum(l=>l.RegularHours)h regular</span><span class="mm-pill">@Model.Members(a).Sum(l=>l.OvertimeHours)h overtime</span></div>
+     @if(a.WorkEventId.HasValue){<p class="mm-muted">PO-linked attendance · approval contributes to automatic Work Event completion.</p>}
+     <a href="/manpower/attendance/@a.Id/permit" target="_blank" rel="noopener">View Work Permit ↗</a>
+     <details><summary>Member-wise attendance</summary><div class="mm-table-scroll"><table><thead><tr><th>Member</th><th>Status</th><th>Regular</th><th>OT</th><th>Total</th></tr></thead><tbody>@foreach(var line in Model.Members(a)){<tr><td>@line.PersonName</td><td>@(line.Present?"Present":"Absent")</td><td>@line.RegularHours</td><td>@line.OvertimeHours</td><td>@line.Hours</td></tr>}</tbody></table></div></details>
+     @foreach(var appr in Model.Engineers(a)){<p class="mm-muted">Approved by @appr.EngineerName · @appr.ApprovedAtUtc.ToString("dd MMM yyyy HH:mm") UTC</p>}
+     @if(Model.CanApprove(a)){<form action="/manpower/attendance/approve" method="post" onsubmit="return confirm('Confirm you reviewed the Work Permit and all attendance entries?')">@Html.AntiForgeryToken()<input name="reportId" type="hidden" value="@a.Id"/><button class="mm-button">Approve</button></form>}
+    </article>
   }
-  @if(!Model.Pending.Any()){<div class="mm-card">✓ All assigned attendance has been reviewed.</div>}
-  <h3 class="mm-heading">Approved history</h3>
-  @foreach(var a in Model.Approved){<div class="mm-card"><div class="mm-row"><b>@a.GroupName — @a.WorkDate.ToString("dd MMM yyyy")</b><span class="mm-pill green">ENGINEER APPROVED</span></div>
-   @foreach(var appr in Model.Engineers(a)){<p>@appr.EngineerName · @appr.ApprovedAtUtc.ToString("dd MMM yyyy HH:mm") UTC</p>}
-  </div>}
+  @if(!Model.Attendance.Any(a=>Model.CanReviewGroup(a.GroupId)&&(Model.SelectedGroupId==null||a.GroupId==Model.SelectedGroupId))){<div class="mm-card">No attendance reports in this group.</div>}
+  <h3 id="engineer-issue-reports" class="mm-heading">Issue / incident reports</h3>
+  @if(!Model.EngineerIssues.Any()){<div class="mm-card">No issue reports in this group.</div>}
+  @foreach(var issue in Model.EngineerIssues.Take(250)){
+    <article class="mm-card"><div class="mm-row"><h3>@(Model.Groups.FirstOrDefault(g=>g.Id==issue.GroupId)?.Name??"Group") · @Model.ReportTeam(issue.TeamId)</h3><span class="mm-pill @(issue.Status=="Resolved"?"green":"red")">@issue.Status</span></div>
+    <p class="mm-muted">@Model.Name(issue.AuthorId) · @issue.CreatedAtUtc.ToString("dd MMM yyyy HH:mm") UTC</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">@issue.Text</p></article>
+  }
  }
  @if(tab=="records"&&Model.Admin){
   <section class="mm-hero"><p class="mm-eyebrow">ADMIN / ATTENDANCE RECORDS</p><h2>Every shift. Every permit.</h2><p>Inspect the attendance history, original scans, hours, and engineer approvals.</p></section>
@@ -905,3 +922,4 @@
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<script src="/js/manpower-inventory.js?v=20261202.2" defer></script>}
 @if(tab=="worker-rates"){<script src="/js/manpower-worker-rates.js?v=20261203.1" defer></script>}
 </body></html>
+
