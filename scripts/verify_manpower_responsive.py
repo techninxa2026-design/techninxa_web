@@ -236,13 +236,18 @@ def verify_admin_journeys(page):
         assert panel.locator('#mm-confirm-checkbox').is_enabled()
         assert publish.is_disabled()
         panel.locator('#mm-confirm-checkbox').check()
+        assert panel.locator('#mm-attendance-next-0').is_disabled()
+        panel.locator('select[name="workedUnderCompany"]').select_option(index=1)
+        panel.locator('select[name="reviewEngineerId"]').select_option(index=1)
         assert panel.locator('#mm-attendance-next-0').is_enabled()
         assert publish.is_disabled(), 'Must review hours and final confirmation'
         panel.locator('#mm-attendance-next-0').click()
         assert panel.locator('[data-mm-wizard-step="1"]').is_visible()
         assert panel.locator('[data-mm-attendance-row]').count()>0
         attendance_rows=panel.locator('[data-mm-attendance-row]')
-        assert all(attendance_rows.nth(i).locator('[data-mm-status]').input_value()=='' for i in range(attendance_rows.count()))
+        for i in range(attendance_rows.count()):
+            row=attendance_rows.nth(i)
+            assert row.locator('[data-mm-status]').input_value()==('present' if row.get_attribute('data-mm-permanent')=='true' else '')
         panel.locator('[data-mm-wizard-step="1"] [data-mm-wizard-next]').click()
         assert panel.locator('[data-mm-wizard-step="1"]').is_visible()
         for i in range(attendance_rows.count()):
