@@ -20,6 +20,7 @@
  @foreach(var a in today){
   <section class="mm-print-section">
    <h2>@a.GroupName</h2><p>Published by @a.PublisherName · @a.PublishedAtUtc.ToString("dd MMM yyyy HH:mm") UTC</p>
+   @if(a.ReviewEngineerId.HasValue){<p>Worked under: @a.WorkedUnderCompany · @a.ReviewEngineerName</p>}
    <p><b>Work Permit:</b> @a.PermitCode · <a href="/manpower/attendance/@a.Id/permit" target="_blank">Open original document</a></p>
    @if(Model.Engineers(a).Any()){<p class="mm-approved">ENGINEER APPROVED — @string.Join(", ",Model.Engineers(a).Select(e=>e.EngineerName+" ("+e.ApprovedAtUtc.ToString("dd MMM yyyy HH:mm")+" UTC)"))</p>}
    else{<p class="mm-not-approved">NOT YET APPROVED</p>}

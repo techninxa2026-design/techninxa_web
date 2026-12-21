@@ -93,6 +93,9 @@ public sealed class MmAttendance {
     [Column(TypeName="decimal(4,2)")] public decimal OvertimeMultiplier { get; set; } = 1m;
     public bool IsSuperseded { get; set; }
     public Guid? WorkEventId { get; set; }
+    [MaxLength(160)] public string WorkedUnderCompany { get; set; } = "";
+    public Guid? ReviewEngineerId { get; set; }
+    [MaxLength(120)] public string ReviewEngineerName { get; set; } = "";
 }
 [Table("MmAttendanceLines")]
 public sealed class MmAttendanceLine {

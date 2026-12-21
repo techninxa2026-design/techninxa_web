@@ -17,18 +17,26 @@ public sealed class ManpowerWorkEventService(
     public const long DocumentLimit = 5 * 1024 * 1024;
     public static DateTime TodayInBangladesh => DateTime.UtcNow.AddHours(6).Date;
 
-    public static object Summary(MmWorkEvent workEvent, IEnumerable<Guid> memberIds) => new {
-        id=workEvent.Id.ToString(), groupId=workEvent.GroupId.ToString(),
-        teamId=workEvent.TeamId.ToString(), workEvent.Title, description="", workEvent.RequiredWorkerCount, workEvent.CompletedWorkerCount,
-        startDate=workEvent.StartDate.ToString("yyyy-MM-dd"),
-        endDate=workEvent.PlannedEndDate?.ToString("yyyy-MM-dd"),
-        endedAt=workEvent.EndedAtUtc?.ToString("O"),
-        createdAt=workEvent.CreatedAtUtc.ToString("O"),
-        workEvent.CreatedByName,
-        memberIds=memberIds.Select(x=>x.ToString()).ToArray(),
-        documentName=workEvent.DocumentName,
-        hasDocument=!string.IsNullOrWhiteSpace(workEvent.DocumentName)
+    public static object Summary(MmWorkEvent e,IEnumerable<Guid> memberIds,bool full=true,string teamName="",IReadOnlyDictionary<Guid,string>? names=null) => new {
+        id=e.Id.ToString(),groupId=e.GroupId.ToString(),teamId=e.TeamId.ToString(),teamName,
+        e.Title,startDate=e.StartDate.ToString("yyyy-MM-dd"),canViewDetails=full,
+        canLinkAttendance=e.RequiredWorkerCount.HasValue&&e.EndedAtUtc==null,
+        description="",requiredWorkerCount=full?e.RequiredWorkerCount:null,
+        completedWorkerCount=full?e.CompletedWorkerCount:0,
+        endDate=full?e.PlannedEndDate?.ToString("yyyy-MM-dd"):null,
+        endedAt=full?e.EndedAtUtc?.ToString("O"):null,
+        createdAt=full?e.CreatedAtUtc.ToString("O"):"",
+        createdByName=full?e.CreatedByName:"",
+        memberIds=full?memberIds.Select(x=>x.ToString()).ToArray():Array.Empty<string>(),
+        memberNames=full?memberIds.Distinct().ToDictionary(id=>id.ToString(),id=>names?.GetValueOrDefault(id)??"Former member"):new Dictionary<string,string>(),
+        documentName=full?e.DocumentName:null,hasDocument=full&&!string.IsNullOrWhiteSpace(e.DocumentName)
     };
+
+    private async Task<Guid[]> EventRecipients(Guid group,Guid team,CancellationToken ct) =>
+        ManpowerTeamWorkspaceAccess.MemberIds(db,group,team)
+            .Concat(await db.Assignments.AsNoTracking().Where(a=>a.GroupId==group&&a.Role=="engineer")
+              .Select(a=>a.PersonId).ToArrayAsync(ct))
+            .Concat(await notifications.GetActiveAdminIdsAsync(ct:ct)).Distinct().ToArray();
 
     private static async Task<(string name,string type,byte[] bytes)?> ValidateDocumentAsync(
         IFormFile? document, CancellationToken ct) {
@@ -126,13 +134,9 @@ public sealed class ManpowerWorkEventService(
         db.Events.Add(new MmEvent{GroupId=groupId,TeamId=teamId,AuthorId=actorId,
             Kind="workevent",ReferenceId=workEvent.Id,
             Text=$"Work event: {title} starts {startDate:yyyy-MM-dd}"});
-        var recipients=eligible.Concat(await notifications.GetActiveAdminIdsAsync(ct:ct))
-            .Distinct().ToArray();
-        var dates=$"Starts {startDate:dd MMM yyyy}" +
-            (plannedEndDate.HasValue?$"; expected end {plannedEndDate.Value:dd MMM yyyy}":
-                "; no ending date set");
+        var recipients=await EventRecipients(groupId,teamId,ct);
         await notifications.EnqueueSystemEventAsync("New work event scheduled",
-            $"{actorName} created {title}. {dates}. {members.Length} worker(s) assigned; PO target {target}. Open Work Events to see the document and details.",
+            $"{title} starts {startDate:dd MMM yyyy}.",
             "operations","important",actorId,actorName,recipients,groupId,ct,teamId,workEvent.Id);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -191,10 +195,9 @@ public sealed class ManpowerWorkEventService(
         db.Events.Add(new MmEvent{GroupId=workEvent.GroupId,TeamId=workEvent.TeamId,
             AuthorId=actorId,Kind="workevent",ReferenceId=workEvent.Id,
             Text=$"Work event ended: {workEvent.Title}"});
-        var recipients=ManpowerTeamWorkspaceAccess.MemberIds(db,workEvent.GroupId,workEvent.TeamId)
-            .Concat(await notifications.GetActiveAdminIdsAsync(ct:ct)).Distinct().ToArray();
+        var recipients=await EventRecipients(workEvent.GroupId,workEvent.TeamId,ct);
         await notifications.EnqueueSystemEventAsync("Work event ended",
-            workEvent.RequiredWorkerCount.HasValue ? $"PO target reached: {workEvent.CompletedWorkerCount}/{workEvent.RequiredWorkerCount} assigned workers have approved attendance. {workEvent.Title} completed automatically." : $"{actorName} completed {workEvent.Title} on {TodayInBangladesh:dd MMM yyyy}. Open Work Events for details.",
+            $"{workEvent.Title} has completed.",
             "operations","important",actorId,actorName,recipients,workEvent.GroupId,ct,
             workEvent.TeamId,workEvent.Id);
         await db.SaveChangesAsync(ct);
@@ -216,19 +219,18 @@ public sealed class ManpowerWorkEventService(
             // deleted Team or Group.
             if(!db.GroupTeams.Any(l=>l.GroupId==item.GroupId&&l.TeamId==item.TeamId) ||
                !db.Groups.Any(g=>g.Id==item.GroupId&&!g.IsArchived))continue;
-            var recipients=ManpowerTeamWorkspaceAccess.MemberIds(db,item.GroupId,item.TeamId)
-                .Concat(await notifications.GetActiveAdminIdsAsync(ct:ct)).Distinct().ToArray();
+            var recipients=await EventRecipients(item.GroupId,item.TeamId,ct);
             if(item.StartDate<=today && item.StartReminderSentAtUtc==null){
                 item.StartReminderSentAtUtc=DateTime.UtcNow;
                 await notifications.EnqueueSystemEventAsync("Work event starting",
-                    $"{item.Title} starts {item.StartDate:dd MMM yyyy}. Open Work Events for your assignment and document.",
+                    $"{item.Title} starts {item.StartDate:dd MMM yyyy}.",
                     "operations","important",item.CreatedById,"Cytech Work Events",
                     recipients,item.GroupId,ct,item.TeamId,item.Id);
             }
             if(item.PlannedEndDate<=today && item.EndReminderSentAtUtc==null){
                 item.EndReminderSentAtUtc=DateTime.UtcNow;
                 await notifications.EnqueueSystemEventAsync("Work event ending date",
-                    item.RequiredWorkerCount.HasValue ? $"{item.Title} has reached its planned end date. It will close automatically once the PO manpower target is reached." : $"{item.Title} is due to end {item.PlannedEndDate:dd MMM yyyy}. Supervisor or Admin must mark it complete.",
+                    $"{item.Title} is due for review.",
                     "operations","important",item.CreatedById,"Cytech Work Events",
                     recipients,item.GroupId,ct,item.TeamId,item.Id);
             }

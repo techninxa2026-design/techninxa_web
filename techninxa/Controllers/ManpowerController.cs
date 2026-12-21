@@ -200,6 +200,8 @@ public sealed partial class ManpowerController : Controller
         p.TeamNotices=await db.TeamNotices.AsNoTracking()
             .Where(n=>gids.Contains(n.GroupId))
             .OrderByDescending(n=>n.CreatedAtUtc).Take(500).ToListAsync();
+        if(groupId is Guid routeGroup&&TeamSupervisor(routeGroup,teamId))
+            p.AttendanceRouting=await ManpowerAttendanceRouting.OptionsAsync(db,routeGroup,teamId,UserId,HttpContext.RequestAborted);
         // Load only the selected Team's Work Events. SQL document bytes are
         // intentionally excluded; they are read only via authorized download.
         if(groupId is Guid selectedGroup && teamId is Guid selectedTeam &&
@@ -214,16 +216,29 @@ public sealed partial class ManpowerController : Controller
                     CreatedAtUtc=e.CreatedAtUtc,CreatedByName=e.CreatedByName,
                     DocumentName=e.DocumentName
                 }).ToListAsync();
-            await workEventService.LoadProgressAsync(p.WorkEvents);
+            if(Admin||Engineer(selectedGroup))await workEventService.LoadProgressAsync(p.WorkEvents);
             var workIds=p.WorkEvents.Select(e=>e.Id).ToArray();
             p.WorkEventMembers=await db.WorkEventMembers.AsNoTracking()
                 .Where(m=>workIds.Contains(m.WorkEventId)).ToListAsync();
         }
+        if(p.Tab=="approvals"&&!Admin&&engineerGroups.Count>0){
+            p.WorkEvents=await db.WorkEvents.AsNoTracking().Where(e=>engineerGroups.Contains(e.GroupId)&&gids.Contains(e.GroupId))
+                .OrderByDescending(e=>e.StartDate).Take(300).Select(e=>new MmWorkEvent{
+                 Id=e.Id,GroupId=e.GroupId,TeamId=e.TeamId,Title=e.Title,StartDate=e.StartDate,
+                 PlannedEndDate=e.PlannedEndDate,EndedAtUtc=e.EndedAtUtc,RequiredWorkerCount=e.RequiredWorkerCount,
+                 CompletedWorkerCount=e.CompletedWorkerCount,DocumentName=e.DocumentName,CreatedByName=e.CreatedByName
+                }).ToListAsync();
+            await workEventService.LoadProgressAsync(p.WorkEvents);
+            var eventIds=p.WorkEvents.Select(e=>e.Id).ToArray();
+            p.WorkEventMembers=await db.WorkEventMembers.AsNoTracking().Where(m=>eventIds.Contains(m.WorkEventId)).ToListAsync();
+        }
         p.Attendance=Admin?await db.Attendance.OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc).ToListAsync():
             (await db.Attendance.Where(a=>gids.Contains(a.GroupId))
                 .OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc).ToListAsync())
-                .Where(a=>ReportVisible(a.GroupId,a.TeamId)).ToList();
-        var reportTeamIds=p.Attendance.Select(a=>a.TeamId).Concat(p.Complaints.Select(c=>c.TeamId))
+                .Where(a=>ManpowerAttendanceRouting.CanRead(a,Admin,UserId,engineerGroups.Contains(a.GroupId),ReportVisible(a.GroupId,a.TeamId))).ToList();
+        var readableReportIds=p.Attendance.Select(a=>a.Id).ToHashSet();
+        p.Events=p.Events.Where(ev=>ev.Kind!="attendance"||ev.ReferenceId is Guid refId&&readableReportIds.Contains(refId)).ToList();
+        var reportTeamIds=p.Attendance.Select(a=>a.TeamId).Concat(p.Complaints.Select(c=>c.TeamId)).Concat(p.WorkEvents.Select(w=>(Guid?)w.TeamId))
             .OfType<Guid>().Distinct().ToArray();
         p.ReportTeamNames=await db.Teams.AsNoTracking().Where(t=>reportTeamIds.Contains(t.Id))
             .ToDictionaryAsync(t=>t.Id,t=>t.Name);
@@ -809,7 +824,7 @@ public sealed partial class ManpowerController : Controller
     [HttpPost("attendance/publish")]
     [RequestSizeLimit(22*1024*1024)]
     public async Task<IActionResult> Publish(Guid groupId,Guid? teamId,DateTime workDate,IFormFile? permit,
-        string? confirmedCode,Guid? workEventId,CancellationToken cancellationToken) {
+        string? confirmedCode,Guid? workEventId,string? workedUnderCompany,Guid? reviewEngineerId,CancellationToken cancellationToken) {
         if(!TeamSupervisor(groupId,teamId))return Denied();
         if(workDate==default||workDate.Date>DateTime.Today.AddDays(14))
             return BadRequest("Invalid work date.");
@@ -831,6 +846,8 @@ public sealed partial class ManpowerController : Controller
                 return BadRequest("Select attendance for each worker. Use 0–8 regular hours, 0–16 overtime hours after 8 regular hours, and zero hours for absentees.");
             entries.Add(assignment.PersonId,(status=="present",total));
         }
+        var route=ManpowerAttendanceRouting.Resolve(await ManpowerAttendanceRouting.OptionsAsync(db,groupId,teamId,UserId,cancellationToken),workedUnderCompany,reviewEngineerId);
+        if(route==null)return BadRequest("Choose an existing company and an assigned group engineer under Worked Under.");
         ManpowerPermitReader.Scan? scan=null;
         try {
             scan=await reader.ReadAndStoreAsync(permit,cancellationToken);
@@ -840,6 +857,11 @@ public sealed partial class ManpowerController : Controller
             }
             // A Serializable transaction protects report replacement and approval resets.
             await using var transaction=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,cancellationToken);
+            route=ManpowerAttendanceRouting.Resolve(await ManpowerAttendanceRouting.OptionsAsync(db,groupId,teamId,UserId,cancellationToken),workedUnderCompany,reviewEngineerId);
+            if(route==null){
+                reader.Remove(scan.PrivateFileName);
+                return BadRequest("The selected company or engineer is no longer available.");
+            }
             if(workEventId is Guid eventId&&!await workEventService.IsValidAttendanceEventAsync(eventId,groupId,teamId,workDate,cancellationToken)){
                 reader.Remove(scan.PrivateFileName);
                 return BadRequest("Choose an active Work Event in this Team on the attendance date.");
@@ -848,7 +870,7 @@ public sealed partial class ManpowerController : Controller
                 .ToListAsync(cancellationToken);
             foreach(var old in previous)old.IsSuperseded=true;
             var policy=await db.Settings.FindAsync([1],cancellationToken);
-            var report=new MmAttendance{GroupId=groupId,TeamId=teamId,WorkEventId=workEventId,GroupName=group.Name,PublishedById=UserId,
+            var report=new MmAttendance{GroupId=groupId,TeamId=teamId,WorkEventId=workEventId,WorkedUnderCompany=route.Value.Company,ReviewEngineerId=route.Value.Engineer.Id,ReviewEngineerName=route.Value.Engineer.Name,GroupName=group.Name,PublishedById=UserId,
                 PublisherName=ActorName,WorkDate=workDate.Date,PermitCode=scan.Code,
                 PermitPhotoPath=scan.PrivateFileName,ScannedAtUtc=scan.ScannedAtUtc,
                 OvertimeMultiplier=policy?.OvertimeMultiplier??1m};
@@ -863,21 +885,11 @@ public sealed partial class ManpowerController : Controller
             }
             db.Events.Add(new MmEvent{GroupId=groupId,TeamId=teamId,AuthorId=UserId,Kind="attendance",ReferenceId=report.Id,
                 Text="Official attendance published - PTW "+scan.Code});
-            var adminIds=await notifications.GetActiveAdminIdsAsync(UserId,cancellationToken);
-            var adminSet=adminIds.ToHashSet();
-            var otherMembers=assignments.Where(a=>a.Role!="engineer"&&a.PersonId!=UserId&&!adminSet.Contains(a.PersonId))
-                .Select(a=>a.PersonId).Distinct().ToArray();
-            var engineers=await db.Assignments.AsNoTracking().Where(a=>a.GroupId==groupId&&a.Role=="engineer"&&
-                a.PersonId!=UserId&&db.People.Any(p=>p.Id==a.PersonId&&p.IsActive&&p.DeletedAtUtc==null))
-                .Select(a=>a.PersonId).Distinct().ToArrayAsync(cancellationToken);
-            await notifications.EnqueueSystemEventAsync("Attendance published",
-                $"{ActorName} published attendance for {group.Name} on {workDate:dd MMM yyyy}. Open the group workspace to review it.",
-                "operations","normal",UserId,ActorName,otherMembers.Except(engineers),groupId,cancellationToken,teamId);
             await notifications.EnqueueSystemEventAsync("Attendance review required",
-                $"Attendance for {group.Name} on {workDate:dd MMM yyyy} is waiting for your engineer review.",
-                "operations","important",UserId,ActorName,engineers,groupId,cancellationToken);
+                $"Attendance for {report.WorkedUnderCompany} on {workDate:dd MMM yyyy} is waiting for your engineer review.",
+                "operations","important",UserId,ActorName,[route.Value.Engineer.Id],groupId,cancellationToken);
             await notifications.EnqueueForAdminsAsync("Attendance published for review",
-                $"{ActorName} published attendance for {group.Name} on {workDate:dd MMM yyyy}; assigned engineers can now review it.",
+                $"{ActorName} submitted attendance for {report.WorkedUnderCompany} to {report.ReviewEngineerName}.",
                 "operations","important",UserId,ActorName,groupId,cancellationToken,teamId);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -896,7 +908,7 @@ public sealed partial class ManpowerController : Controller
         if(report==null)return NotFound();
         if(Admin||UserId==null||report.IsSuperseded||report.PublishedById==UserId||
            !await db.Groups.AnyAsync(g=>g.Id==report.GroupId&&!g.IsArchived)||
-           !Engineer(report.GroupId))
+           !ManpowerAttendanceRouting.CanReview(report,UserId,Engineer(report.GroupId)))
             return Denied();
         await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         await db.Entry(report).ReloadAsync();
@@ -907,7 +919,7 @@ public sealed partial class ManpowerController : Controller
         var groupName=await db.Groups.Where(g=>g.Id==report.GroupId).Select(g=>g.Name).FirstOrDefaultAsync()??report.GroupName;
         var approvalRecipients=new List<Guid>();
         if(report.PublishedById is Guid publisherId)approvalRecipients.Add(publisherId);
-        approvalRecipients.AddRange(ManpowerTeamWorkspaceAccess.MemberIdsForRole(
+        if(report.ReviewEngineerId==null)approvalRecipients.AddRange(ManpowerTeamWorkspaceAccess.MemberIdsForRole(
             db,report.GroupId,report.TeamId,"supervisor",UserId));
         approvalRecipients.AddRange(await notifications.GetActiveAdminIdsAsync(UserId,HttpContext.RequestAborted));
         await notifications.EnqueueSystemEventAsync("Attendance approved",
@@ -922,7 +934,7 @@ public sealed partial class ManpowerController : Controller
     public async Task<IActionResult> Permit(Guid id){
         var report=await db.Attendance.FindAsync(id);
         if(report==null)return NotFound();
-        if(!TeamAccess(report.GroupId,report.TeamId)&&!Engineer(report.GroupId))return Denied();
+        if(!ManpowerAttendanceRouting.CanRead(report,Admin,UserId,Engineer(report.GroupId),TeamAccess(report.GroupId,report.TeamId)))return Denied();
         if(string.IsNullOrWhiteSpace(report.PermitPhotoPath))return NotFound();
         var file=reader.Resolve(report.PermitPhotoPath);
         if(!System.IO.File.Exists(file))return NotFound("Permit attachment unavailable.");
@@ -945,6 +957,10 @@ public sealed partial class ManpowerController : Controller
         if(!TeamAccess(id,teamId))return Denied();
         var result=await db.Events.Where(e=>e.GroupId==id&&e.TeamId==teamId&&(since==null||e.CreatedAtUtc>=since))
             .OrderBy(e=>e.CreatedAtUtc).ThenBy(e=>e.Id).Take(300).ToListAsync();
+        var reportIds=result.Where(e=>e.Kind=="attendance"&&e.ReferenceId.HasValue).Select(e=>e.ReferenceId!.Value).ToArray();
+        var permittedReports=(await db.Attendance.AsNoTracking().Where(a=>reportIds.Contains(a.Id)).ToListAsync())
+            .Where(a=>ManpowerAttendanceRouting.CanRead(a,Admin,UserId,Engineer(id),TeamAccess(id,teamId))).Select(a=>a.Id).ToHashSet();
+        result=result.Where(e=>e.Kind!="attendance"||e.ReferenceId is Guid reportId&&permittedReports.Contains(reportId)).ToList();
         var authorIds=result.Where(e=>e.AuthorId.HasValue).Select(e=>e.AuthorId!.Value).Distinct().ToArray();
         var names=await db.People.Where(p=>authorIds.Contains(p.Id)).ToDictionaryAsync(p=>p.Id,p=>p.Name);
         return Json(result.Select(e=>new{e.Id,e.Kind,e.Text,e.ReferenceId,e.CreatedAtUtc,TeamId=e.TeamId,AuthorId=e.AuthorId?.ToString(),

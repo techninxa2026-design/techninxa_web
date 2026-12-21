@@ -13,7 +13,8 @@ public sealed partial class ManpowerApiController {
     [HttpGet("groups/{groupId:guid}/teams/{teamId:guid}/work-events")]
     public async Task<IActionResult> ListWorkEvents(Guid groupId,Guid teamId,CancellationToken ct){
         var actor=await Current(ct);if(actor==null)return Unauthorized();
-        if(!TeamAccess(actor,groupId,teamId))return Forbid();
+        if(!TeamAccess(actor,groupId,teamId)&&!Engineer(actor,groupId))return Forbid();
+        var full=actor.IsManpowerAdmin||Engineer(actor,groupId);
         var rows=await db.WorkEvents.AsNoTracking()
             .Where(e=>e.GroupId==groupId&&e.TeamId==teamId)
             .OrderByDescending(e=>e.StartDate).ThenByDescending(e=>e.CreatedAtUtc)
@@ -24,12 +25,14 @@ public sealed partial class ManpowerApiController {
                 CreatedAtUtc=e.CreatedAtUtc,CreatedByName=e.CreatedByName,
                 DocumentName=e.DocumentName
             }).ToListAsync(ct);
-        await workEventService.LoadProgressAsync(rows,ct);
+        if(full)await workEventService.LoadProgressAsync(rows,ct);
         var ids=rows.Select(e=>e.Id).ToArray();
         var members=await db.WorkEventMembers.AsNoTracking()
             .Where(m=>ids.Contains(m.WorkEventId)).ToListAsync(ct);
+        var personIds=full?members.Select(m=>m.PersonId).Distinct().ToArray():Array.Empty<Guid>();
+        var names=await db.People.AsNoTracking().Where(p=>personIds.Contains(p.Id)).ToDictionaryAsync(p=>p.Id,p=>p.Name,ct);
         return Ok(new {workEvents=rows.Select(e=>ManpowerWorkEventService.Summary(e,
-            members.Where(m=>m.WorkEventId==e.Id).Select(m=>m.PersonId)))});
+            members.Where(m=>m.WorkEventId==e.Id).Select(m=>m.PersonId),full,names:names))});
     }
 
     [HttpPost("groups/{groupId:guid}/teams/{teamId:guid}/work-events")]
@@ -55,7 +58,7 @@ public sealed partial class ManpowerApiController {
     [EnableRateLimiting("public-write")]
     public async Task<IActionResult> EndWorkEvent(Guid groupId,Guid teamId,Guid id,CancellationToken ct){
         var actor=await Current(ct);if(actor==null)return Unauthorized();
-        if(!TeamSupervisor(actor,groupId,teamId))return Forbid();
+        if(!actor.IsManpowerAdmin)return Forbid();
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         var e=await db.WorkEvents.SingleOrDefaultAsync(x=>x.Id==id&&
             x.GroupId==groupId&&x.TeamId==teamId,ct);
@@ -72,7 +75,7 @@ public sealed partial class ManpowerApiController {
     public async Task<IActionResult> DownloadWorkEventDocument(Guid groupId,Guid teamId,
         Guid id,CancellationToken ct){
         var actor=await Current(ct);if(actor==null)return Unauthorized();
-        if(!TeamAccess(actor,groupId,teamId))return Forbid();
+        if(!actor.IsManpowerAdmin&&!Engineer(actor,groupId))return Forbid();
         var e=await db.WorkEvents.AsNoTracking().Where(x=>x.Id==id&&
             x.GroupId==groupId&&x.TeamId==teamId)
             .Select(x=>new{x.DocumentBytes,x.DocumentType,x.DocumentName})

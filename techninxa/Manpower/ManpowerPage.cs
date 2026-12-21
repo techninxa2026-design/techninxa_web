@@ -51,6 +51,8 @@ public sealed class ManpowerPage {
     public IEnumerable<MmTeamNotice> RoomNotices(Guid groupId) =>
         SelectedTeamId is Guid teamId?TeamNotices.Where(n=>n.GroupId==groupId&&n.TeamId==teamId):[];
     public List<MmTeamNotice> TeamNotices { get; set; } = [];
+    public AttendanceRoutingOptions AttendanceRouting { get; set; } = AttendanceRoutingOptions.Empty;
+    public bool CanViewPo(Guid groupId)=>Admin||CanReviewGroup(groupId);
     public List<MmWorkEvent> WorkEvents { get; set; } = [];
     public List<MmWorkEventMember> WorkEventMembers { get; set; } = [];
     public IEnumerable<MmWorkEvent> RoomWorkEvents(Guid groupId) =>
@@ -168,7 +170,7 @@ public sealed class ManpowerPage {
         Groups.Any(g=>g.Id==a.GroupId));
     public bool CanApprove(MmAttendance a)=>!Admin&&!a.IsSuperseded&&a.PublishedById!=UserId&&
         Groups.Any(g=>g.Id==a.GroupId)&&
-        CanReviewGroup(a.GroupId)&&
+        CanReviewGroup(a.GroupId)&&(a.ReviewEngineerId==null||a.ReviewEngineerId==UserId)&&
         !Approvals.Any(x=>x.AttendanceId==a.Id&&x.EngineerId==UserId);
     public IEnumerable<MmAttendance> Pending=>Attendance.Where(CanApprove)
         .OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc);
@@ -212,6 +214,8 @@ public sealed class ManpowerPage {
                 a.GroupName.Contains(q,StringComparison.OrdinalIgnoreCase)||
                 a.WorkDate.ToString("yyyy-MM-dd").Contains(q,StringComparison.OrdinalIgnoreCase)||
                 a.PublisherName.Contains(q,StringComparison.OrdinalIgnoreCase)||
+                a.WorkedUnderCompany.Contains(q,StringComparison.OrdinalIgnoreCase)||
+                a.ReviewEngineerName.Contains(q,StringComparison.OrdinalIgnoreCase)||
                 Members(a).Any(l=>l.PersonName.Contains(q,StringComparison.OrdinalIgnoreCase))))
                 .OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc);
         }

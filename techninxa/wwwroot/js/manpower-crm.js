@@ -176,6 +176,8 @@
   const verified = form.querySelector('#mm-confirm-checkbox');
   const date = form.querySelector('[name="workDate"]');
   const workEvent = form.querySelector('[name="workEventId"]');
+  const company=form.querySelector('[name="workedUnderCompany"]');
+  const engineer=form.querySelector('[name="reviewEngineerId"]');
   const reviewer = form.querySelector('#mm-review-confirm');
   const finalButton = form.querySelector('#mm-publish-button');
   const firstNext = form.querySelector('#mm-attendance-next-0');
@@ -185,7 +187,7 @@
   let currentStep = 0;
 
   const scanned = () => Boolean(file?.files?.length && verified?.checked &&
-    !verified.disabled && /^[0-9]{5}$/.test(code?.value || '') && date?.checkValidity());
+    !verified.disabled && /^[0-9]{5}$/.test(code?.value || '') && date?.checkValidity() && company?.value && engineer?.value);
   const crew = () => {
     let present=0, absent=0, unselected=0, regular=0, overtime=0;
     let valid=rows.length>0;
@@ -215,6 +217,8 @@
         ['Work date', date?.value || 'Not selected'],
         ['Verified PTW', code?.value || 'Not verified'],
         ['Work Event (PO)', workEvent?.selectedOptions[0]?.textContent?.trim() || 'No Work Event'],
+        ['Company',company?.value||'Not selected'],
+        ['Responsible Engineer',engineer?.selectedOptions[0]?.textContent?.trim()||'Not selected'],
         ['Present', String(totals.present)],
         ['Absent', String(totals.absent)],
         ['Regular hours', totals.regular.toFixed(1) + 'h'],
@@ -275,6 +279,7 @@
   }
   date?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
   workEvent?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
+  for(const select of [company,engineer])select?.addEventListener('change',()=>{reviewer.checked=false;updateGates();});
   file?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
   verified?.addEventListener('change', updateGates);
   reviewer?.addEventListener('change', updateGates);

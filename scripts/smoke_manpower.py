@@ -205,7 +205,7 @@ response,payload=request(sup[3],"/manpower/attendance/scan",(200,),[
     [("permit","qa-permit.jpg","image/jpeg",image)])
 assert json.loads(payload)["code"]=="16385",payload
 response,_=request(sup[3],"/manpower/attendance/publish",(302,),[
-    ("groupId",group_id),("teamId",home_team_id),("workDate",DATE),("confirmedCode","16385"),
+    ("groupId",group_id),("teamId",home_team_id),("workDate",DATE),("confirmedCode","16385"),("workedUnderCompany","QA Testing Ltd"),("reviewEngineerId",eng_id),
     ("attendance_"+sup_id.replace("-",""),"present"),("regular_"+sup_id.replace("-",""),"8"),("overtime_"+sup_id.replace("-",""),"0"),
     ("attendance_"+eng_id.replace("-",""),"present"),("regular_"+eng_id.replace("-",""),"8"),("overtime_"+eng_id.replace("-",""),"1"),
     ("attendance_"+member_id.replace("-",""),"absent"),("regular_"+member_id.replace("-",""),"0"),("overtime_"+member_id.replace("-",""),"0"),(TOKEN,token(s))],
@@ -232,7 +232,7 @@ request(outsider[3],"/manpower/attendance/"+report_id.group(1)+"/permit",(403,))
 # A corrected report for the same group/date supersedes payroll and starts fresh approval.
 latest_page=get(sup[3],room_url)
 request(sup[3],"/manpower/attendance/publish",(302,),[
-    ("groupId",group_id),("teamId",home_team_id),("workDate",DATE),("confirmedCode","16385"),
+    ("groupId",group_id),("teamId",home_team_id),("workDate",DATE),("confirmedCode","16385"),("workedUnderCompany","QA Testing Ltd"),("reviewEngineerId",eng_id),
     ("attendance_"+sup_id.replace("-",""),"present"),("regular_"+sup_id.replace("-",""),"8"),("overtime_"+sup_id.replace("-",""),"0"),
     ("attendance_"+eng_id.replace("-",""),"present"),("regular_"+eng_id.replace("-",""),"8"),("overtime_"+eng_id.replace("-",""),"0"),
     ("attendance_"+member_id.replace("-",""),"absent"),("regular_"+member_id.replace("-",""),"0"),("overtime_"+member_id.replace("-",""),"0"),(TOKEN,token(latest_page))],
@@ -402,6 +402,11 @@ owned=api("GET","/permanent-work",bearer=eng_token)
 assert len(owned["permanent"])==1 and owned["permanent"][0]["workerId"]==member_id
 assert owned["permanent"][0]["teamId"]==home_team
 assert owned["permanent"][0]["teamName"]=="QA Work Team"
+route_with_permanent=api("GET",f"/groups/{group_id}/attendance-routing?teamId={home_team}",bearer=sup_token)
+assert route_with_permanent["permanentWorkerIds"]==[member_id],route_with_permanent
+permanent_page=get(sup[3],room_url)
+assert 'data-mm-permanent="true"' in permanent_page
+
 assert all(not t["permanentMemberIds"] for t in
     api("GET","/bootstrap",bearer=member_token)["teams"])
 assert 'name="permanentMembers"' in get(admin,"/manpower?tab=teams")
@@ -505,6 +510,8 @@ request(admin,"/manpower/teams/save",(302,),[
     ("permanentSelectionProvided","true"),("permanentEngineerId",eng_id),
     (TOKEN,token(team_page))])
 assert api("GET","/permanent-work",bearer=eng_token)["permanent"]==[]
+assert api("GET",f"/groups/{group_id}/attendance-routing?teamId={home_team}",bearer=sup_token)["permanentWorkerIds"]==[]
+
 assert any(r["date"]==DAY9 and r["status"]=="rejected" for r in
     api("GET","/permanent-work",bearer=eng_token)["requests"])
 released=api("POST","/notices",{
@@ -595,7 +602,7 @@ request(admin,"/manpower/groups/work-events/create",(302,),[
     (TOKEN,token(event_form))
 ],files=[("document","test-work.pdf","application/pdf",
          b"%PDF-1.7\\n1 0 obj<<>>endobj\\n%%EOF")])
-events=api("GET",event_path,bearer=sup_token)["workEvents"]
+events=api("GET",event_path,bearer=eng_token)["workEvents"]
 created_work=next(e for e in events if e["title"]=="Safety commissioning")
 event_id=created_work["id"]
 assert set(created_work["memberIds"])=={sup_id,eng_id}
@@ -603,6 +610,13 @@ assert created_work["documentName"]=="test-work.pdf"
 assert created_work["hasDocument"] is True
 assert created_work["requiredWorkerCount"]==2 and created_work["completedWorkerCount"]==0 and not created_work["endedAt"]
 assert not created_work["description"]
+summary=next(e for e in api("GET",event_path,bearer=sup_token)["workEvents"] if e["id"]==event_id)
+assert summary["title"]=="Safety commissioning" and summary["startDate"]==DATE
+assert summary["canViewDetails"] is False and summary["canLinkAttendance"] is True
+assert summary["requiredWorkerCount"] is None and summary["memberIds"]==[] and not summary["memberNames"]
+assert summary["documentName"] is None and summary["endDate"] is None and not summary["hasDocument"]
+api("GET",event_path+"/"+event_id+"/document",bearer=sup_token,expected=403)
+
 request(sup[3],"/manpower/groups/work-events/create",(403,),[("groupId",api_group),("teamId",api_team),("title","Forbidden"),("startDate",DATE),("requiredWorkerCount","1"),("memberIds",sup_id),(TOKEN,token(get(sup[3],event_url)))])
 assert any(e["id"]==event_id for e in api("GET","/bootstrap",bearer=eng_token)["workEvents"])
 assert "Safety commissioning" in get(sup[3],event_url)
@@ -613,7 +627,7 @@ with urllib.request.urlopen(req,timeout=30) as result:
     assert result.status==200 and result.read().startswith(b"%PDF-")
 api("GET",event_path,bearer=outsider_token,expected=403)
 api("POST",event_path+"/"+event_id+"/end",bearer=eng_token,expected=403)
-api("POST",event_path+"/"+event_id+"/end",bearer=sup_token,expected=400)
+api("POST",event_path+"/"+event_id+"/end",bearer=sup_token,expected=403)
 
 notice=api("POST","/notices",{"company":"API Work Ltd","location":"Plant 7",
     "date":DAY1,"reportingTime":"08:30","instructions":"Safety check",
@@ -708,14 +722,20 @@ members=[
 ]
 invalid=[dict(members[0],regularHours=7,overtimeHours=1),members[1]]
 api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
-    "confirmedCode":"16385","linesJson":json.dumps(invalid)},sup_token,expected=400)
+    "confirmedCode":"16385","workedUnderCompany":"API Work Ltd","reviewEngineerId":eng_id,"linesJson":json.dumps(invalid)},sup_token,expected=400)
 missing_status=[{k:v for k,v in members[0].items() if k!="present"},members[1]]
 api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
-    "confirmedCode":"16385","linesJson":json.dumps(missing_status)},sup_token,expected=400)
+    "confirmedCode":"16385","workedUnderCompany":"API Work Ltd","reviewEngineerId":eng_id,"linesJson":json.dumps(missing_status)},sup_token,expected=400)
+route_options=api("GET",f"/groups/{api_group}/attendance-routing?teamId={api_team}",bearer=sup_token)
+assert "API Work Ltd" in route_options["companies"] and any(e["id"]==eng_id for e in route_options["engineers"])
+api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
+    "confirmedCode":"16385","linesJson":json.dumps(members)},sup_token,expected=400)
+api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
+    "confirmedCode":"16385","workedUnderCompany":"Unknown Company","reviewEngineerId":eng_id,"linesJson":json.dumps(members)},sup_token,expected=400)
 published=api_multipart("/attendance/publish",{
     "groupId":api_group,"teamId":api_team,"workDate":DATE,"confirmedCode":"16385",
-    "linesJson":json.dumps(members),"workEventId":event_id},sup_token)
-assert next(e for e in api("GET",event_path,bearer=sup_token)["workEvents"] if e["id"]==event_id)["completedWorkerCount"]==0
+    "linesJson":json.dumps(members),"workEventId":event_id,"workedUnderCompany":"API Work Ltd","reviewEngineerId":eng_id},sup_token)
+assert next(e for e in api("GET",event_path,bearer=eng_token)["workEvents"] if e["id"]==event_id)["completedWorkerCount"]==0
 assert published["permitCode"]=="16385"
 api("POST",f"/attendance/{published['id']}/approve",bearer=sup_token,expected=403)
 api("POST",f"/attendance/{published['id']}/approve",bearer=admin_token,expected=403)
@@ -753,6 +773,11 @@ assigned_boot=api("GET","/bootstrap",bearer=new_token)
 assert any(g["id"]==api_group and any(m["personId"]==api_new and
     m["role"]=="engineer" for m in g["members"]) for g in assigned_boot["groups"])
 assert any(t["id"]==api_team for t in assigned_boot["teams"])
+assert not any(a["id"]==published["id"] for a in assigned_boot["attendance"])
+api("GET",f"/attendance/{published['id']}/permit",bearer=new_token,expected=403)
+api("POST",f"/attendance/{published['id']}/approve",bearer=new_token,expected=403)
+assert not any(e.get("referenceId")==published["id"] for e in api("GET",f"/groups/{api_group}/events?teamId={api_team}",bearer=new_token))
+
 # Non-admin cannot manage any account, even after choosing a privileged role.
 api("POST",f"/users/{api_new}/manage",{
     "name":"Self Service","username":"api_created_"+random,
@@ -866,6 +891,21 @@ api("POST",f"/groups/{api_group}/complaints",
     bearer=browser_engineer_token,expected=403)
 assert "Cross-team leak attempt" not in get(admin,
     "/manpower?tab=groups&groupId="+api_group+"&teamId="+other_team)
+# The engineer's PO authorization covers the group, even without access to that
+# Team's chat. Supervisors still see only title/start.
+cross_po_room="/manpower?tab=groups&groupId="+api_group+"&teamId="+api_team
+request(admin,"/manpower/groups/work-events/create",(302,),[
+    ("groupId",api_group),("teamId",api_team),("title","Cross-team PO review QA"),
+    ("startDate",DATE),("requiredWorkerCount","1"),("memberIds",sup_id),
+    (TOKEN,token(get(admin,cross_po_room)))
+],files=[("document","cross-review.pdf","application/pdf",b"%PDF-1.7\n1 0 obj<<>>endobj\n%%EOF")])
+cross_po=next(e for e in api("GET",event_path,bearer=browser_engineer_token)["workEvents"] if e["title"]=="Cross-team PO review QA")
+assert cross_po["canViewDetails"] and cross_po["requiredWorkerCount"]==1 and cross_po["memberIds"]==[sup_id]
+assert any(e["id"]==cross_po["id"] and e["canViewDetails"] for e in api("GET","/bootstrap",bearer=browser_engineer_token)["workEvents"])
+assert "Cross-team PO review QA" in get(browser_engineer,"/manpower?tab=approvals")
+cross_public=next(e for e in api("GET",event_path,bearer=fresh_supervisor)["workEvents"] if e["id"]==cross_po["id"])
+assert cross_public["memberIds"]==[] and cross_public["documentName"] is None
+
 
 Path("/tmp/cy-manpower-browser-personas.json").write_text(json.dumps({
     "groupId":api_group,

@@ -25,7 +25,7 @@ public sealed partial class ManpowerController {
 
     [HttpPost("groups/work-events/end")]
     public async Task<IActionResult> EndWorkEvent(Guid groupId,Guid teamId,Guid id,CancellationToken ct){
-        if(!TeamSupervisor(groupId,teamId))return Denied();
+        if(!Admin)return Denied();
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         var e=await db.WorkEvents.SingleOrDefaultAsync(x=>x.Id==id&&
             x.GroupId==groupId&&x.TeamId==teamId,ct);
@@ -45,7 +45,7 @@ public sealed partial class ManpowerController {
             .Where(e=>e.Id==id)
             .Select(e=>new{e.GroupId,e.TeamId}).SingleOrDefaultAsync(ct);
         if(metadata==null)return NotFound();
-        if(!TeamAccess(metadata.GroupId,metadata.TeamId))return Denied();
+        if(!Admin&&!Engineer(metadata.GroupId))return Denied();
         var file=await db.WorkEvents.AsNoTracking().Where(e=>e.Id==id)
             .Select(e=>new{e.DocumentName,e.DocumentType,e.DocumentBytes})
             .SingleAsync(ct);

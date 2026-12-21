@@ -1,0 +1,43 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace Techninxa.Manpower;
+
+public sealed record AttendanceEngineerOption(Guid Id,string Name);
+public sealed record AttendanceRoutingOptions(string[] Companies,AttendanceEngineerOption[] Engineers,Guid[] PermanentWorkerIds) {
+    public static AttendanceRoutingOptions Empty => new([],[],[]);
+}
+
+public static class ManpowerAttendanceRouting {
+    // Companies already used for this Team/Group, including old notices assigned
+    // to its workers before team/group context was introduced. No new master list.
+    public static async Task<AttendanceRoutingOptions> OptionsAsync(ManpowerDbContext db,Guid groupId,Guid? teamId,Guid? actorId,CancellationToken ct=default) {
+        var ids=ManpowerTeamWorkspaceAccess.MemberIds(db,groupId,teamId).ToArray();
+        var companies=await db.WorkNotices.AsNoTracking().Where(n=>
+            (n.GroupId==groupId&&(n.TeamId==null||n.TeamId==teamId))||
+            (teamId!=null&&n.GroupId==null&&n.TeamId==teamId)||
+            (n.GroupId==null&&n.TeamId==null&&db.WorkNoticeMembers.Any(m=>m.NoticeId==n.Id&&ids.Contains(m.PersonId))))
+            .Select(n=>n.Company).Distinct().ToListAsync(ct);
+        var permanent=await db.PermanentWorkers.AsNoTracking()
+            .Where(p=>p.ReleasedAtUtc==null&&p.TeamId==teamId&&teamId!=null&&ids.Contains(p.WorkerId))
+            .Select(p=>new{p.WorkerId,p.Company}).ToListAsync(ct);
+        var engineers=await db.People.AsNoTracking().Where(p=>p.Id!=actorId&&p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin&&
+            db.Assignments.Any(a=>a.GroupId==groupId&&a.PersonId==p.Id&&a.Role=="engineer"))
+            .OrderBy(p=>p.Name).Select(p=>new AttendanceEngineerOption(p.Id,p.Name)).ToArrayAsync(ct);
+        return new(companies.Concat(permanent.Select(p=>p.Company)).Where(c=>!string.IsNullOrWhiteSpace(c))
+            .Select(c=>c.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c=>c).ToArray(),
+            engineers,permanent.Select(p=>p.WorkerId).Distinct().ToArray());
+    }
+    public static (string Company, AttendanceEngineerOption Engineer)? Resolve(AttendanceRoutingOptions options,string? company,Guid? engineerId) {
+        var match=options.Companies.FirstOrDefault(c=>string.Equals(c,company?.Trim(),StringComparison.OrdinalIgnoreCase));
+        var engineer=options.Engineers.FirstOrDefault(e=>e.Id==engineerId);
+        return match!=null&&engineer!=null?(match,engineer):null;
+    }
+    // Existing unrouted reports retain historical access. New full reports are
+    // available only to administrator, submitting supervisor and selected active engineer.
+    public static bool CanRead(MmAttendance report,bool admin,Guid? actorId,bool engineerInGroup,bool legacyTeamAccess) =>
+        admin || (report.ReviewEngineerId is Guid assigned
+            ? actorId==report.PublishedById||actorId==assigned&&engineerInGroup
+            : engineerInGroup||legacyTeamAccess);
+    public static bool CanReview(MmAttendance report,Guid? actorId,bool engineerInGroup) =>
+        engineerInGroup && (report.ReviewEngineerId==null||report.ReviewEngineerId==actorId);
+}
