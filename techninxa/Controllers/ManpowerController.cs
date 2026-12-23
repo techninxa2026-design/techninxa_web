@@ -834,7 +834,14 @@ public sealed partial class ManpowerController : Controller
         var assignments=teamIds.Select(id=>new MmAssignment{GroupId=groupId,PersonId=id,
             Role=ManpowerTeamWorkspaceAccess.Role(db,groupId,teamId,id,false)}).ToList();
         if(assignments.Count==0)return BadRequest("Assign group members before publishing attendance.");
-        if(permit==null)return BadRequest("A clear Work Permit scan is mandatory.");
+
+        if ((permit == null || permit.Length == 0) &&
+    string.IsNullOrWhiteSpace(confirmedCode))
+        {
+            return BadRequest(
+                "Enter a permit number or upload a permit photo."
+            );
+        }
         var entries=new Dictionary<Guid,(bool Present,decimal Hours)>();
         foreach(var assignment in assignments) {
             var key=assignment.PersonId.ToString("N");
@@ -842,7 +849,7 @@ public sealed partial class ManpowerController : Controller
             if(status is not ("present" or "absent") ||
                 !decimal.TryParse(Request.Form["regular_"+key].ToString(),NumberStyles.Number,CultureInfo.InvariantCulture,out var regular)||
                 !decimal.TryParse(Request.Form["overtime_"+key].ToString(),NumberStyles.Number,CultureInfo.InvariantCulture,out var overtime)||
-                !ManpowerAttendanceHours.TryTotal(status=="present",regular,overtime,out var total))
+                (regular != (status == "present" ? 8m : 0m)) || !ManpowerAttendanceHours.TryTotal(status=="present",regular,overtime,out var total))
                 return BadRequest("Select attendance for each worker. Use 0–8 regular hours, 0–16 overtime hours after 8 regular hours, and zero hours for absentees.");
             entries.Add(assignment.PersonId,(status=="present",total));
         }

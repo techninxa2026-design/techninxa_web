@@ -607,41 +607,101 @@
           @Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="teamId" value="@Model.SelectedTeamId"/>
           <fieldset class="mm-wizard-step" data-mm-wizard-step="0">
            <legend>Step 1 · Verify the Work Permit</legend>
-           <p class="mm-step-help">Capture a clear image of the complete document. The printed five-digit PTW number must be verified before you can continue.</p>
+           <p class="mm-step-help">Enter the Work Permit number or upload a photo. At least one is required.</p>
            <label>Work date<input name="workDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" required/></label>
-           <label>Work Event (PO)<select name="workEventId"><option value="">No Work Event</option>
-           @foreach(var work in Model.RoomWorkEvents(selected.Id).Where(e=>e.EndedAtUtc==null&&e.RequiredWorkerCount.HasValue)){
-             <option value="@work.Id">@work.Title</option>
-           }
-           </select></label><small>Linked, approved attendance counts towards the selected PO automatically.</small>
-           <fieldset><legend>Worked Under</legend>
-            <label>Company<select name="workedUnderCompany" required><option value="">Select company</option>
-              @foreach(var company in Model.AttendanceRouting.Companies){<option value="@company">@company</option>}
-            </select></label>
-            <label>Engineer<select name="reviewEngineerId" required><option value="">Select engineer</option>
-              @foreach(var engineer in Model.AttendanceRouting.Engineers){<option value="@engineer.Id">@engineer.Name</option>}
-            </select></label>
-            @if(Model.AttendanceRouting.Companies.Length==0){<small>No existing companies for this team. Publish a Work Notice first.</small>}
-           </fieldset>
-           <div class="mm-scanner">
-            <label class="mm-upload-drop">Choose a Work Permit photo <span>JPG, PNG or WEBP · clear full-page image</span><input id="mm-permit-file" name="permit" type="file" accept="image/png,image/jpeg,image/webp" required/></label>
-            <img id="mm-photo-preview" alt="Selected Work Permit preview" hidden/>
-            <div class="mm-scan-actions"><button class="mm-button secondary" id="mm-scan-button" type="button">Scan and verify number</button><output id="mm-ocr-result" aria-live="polite">No verified permit code yet</output></div>
-            <input type="hidden" name="confirmedCode" id="mm-confirmed-code"/>
-            <label class="mm-check"><input type="checkbox" id="mm-confirm-checkbox" disabled/> I checked the detected five-digit code against the original photo.</label>
-           </div>
+                                                <fieldset>
+                                                    <legend>Worked Under (Optional)</legend>
+
+                                                    <label>
+                                                        Company
+                                                        <select name="workedUnderCompany">
+                                                            <option value="">No company selected</option>
+                                                            @foreach (var company in Model.AttendanceRouting.Companies)
+                                                            {
+                                                                <option value="@company">@company</option>
+                                                            }
+                                                        </select>
+                                                    </label>
+
+                                                    <label>
+                                                        Engineer
+                                                        <select name="reviewEngineerId">
+                                                            <option value="">No engineer selected</option>
+                                                            @foreach (var engineer in Model.AttendanceRouting.Engineers)
+                                                            {
+                                                                <option value="@engineer.Id">
+                                                                    @engineer.Name
+                                                                </option>
+                                                            }
+                                                        </select>
+                                                    </label>
+
+                                                    <small>
+                                                        Select an engineer if this attendance requires
+                                                        engineer approval.
+                                                    </small>
+                                                </fieldset>
+                                                <div class="mm-scanner">
+
+                                                    <label>
+                                                        Permit number (Optional)
+                                                        <input type="text"
+                                                               name="confirmedCode"
+                                                               id="mm-confirmed-code"
+                                                               placeholder="Enter permit number"
+                                                               autocomplete="off" />
+                                                    </label>
+
+                                                    <label class="mm-upload-drop">
+                                                        Choose a Work Permit photo (Optional)
+
+                                                        <span>JPG, PNG or WEBP</span>
+
+                                                        <input id="mm-permit-file"
+                                                               name="permit"
+                                                               type="file"
+                                                               accept="image/png,image/jpeg,image/webp" />
+                                                    </label>
+
+                                                    <img id="mm-photo-preview"
+                                                         alt="Selected Work Permit preview"
+                                                         hidden />
+
+                                                    <small>
+                                                        Enter a permit number or upload a permit photo.
+                                                        You can also provide both.
+                                                    </small>
+
+                                                </div>
            <div class="mm-dialog-actions"><button class="mm-button secondary" type="button" data-mm-close-attendance>Cancel</button><button class="mm-button" type="button" id="mm-attendance-next-0" data-mm-wizard-next disabled>Continue to crew hours →</button></div>
           </fieldset>
           <fieldset class="mm-wizard-step" data-mm-wizard-step="1" hidden>
            <legend>Step 2 · Confirm crew attendance</legend>
-           <p class="mm-step-help">Select Present or Absent for every worker. Enter regular hours (0–8) and overtime separately. Overtime is available after 8 regular hours; absent workers have 0 hours.</p>
+                                                <p class="mm-step-help">
+                                                    Select Present or Absent for every worker.
+                                                    Present attendance counts as one working day.
+                                                    Enter additional overtime hours separately.
+                                                    Absent workers receive zero days and zero overtime.
+                                                </p>
            <div class="mm-wizard-summary" id="mm-crew-live-summary" role="status" aria-live="polite"></div>
                    @foreach(var gm in Model.GroupMembers(selected.Id)){
          var permanent=Model.AttendanceRouting.PermanentWorkerIds.Contains(gm.PersonId);
          <div class="mm-hour-row" data-mm-attendance-row data-mm-permanent="@(permanent?"true":"false")">
           <span><b>@Model.Name(gm.PersonId)</b><small>@gm.Role.ToUpperInvariant() @(permanent?" · Permanent":"")</small></span>
           <label>Attendance<select data-mm-status name="attendance_@gm.PersonId.ToString("N")" required><option value="" selected="@(!permanent)">Select status</option><option value="present" selected="@permanent">Present</option><option value="absent">Absent</option></select></label>
-          <label>Regular hours<input data-mm-regular name="regular_@gm.PersonId.ToString("N")" type="number" value="@(permanent?8:0)" min="0" max="8" step="0.5" required readonly="@(!permanent)"/></label>
+                                                        <label>
+                                                            Working day
+
+                                                            <input data-mm-day
+                                                                   type="text"
+                                                                   value="@(permanent ? "1 Day" : "0 Days")"
+                                                                   readonly />
+
+                                                            <input data-mm-regular
+                                                                   name="regular_@gm.PersonId.ToString("N")"
+                                                                   type="hidden"
+                                                                   value="@(permanent ? 8 : 0)" />
+                                                        </label>
           <label>Overtime hours<input data-mm-overtime name="overtime_@gm.PersonId.ToString("N")" type="number" value="0" min="0" max="16" step="0.5" required readonly="@(!permanent)"/></label>
          </div>
         }
@@ -650,7 +710,7 @@
           </fieldset>
           <fieldset class="mm-wizard-step" data-mm-wizard-step="2" hidden>
            <legend>Step 3 · Review before publishing</legend>
-           <p class="mm-step-help">The Work Permit and hours are stored as an official record. A corrected report for the same group and date replaces the previous current record and requires new engineer approvals.</p>
+                                                <p class="mm-step-help">Review the permit, working days and overtime before publishing attendance.</p>
            <div class="mm-review-grid" id="mm-review-summary" aria-live="polite"></div>
            <label class="mm-review-confirm"><input type="checkbox" id="mm-review-confirm" required/> I have checked the Work Permit, date, attendance status and hours above.</label>
            <div class="mm-dialog-actions"><button class="mm-button secondary" type="button" data-mm-wizard-back>← Edit hours</button><button class="mm-button" type="submit" id="mm-publish-button" disabled>Publish verified attendance</button></div>

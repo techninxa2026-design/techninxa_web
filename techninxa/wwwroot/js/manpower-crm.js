@@ -173,9 +173,8 @@
   const progress = [...dialog.querySelectorAll('[data-mm-progress-step]')];
   const code = form.querySelector('#mm-confirmed-code');
   const file = form.querySelector('#mm-permit-file');
-  const verified = form.querySelector('#mm-confirm-checkbox');
+
   const date = form.querySelector('[name="workDate"]');
-  const workEvent = form.querySelector('[name="workEventId"]');
   const company=form.querySelector('[name="workedUnderCompany"]');
   const engineer=form.querySelector('[name="reviewEngineerId"]');
   const reviewer = form.querySelector('#mm-review-confirm');
@@ -186,56 +185,152 @@
   const rows = [...form.querySelectorAll('[data-mm-attendance-row]')];
   let currentStep = 0;
 
-  const scanned = () => Boolean(file?.files?.length && verified?.checked &&
-    !verified.disabled && /^[0-9]{5}$/.test(code?.value || '') && date?.checkValidity() && company?.value && engineer?.value);
-  const crew = () => {
-    let present=0, absent=0, unselected=0, regular=0, overtime=0;
-    let valid=rows.length>0;
-    for(const row of rows){
-      const status=row.querySelector('[data-mm-status]');
-      const normal=row.querySelector('[data-mm-regular]');
-      const extra=row.querySelector('[data-mm-overtime]');
-      const r=Number(normal.value), o=Number(extra.value);
-      if(!status.value){unselected++;valid=false;}
-      else if(status.value==='present'){present++;regular+=r;overtime+=o;}
-      else {absent++;if(r!==0||o!==0)valid=false;}
-      if(normal.value===''||extra.value===''||!normal.checkValidity()||!extra.checkValidity()||
-          !Number.isFinite(r)||!Number.isFinite(o)||r<0||r>8||o<0||o>16||
-          r*2%1!==0||o*2%1!==0||(o>0&&r!==8))valid=false;
-    }
-    return {present,absent,unselected,regular,overtime,valid};
-  };
-  const updateSummary = () => {
-    const totals = crew();
-    if (crewSummary) crewSummary.textContent =
-      totals.present + ' present · ' + totals.absent + ' absent · ' + totals.unselected + ' unselected · ' +
-      totals.regular.toFixed(1) + 'h regular · ' + totals.overtime.toFixed(1) + 'h overtime';
-    if (reviewSummary) {
-      reviewSummary.replaceChildren();
-      const items = [
-        ['Group', document.querySelector('.mm-group-header h2')?.textContent?.trim() || 'Current group'],
-        ['Work date', date?.value || 'Not selected'],
-        ['Verified PTW', code?.value || 'Not verified'],
-        ['Work Event (PO)', workEvent?.selectedOptions[0]?.textContent?.trim() || 'No Work Event'],
-        ['Company',company?.value||'Not selected'],
-        ['Responsible Engineer',engineer?.selectedOptions[0]?.textContent?.trim()||'Not selected'],
-        ['Present', String(totals.present)],
-        ['Absent', String(totals.absent)],
-        ['Regular hours', totals.regular.toFixed(1) + 'h'],
-        ['Overtime', totals.overtime.toFixed(1) + 'h']
-      ];
-      for (const [label, value] of items) {
-        const tile = document.createElement('div');
-        const title = document.createElement('small');
-        title.textContent = label;
-        const detail = document.createElement('b');
-        detail.textContent = value;
-        tile.append(title, detail);
-        reviewSummary.append(tile);
-      }
-    }
-    return totals;
-  };
+    const scanned = () => {
+        const hasPhoto = Boolean(file?.files?.length);
+        const hasPermitNumber = Boolean(code?.value?.trim());
+        const validDate = Boolean(date?.value && date.checkValidity());
+
+        return validDate && (hasPhoto || hasPermitNumber);
+    };
+    const crew = () => {
+        let present = 0;
+        let absent = 0;
+        let unselected = 0;
+        let regular = 0;
+        let overtime = 0;
+
+        let valid = rows.length > 0;
+
+        for (const row of rows) {
+            const status = row.querySelector('[data-mm-status]');
+            const normal = row.querySelector('[data-mm-regular]');
+            const extra = row.querySelector('[data-mm-overtime]');
+
+            const r = Number(normal.value);
+            const o = Number(extra.value);
+
+            if (!status.value) {
+                unselected++;
+                valid = false;
+            }
+            else if (status.value === 'present') {
+                present++;
+                regular += 8;
+                overtime += o;
+
+                if (r !== 8) {
+                    valid = false;
+                }
+            }
+            else if (status.value === 'absent') {
+                absent++;
+
+                if (r !== 0 || o !== 0) {
+                    valid = false;
+                }
+            }
+            else {
+                valid = false;
+            }
+
+            if (
+                extra.value === '' ||
+                !extra.checkValidity() ||
+                !Number.isFinite(o) ||
+                o < 0 ||
+                o > 16 ||
+                (o * 2) % 1 !== 0
+            ) {
+                valid = false;
+            }
+        }
+
+        return {
+            present,
+            absent,
+            unselected,
+            regular,
+            overtime,
+            valid
+        };
+    };
+    const updateSummary = () => {
+        const totals = crew();
+
+        if (crewSummary) {
+            crewSummary.textContent =
+                totals.present + ' working days · ' +
+                totals.absent + ' absent · ' +
+                totals.unselected + ' unselected · ' +
+                totals.overtime + 'h overtime';
+        }
+
+        if (reviewSummary) {
+            reviewSummary.replaceChildren();
+
+            const items = [
+                [
+                    'Group',
+                    document.querySelector('.mm-group-header h2')
+                        ?.textContent?.trim() || 'Current group'
+                ],
+                [
+                    'Work date',
+                    date?.value || 'Not selected'
+                ],
+                [
+                    'Permit number',
+                    code?.value?.trim() || 'Not entered'
+                ],
+                [
+                    'Permit photo',
+                    file?.files?.length ? 'Attached' : 'Not attached'
+                ],
+                [
+                    'Company',
+                    company?.value || 'Not selected'
+                ],
+                [
+                    'Engineer',
+                    engineer?.value
+                        ? engineer.selectedOptions[0]?.textContent?.trim()
+                        : 'No engineer selected'
+                ],
+                [
+                    'Present workers',
+                    String(totals.present)
+                ],
+                [
+                    'Absent workers',
+                    String(totals.absent)
+                ],
+                [
+                    'Total working days',
+                    String(totals.present)
+                ],
+                [
+                    'Overtime',
+                    totals.overtime + 'h'
+                ]
+            ];
+
+            for (const [label, value] of items) {
+                const tile = document.createElement('div');
+
+                const title = document.createElement('small');
+                title.textContent = label;
+
+                const detail = document.createElement('b');
+                detail.textContent = value;
+
+                tile.append(title, detail);
+                reviewSummary.append(tile);
+            }
+        }
+
+        return totals;
+    };
+
   const updateGates = () => {
     if (firstNext) firstNext.disabled = !scanned();
     const totals = updateSummary();
@@ -258,32 +353,80 @@
   };
 
   // Keep an absent worker's numeric field in the POST: the backend requires
-  // hours for every assigned worker, even when the hours are zero.
-  for(const row of rows){
-    const status=row.querySelector('[data-mm-status]');
-    const regular=row.querySelector('[data-mm-regular]');
-    const overtime=row.querySelector('[data-mm-overtime]');
-    const sync=(changedStatus=false)=>{
-      const present=status.value==='present';
-      if(changedStatus){regular.value=present?'8':'0';overtime.value='0';}
-      regular.readOnly=!present;
-      const canOvertime=present&&Number(regular.value)===8;
-      overtime.readOnly=!canOvertime;
-      if(!canOvertime)overtime.value='0';
-      row.classList.toggle('is-absent',status.value==='absent');
-      reviewer.checked=false; updateGates();
-    };
-    status.addEventListener('change',()=>sync(true));
-    regular.addEventListener('input',()=>sync());
-    overtime.addEventListener('input',()=>{reviewer.checked=false;updateGates();});
-  }
-  date?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
-  workEvent?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
-  for(const select of [company,engineer])select?.addEventListener('change',()=>{reviewer.checked=false;updateGates();});
-  file?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
-  verified?.addEventListener('change', updateGates);
-  reviewer?.addEventListener('change', updateGates);
+    for (const row of rows) {
+        const status = row.querySelector('[data-mm-status]');
+        const regular = row.querySelector('[data-mm-regular]');
+        const overtime = row.querySelector('[data-mm-overtime]');
+        const day = row.querySelector('[data-mm-day]');
 
+        const sync = (changedStatus = false) => {
+            const present = status.value === 'present';
+
+            regular.value = present ? '8' : '0';
+
+            if (day) {
+                day.value = present ? '1 Day' : '0 Days';
+            }
+
+            overtime.readOnly = !present;
+
+            if (!present || changedStatus) {
+                overtime.value = '0';
+            }
+
+            row.classList.toggle(
+                'is-absent',
+                status.value === 'absent'
+            );
+
+            reviewer.checked = false;
+
+            updateGates();
+        };
+
+        status.addEventListener('change', () => sync(true));
+
+        overtime.addEventListener('input', () => {
+            reviewer.checked = false;
+            updateGates();
+        });
+
+        sync();
+    }
+  date?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
+
+  for(const select of [company,engineer])select?.addEventListener('change',()=>{reviewer.checked=false;updateGates();});
+
+  reviewer?.addEventListener('change', updateGates);
+    code?.addEventListener('input', () => {
+        reviewer.checked = false;
+        updateGates();
+    });
+
+    file?.addEventListener('change', () => {
+        const preview = form.querySelector('#mm-photo-preview');
+
+        if (preview) {
+            if (preview.dataset.objectUrl) {
+                URL.revokeObjectURL(preview.dataset.objectUrl);
+                delete preview.dataset.objectUrl;
+            }
+
+            if (file.files?.length) {
+                const url = URL.createObjectURL(file.files[0]);
+
+                preview.src = url;
+                preview.dataset.objectUrl = url;
+                preview.hidden = false;
+            } else {
+                preview.removeAttribute('src');
+                preview.hidden = true;
+            }
+        }
+
+        reviewer.checked = false;
+        updateGates();
+    });
   form.addEventListener('click', event => {
     const next = event.target.closest('[data-mm-wizard-next]');
     const back = event.target.closest('[data-mm-wizard-back]');

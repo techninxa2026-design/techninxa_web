@@ -1043,8 +1043,22 @@ public sealed partial class ManpowerApiController : ControllerBase
         if(!TeamSupervisor(actor,groupId,teamId))return Forbid();
         if(workDate==default||workDate.Date>DateTime.Today.AddDays(14))
             return BadRequest(new{error="Invalid work date."});
-        if(permit==null||string.IsNullOrWhiteSpace(linesJson))
-            return BadRequest(new{error="A Work Permit and attendance rows are required."});
+        if (string.IsNullOrWhiteSpace(linesJson))
+        {
+            return BadRequest(new
+            {
+                error = "Attendance rows are required."
+            });
+        }
+
+        if ((permit == null || permit.Length == 0) &&
+            string.IsNullOrWhiteSpace(confirmedCode))
+        {
+            return BadRequest(new
+            {
+                error = "Enter a permit number or upload a photo."
+            });
+        }
         List<AttendanceMemberInput>? lines;
         try{lines=JsonSerializer.Deserialize<List<AttendanceMemberInput>>(linesJson,InputJson);}
         catch(JsonException){return BadRequest(new{error="Invalid attendance JSON."});}
