@@ -184,15 +184,32 @@
   const reviewSummary = form.querySelector('#mm-review-summary');
   const rows = [...form.querySelectorAll('[data-mm-attendance-row]')];
   let currentStep = 0;
-
     const scanned = () => {
-        const hasPhoto = Boolean(file?.files?.length);
-        const hasPermitNumber = Boolean(code?.value?.trim());
-        const validDate = Boolean(date?.value && date.checkValidity());
+    const form = document.querySelector(
+        'input[name="confirmedCode"]'
+    )?.closest('form');
 
-        return validDate && (hasPhoto || hasPermitNumber);
-    };
-    const crew = () => {
+    const permitFile = form?.querySelector(
+        'input[name="permit"]'
+    );
+
+    const permitCode = form?.querySelector(
+        'input[name="confirmedCode"]'
+    );
+
+    const workDate = form?.querySelector(
+        'input[name="workDate"]'
+    );
+
+    const hasPhoto = Boolean(permitFile?.files?.length);
+    const hasText = Boolean(permitCode?.value?.trim());
+    const validDate = Boolean(
+        workDate?.value && workDate.checkValidity()
+    );
+
+    return validDate && (hasPhoto || hasText);
+};
+const crew = () => {
         let present = 0;
         let absent = 0;
         let unselected = 0;

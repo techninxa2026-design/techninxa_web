@@ -27,6 +27,61 @@ public static class ManpowerAttendanceRouting {
             .Select(c=>c.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c=>c).ToArray(),
             engineers,permanent.Select(p=>p.WorkerId).Distinct().ToArray());
     }
+    public sealed record ReportRoute(
+    string Company,
+    Guid? EngineerId,
+    string ReportOwnerName,
+    bool RequiresEngineerApproval
+);
+
+    public static ReportRoute? ResolveReport(
+        AttendanceRoutingOptions options,
+        string? company,
+        Guid? selectedPersonId)
+    {
+        var companyName = "";
+
+        if (!string.IsNullOrWhiteSpace(company))
+        {
+            var match = options.Companies.FirstOrDefault(c =>
+                string.Equals(
+                    c,
+                    company.Trim(),
+                    StringComparison.OrdinalIgnoreCase));
+
+            if (match == null)
+                return null;
+
+            companyName = match;
+        }
+
+        if (selectedPersonId.HasValue)
+        {
+            var engineer = options.Engineers.FirstOrDefault(
+                e => e.Id == selectedPersonId.Value);
+
+            if (engineer != null)
+            {
+                return new ReportRoute(
+                    companyName,
+                    engineer.Id,
+                    engineer.Name,
+                    true
+                );
+            }
+
+            // Unknown or non-engineer IDs must be validated
+            // against authorized people in the database first.
+            return null;
+        }
+
+        return new ReportRoute(
+            companyName,
+            null,
+            "Admin",
+            false
+        );
+    }
     public static (string Company, AttendanceEngineerOption Engineer)? Resolve(AttendanceRoutingOptions options,string? company,Guid? engineerId) {
         var match=options.Companies.FirstOrDefault(c=>string.Equals(c,company?.Trim(),StringComparison.OrdinalIgnoreCase));
         var engineer=options.Engineers.FirstOrDefault(e=>e.Id==engineerId);
