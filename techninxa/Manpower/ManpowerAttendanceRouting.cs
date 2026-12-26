@@ -3,17 +3,33 @@ using Microsoft.EntityFrameworkCore;
 namespace Techninxa.Manpower;
 
 public sealed record AttendanceEngineerOption(Guid Id,string Name);
-public sealed record AttendanceRoutingOptions(string[] Companies,AttendanceEngineerOption[] Engineers,Guid[] PermanentWorkerIds) {
-    public static AttendanceRoutingOptions Empty => new([],[],[]);
+public sealed record AttendanceRoutingOptions(string[] Companies,AttendanceEngineerOption[] Engineers,Guid[] PermanentWorkerIds,Guid[] WorkerIds) {
+    public static AttendanceRoutingOptions Empty => new([],[],[],[]);
 }
 
 public static class ManpowerAttendanceRouting
 {
+    // Apply the same effective role as the team room. A group can have
+    // different roles for the same person in different teams.
+    public static async Task<Guid[]> WorkerIdsAsync(ManpowerDbContext db,Guid groupId,Guid? teamId,CancellationToken ct=default) {
+        var people=db.People.AsNoTracking().Where(p=>p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin);
+        if(teamId is Guid team){
+            var role=await db.GroupTeams.Where(l=>l.GroupId==groupId&&l.TeamId==team).Select(l=>l.Role).FirstOrDefaultAsync(ct);
+            if(role==null||role=="engineer")return [];
+            people=people.Where(p=>db.TeamMembers.Any(m=>m.TeamId==team&&m.PersonId==p.Id));
+            if(role=="auto")people=people.Where(p=>p.RequestedRole!="engineer");
+        }else{
+            if(ManpowerTeamWorkspaceAccess.HasTeamRooms(db,groupId))return [];
+            people=people.Where(p=>db.Assignments.Any(a=>a.GroupId==groupId&&a.PersonId==p.Id&&a.Role!="engineer"));
+        }
+        return await people.Select(p=>p.Id).ToArrayAsync(ct);
+    }
+
     // Companies already used for this Team/Group, including old notices assigned
     // to its workers before team/group context was introduced. No new master list.
     public static async Task<AttendanceRoutingOptions> OptionsAsync(ManpowerDbContext db, Guid groupId, Guid? teamId, Guid? actorId, CancellationToken ct = default)
     {
-        var ids = ManpowerTeamWorkspaceAccess.MemberIds(db, groupId, teamId).ToArray();
+        var ids = await WorkerIdsAsync(db,groupId,teamId,ct);
         var companies = await db.WorkNotices.AsNoTracking().Where(n =>
             (n.GroupId == groupId && (n.TeamId == null || n.TeamId == teamId)) ||
             (teamId != null && n.GroupId == null && n.TeamId == teamId) ||
@@ -27,7 +43,7 @@ public static class ManpowerAttendanceRouting
             .OrderBy(p => p.Name).Select(p => new AttendanceEngineerOption(p.Id, p.Name)).ToArrayAsync(ct);
         return new(companies.Concat(permanent.Select(p => p.Company)).Where(c => !string.IsNullOrWhiteSpace(c))
             .Select(c => c.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c).ToArray(),
-            engineers, permanent.Select(p => p.WorkerId).Distinct().ToArray());
+            engineers, permanent.Select(p => p.WorkerId).Distinct().ToArray(), ids);
     }
     public sealed record ReportRoute(
     string Company,

@@ -19,7 +19,7 @@ public sealed partial class ManpowerApiController {
             .Where(e=>e.GroupId==groupId&&e.TeamId==teamId)
             .OrderByDescending(e=>e.StartDate).ThenByDescending(e=>e.CreatedAtUtc)
             .Take(300).Select(e=>new MmWorkEvent{
-                Id=e.Id,GroupId=e.GroupId,TeamId=e.TeamId,Title=e.Title,
+                Id=e.Id,GroupId=e.GroupId,TeamId=e.TeamId,Title=e.Title,RowVersion=e.RowVersion,
                 Description="",RequiredWorkerCount=e.RequiredWorkerCount,CompletedWorkerCount=e.CompletedWorkerCount,StartDate=e.StartDate,
                 PlannedEndDate=e.PlannedEndDate,EndedAtUtc=e.EndedAtUtc,
                 CreatedAtUtc=e.CreatedAtUtc,CreatedByName=e.CreatedByName,
@@ -36,22 +36,27 @@ public sealed partial class ManpowerApiController {
     }
 
     [HttpPost("groups/{groupId:guid}/teams/{teamId:guid}/work-events")]
+    [HttpPost("groups/{groupId:guid}/teams/{teamId:guid}/work-events/{editId:guid}/edit")]
     [EnableRateLimiting("public-write")]
     [RequestSizeLimit(8*1024*1024)]
-    public async Task<IActionResult> CreateWorkEvent(Guid groupId,Guid teamId,
-        [FromForm] string? title,[FromForm] string? description,
+    public async Task<IActionResult> SaveWorkEvent(Guid groupId,Guid teamId,
+        [FromRoute] Guid? editId,[FromForm] string? version,[FromForm] string? title,
         [FromForm] DateTime startDate,[FromForm] DateTime? endDate,
         [FromForm] string? memberIdsJson,[FromForm] IFormFile? document,[FromForm] int? requiredWorkerCount,CancellationToken ct) {
         var actor=await Current(ct);if(actor==null)return Unauthorized();
         if(!actor.IsManpowerAdmin)return Forbid();
+        if(!ModelState.IsValid)return BadRequest(new{error="Check the work event dates, target and selected workers."});
         Guid[] ids;
         try{ids=JsonSerializer.Deserialize<Guid[]>(memberIdsJson??"[]")??[];}
         catch(JsonException){return BadRequest(new{error="Invalid selected workers."});}
         try{
-            var e=await workEventService.CreateAsync(groupId,teamId,title,description,
-                startDate,endDate,ids,document,actor.Id,actor.Name,ct,requiredWorkerCount);
-            return Ok(new {id=e.Id.ToString(),message="Work event created and Team notified."});
+            var e=await workEventService.SaveAsync(groupId,teamId,title,
+                startDate,endDate,ids,document,actor.Id,actor.Name,ct,requiredWorkerCount,editId,version);
+            return Ok(new {id=e.Id.ToString(),version=Convert.ToBase64String(e.RowVersion),
+                message=e.EndedAtUtc.HasValue?"Target reached. Work event completed.":
+                    editId.HasValue?"Work event updated and team notified.":"Work event created and team notified."});
         }catch(WorkEventRuleException ex){return BadRequest(new{error=ex.Message});}
+        catch(DbUpdateConcurrencyException){return Conflict(new{error="Work event changed. Refresh and try again."});}
     }
 
     [HttpPost("groups/{groupId:guid}/teams/{teamId:guid}/work-events/{id:guid}/end")]

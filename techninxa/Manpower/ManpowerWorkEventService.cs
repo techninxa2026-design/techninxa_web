@@ -21,6 +21,7 @@ public sealed class ManpowerWorkEventService(
         id=e.Id.ToString(),groupId=e.GroupId.ToString(),teamId=e.TeamId.ToString(),teamName,
         e.Title,startDate=e.StartDate.ToString("yyyy-MM-dd"),canViewDetails=full,
         canLinkAttendance=e.RequiredWorkerCount.HasValue&&e.EndedAtUtc==null,
+        version=full?Convert.ToBase64String(e.RowVersion):null,
         description="",requiredWorkerCount=full?e.RequiredWorkerCount:null,
         completedWorkerCount=full?e.CompletedWorkerCount:0,
         endDate=full?e.PlannedEndDate?.ToString("yyyy-MM-dd"):null,
@@ -95,10 +96,10 @@ public sealed class ManpowerWorkEventService(
         return (name,contentType,data);
     }
 
-    public async Task<MmWorkEvent> CreateAsync(Guid groupId,Guid teamId,
-        string? title,string? description,DateTime startDate,DateTime? plannedEndDate,
+    public async Task<MmWorkEvent> SaveAsync(Guid groupId,Guid teamId,
+        string? title,DateTime startDate,DateTime? plannedEndDate,
         IEnumerable<Guid>? selectedMemberIds,IFormFile? document,Guid? actorId,
-        string actorName,CancellationToken ct=default,int? requiredWorkerCount=null) {
+        string actorName,CancellationToken ct,int? requiredWorkerCount,Guid? editId,string? version) {
         title=(title??"").Trim();
         if(title.Length is <3 or >160)
             throw new WorkEventRuleException("Work event title must be 3–160 characters.");
@@ -109,6 +110,9 @@ public sealed class ManpowerWorkEventService(
            (plannedEndDate.Value.Date<startDate.Date ||
             plannedEndDate.Value.Date>startDate.Date.AddYears(5)))
             throw new WorkEventRuleException("Ending date must be on or after the start date.");
+        if(requiredWorkerCount is <1)throw new WorkEventRuleException("The worker target must be at least one.");
+        var attachment=await ValidateDocumentAsync(document,ct);
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         if(!db.GroupTeams.Any(link=>link.GroupId==groupId&&link.TeamId==teamId) ||
            !db.Groups.Any(group=>group.Id==groupId&&!group.IsArchived))
             throw new WorkEventRuleException("Choose an active Team linked to this Group.");
@@ -116,29 +120,58 @@ public sealed class ManpowerWorkEventService(
         var eligible=ManpowerTeamWorkspaceAccess.MemberIds(db,groupId,teamId);
         if(members.Length==0 || members.Except(eligible).Any())
             throw new WorkEventRuleException("Select one or more currently assigned workers in this Team.");
-        var target=requiredWorkerCount??members.Length;
-        if(target<1||target>members.Length)throw new WorkEventRuleException("PO manpower must be between 1 and the number of assigned workers.");
-        var attachment=await ValidateDocumentAsync(document,ct);
-        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
-        var workEvent=new MmWorkEvent {
-            GroupId=groupId,TeamId=teamId,Title=title,Description="",RequiredWorkerCount=target,
-            StartDate=startDate.Date,PlannedEndDate=plannedEndDate?.Date,
-            CreatedById=actorId,CreatedByName=actorName,
-            DocumentName=attachment?.name,DocumentType=attachment?.type,
-            DocumentBytes=attachment?.bytes
-        };
-        db.WorkEvents.Add(workEvent);
-        db.WorkEventMembers.AddRange(members.Select(id=>new MmWorkEventMember {
-            WorkEventId=workEvent.Id,PersonId=id
+        MmWorkEvent workEvent;
+        var existing=new List<MmWorkEventMember>();
+        if(editId is Guid id) {
+            workEvent=await db.WorkEvents.SingleOrDefaultAsync(e=>e.Id==id&&e.GroupId==groupId&&e.TeamId==teamId,ct)
+                ??throw new WorkEventRuleException("This work event is no longer available in this team.");
+            if(workEvent.EndedAtUtc!=null)
+                throw new WorkEventRuleException("Completed work events cannot be changed.");
+            if(version!=Convert.ToBase64String(workEvent.RowVersion))
+                throw new DbUpdateConcurrencyException();
+            if(workEvent.StartDate!=startDate.Date)workEvent.StartReminderSentAtUtc=null;
+            if(workEvent.PlannedEndDate!=plannedEndDate?.Date)workEvent.EndReminderSentAtUtc=null;
+            existing=await db.WorkEventMembers.Where(m=>m.WorkEventId==id).ToListAsync(ct);
+            db.WorkEventMembers.RemoveRange(existing.Where(m=>!members.Contains(m.PersonId)));
+            // Advance the version even when only the crew changes.
+            db.Entry(workEvent).Property(e=>e.Title).IsModified=true;
+        }else{
+            workEvent=new MmWorkEvent {GroupId=groupId,TeamId=teamId,CreatedById=actorId,CreatedByName=actorName};
+            db.WorkEvents.Add(workEvent);
+        }
+        workEvent.Title=title;
+        workEvent.StartDate=startDate.Date;
+        workEvent.PlannedEndDate=plannedEndDate?.Date;
+        // Only use the initial crew size as a default when creating a new PO.
+        workEvent.RequiredWorkerCount=requiredWorkerCount??(editId.HasValue?workEvent.RequiredWorkerCount:members.Length);
+        if(attachment is { } upload){
+            workEvent.DocumentName=upload.name;
+            workEvent.DocumentType=upload.type;
+            workEvent.DocumentBytes=upload.bytes;
+        }
+        db.WorkEventMembers.AddRange(members.Except(existing.Select(m=>m.PersonId)).Select(idToAdd=>new MmWorkEventMember {
+            WorkEventId=workEvent.Id,PersonId=idToAdd
         }));
-        db.Events.Add(new MmEvent{GroupId=groupId,TeamId=teamId,AuthorId=actorId,
-            Kind="workevent",ReferenceId=workEvent.Id,
-            Text=$"Work event: {title} starts {startDate:yyyy-MM-dd}"});
-        var recipients=await EventRecipients(groupId,teamId,ct);
-        await notifications.EnqueueSystemEventAsync("New work event scheduled",
-            $"{title} starts {startDate:dd MMM yyyy}.",
-            "operations","important",actorId,actorName,recipients,groupId,ct,teamId,workEvent.Id);
+        var announcement=$"Work event: {title} starts {startDate:yyyy-MM-dd}";
+        if(editId.HasValue){
+            var post=await db.Events.FirstOrDefaultAsync(e=>e.GroupId==groupId&&e.TeamId==teamId&&
+                e.Kind=="workevent"&&e.ReferenceId==workEvent.Id,ct);
+            if(post!=null)post.Text=announcement;
+        }else{
+            db.Events.Add(new MmEvent{GroupId=groupId,TeamId=teamId,AuthorId=actorId,
+                Kind="workevent",ReferenceId=workEvent.Id,Text=announcement});
+        }
         await db.SaveChangesAsync(ct);
+        if(editId.HasValue)await LoadProgressAsync([workEvent],ct);
+        if(workEvent.RequiredWorkerCount is int target&&workEvent.CompletedWorkerCount>=target){
+            await CompleteAsync(workEvent,actorId,actorName,ct);
+        }else{
+            var recipients=await EventRecipients(groupId,teamId,ct);
+            await notifications.EnqueueSystemEventAsync(editId.HasValue?"Work event updated":"New work event scheduled",
+                $"{title} starts {startDate:dd MMM yyyy}.",
+                "operations","important",actorId,actorName,recipients,groupId,ct,teamId,workEvent.Id);
+            await db.SaveChangesAsync(ct);
+        }
         await tx.CommitAsync(ct);
         return workEvent;
     }

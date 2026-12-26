@@ -205,6 +205,20 @@ def verify_admin_journeys(page):
 
         # One workspace panel at a time. Publishing opens a focused guided
         # dialog. Verify both permit paths without submitting payroll data.
+        page.locator('#mm-tab-workevents').click()
+        page.locator('[data-mm-edit-event]').first.click()
+        event_form=page.locator('[data-mm-workevent-form]')
+        assert event_form.locator('[name=title]').input_value()=='Cross-team PO review QA'
+        assert event_form.locator('[name=memberIds]:checked').count()==1
+        assert 'cross-review.pdf' in event_form.locator('[data-mm-existing-document]').inner_text()
+        event_form.locator('[name=requiredWorkerCount]').fill('20')
+        event_form.locator('[name=memberIds]:not(:checked)').first.check()
+        assert event_form.locator('button[type=submit]').is_enabled()
+        assert '2 assigned' in event_form.locator('output').inner_text()
+        page.once('dialog',lambda dialog: dialog.accept())
+        event_form.locator('[data-mm-cancel-edit]').click()
+        assert event_form.get_attribute('action').endswith('/create')
+        assert event_form.locator('[name=memberIds]:checked').count()==0
         page.locator('#mm-tab-attendance').click()
         assert page.locator('#mm-attendance').is_visible()
         assert not page.locator('#mm-people').is_visible()
@@ -247,9 +261,11 @@ def verify_admin_journeys(page):
             assert row.locator('[data-mm-status]').input_value()==('present' if row.get_attribute('data-mm-permanent')=='true' else '')
         panel.locator('[data-mm-wizard-step="1"] [data-mm-wizard-next]').click()
         assert panel.locator('[data-mm-wizard-step="1"]').is_visible()
-        for i in range(attendance_rows.count()):
-            row=attendance_rows.nth(i)
-            row.locator('[data-mm-status]').select_option('present' if i==0 else 'absent')
+        panel.locator('[data-mm-mark-absent]').click()
+        assert not panel.locator('[data-mm-mark-absent]').is_visible()
+        assert all(attendance_rows.nth(i).locator('[data-mm-status]').input_value()=='absent'
+                   for i in range(attendance_rows.count()))
+        attendance_rows.first.locator('[data-mm-status]').select_option('present')
         attendance_rows.first.locator('[data-mm-overtime]').fill('1')
         assert attendance_rows.first.locator('[data-mm-day]').input_value()=='1 day'
         assert '1h overtime' in panel.locator('#mm-crew-live-summary').inner_text()
@@ -430,14 +446,24 @@ with sync_playwright() as pw:
 
         worker = browser.new_context(extra_http_headers={"X-Forwarded-Proto": "https"})
         page = worker.new_page()
-        response = page.goto(BASE + "/manpower/register")
-        assert response is not None and response.status == 200
         username = "ux_" + uuid4().hex[:12]
-        page.locator('input[name="name"]').fill("Responsive QA Worker")
-        page.locator('input[name="username"]').fill(username)
-        page.locator('input[name="password"]').fill("ResponsiveTest!2026")
-        page.locator('button[type="submit"]').click()
-        page.wait_for_url("**/manpower")
+        for attempt in range(2):
+            response = page.goto(BASE + "/manpower/register")
+            assert response is not None and response.status == 200
+            page.locator('input[name="name"]').fill("Responsive QA Worker")
+            page.locator('input[name="username"]').fill(username)
+            page.locator('input[name="password"]').fill("ResponsiveTest!2026")
+            with page.expect_response(lambda r: r.request.method=="POST" and r.url.endswith("/manpower/register")) as registration:
+                page.locator('button[type="submit"]').click()
+            status=registration.value.status
+            if status==429 and attempt==0:
+                # The API and browser suites share one IP and a one-minute write window.
+                print("Waiting for the CI registration rate limit window",flush=True)
+                page.wait_for_timeout(65000)
+                continue
+            assert status==302,("worker registration",status)
+            page.wait_for_url("**/manpower")
+            break
         verify(page, "worker", WORKER_TABS)
         worker.close()
 

@@ -247,7 +247,7 @@ public sealed partial class ManpowerApiController : ControllerBase
             .Where(e=>permittedIds.Contains(e.GroupId))
             .OrderByDescending(e=>e.StartDate).Take(1300)
             .Select(e=>new MmWorkEvent {
-                Id=e.Id,GroupId=e.GroupId,TeamId=e.TeamId,Title=e.Title,
+                Id=e.Id,GroupId=e.GroupId,TeamId=e.TeamId,Title=e.Title,RowVersion=e.RowVersion,
                 Description="",RequiredWorkerCount=e.RequiredWorkerCount,CompletedWorkerCount=e.CompletedWorkerCount,StartDate=e.StartDate,
                 PlannedEndDate=e.PlannedEndDate,EndedAtUtc=e.EndedAtUtc,
                 CreatedAtUtc=e.CreatedAtUtc,CreatedByName=e.CreatedByName,
@@ -1069,24 +1069,24 @@ public sealed partial class ManpowerApiController : ControllerBase
         var totals=new Dictionary<Guid,decimal>();
         foreach(var line in lines){
             if(line.Present is not bool present)return BadRequest(new{error="Select Present or Absent for every worker."});
+            if(!present){totals.Add(line.PersonId,0m);continue;}
             decimal total;
             bool valid;
             if(line.RegularHours.HasValue||line.OvertimeHours.HasValue){
-                valid=ManpowerAttendanceHours.TryTotal(present,line.RegularHours??-1,line.OvertimeHours??-1,out total);
+                valid=ManpowerAttendanceHours.TryTotal(true,line.RegularHours??8,line.OvertimeHours??0,out total);
                 valid=valid&&(!line.Hours.HasValue||line.Hours.Value==total);
-            }else valid=ManpowerAttendanceHours.TryLegacyTotal(present,line.Hours??-1,out total);
+            }else valid=ManpowerAttendanceHours.TryLegacyTotal(true,line.Hours??8,out total);
             if(!valid || (present && total<8m))return BadRequest(new{error="Present means one working day plus 0–16 overtime hours. Absent workers have zero hours."});
             totals.Add(line.PersonId,total);
         }
         var group=await db.Groups.AsNoTracking().SingleOrDefaultAsync(g=>g.Id==groupId&&!g.IsArchived,ct);
         if(group==null)return NotFound();
-        var personIds=ManpowerTeamWorkspaceAccess.MemberIds(db,groupId,teamId);
-        if(personIds.Count==0||personIds.Count!=lines.Count ||
-            personIds.Any(id=>!lines.Any(l=>l.PersonId==id)))
-            return BadRequest(new{error="Attendance must include each active member of the selected team."});
+        var personIds=await ManpowerAttendanceRouting.WorkerIdsAsync(db,groupId,teamId,ct);
+        if(personIds.Length==0||!totals.Keys.ToHashSet().SetEquals(personIds))
+            return BadRequest(new{error="Refresh attendance and mark each worker present or absent. Engineers are excluded."});
         var people=await db.People.AsNoTracking().Where(p=>personIds.Contains(p.Id)&&p.IsActive)
             .ToDictionaryAsync(p=>p.Id,ct);
-        if(people.Count!=personIds.Count)return BadRequest(new{error="Team includes inactive workers."});
+        if(people.Count!=personIds.Length)return BadRequest(new{error="Team includes inactive workers."});
         var code=confirmedCode?.Trim();
         if(!string.IsNullOrEmpty(code) && !System.Text.RegularExpressions.Regex.IsMatch(code,@"^[0-9]{5}$"))
             return BadRequest(new{error="Enter a five-digit permit number."});
@@ -1102,7 +1102,10 @@ public sealed partial class ManpowerApiController : ControllerBase
                 scan=new ManpowerPermitReader.Scan(code!,"",DateTime.UtcNow);
             }
             await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
-            var route=ManpowerAttendanceRouting.Resolve(await ManpowerAttendanceRouting.OptionsAsync(db,groupId,teamId,actor.Id,ct),workedUnderCompany,reviewEngineerId);
+            var options=await ManpowerAttendanceRouting.OptionsAsync(db,groupId,teamId,actor.Id,ct);
+            if(!options.WorkerIds.ToHashSet().SetEquals(personIds))
+                return BadRequest(new{error="The team changed. Refresh attendance and try again."});
+            var route=ManpowerAttendanceRouting.Resolve(options,workedUnderCompany,reviewEngineerId);
             if(route==null){
                 return BadRequest(new{error="The selected company or engineer is no longer available."});
             }

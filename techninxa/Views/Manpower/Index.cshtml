@@ -24,7 +24,7 @@
 @if(tab=="notifications"){<link rel="stylesheet" href="/css/manpower-notifications.css?v=20261202.1"/>}
 <link rel="stylesheet" href="/css/manpower-scrollbars.css?v=20261203.1"/>
 <link rel="stylesheet" href="/css/manpower-team-workspaces.css?v=20261214.1"/>
-<link rel="stylesheet" href="/css/manpower-work-events.css?v=20261214.2"/><link rel="stylesheet" href="/css/manpower-scheduling.css?v=20261213.5"/>
+<link rel="stylesheet" href="/css/manpower-work-events.css?v=20261226.4"/><link rel="stylesheet" href="/css/manpower-scheduling.css?v=20261213.5"/>
 @if(tab=="worker-rates"){<link rel="stylesheet" href="/css/manpower-worker-rates.css?v=20261203.1"/>}
 </head>
 <body>
@@ -277,7 +277,7 @@
      <div class="mm-workspace-actions">
       <span class="mm-workspace-context">Choose a tab to work on one task at a time.</span>
       @if(Model.Admin){<a href="#mm-people" class="mm-button secondary">Manage people &amp; roles</a>}
-      @if(Model.CanPublish(selected.Id)&&Model.GroupMembers(selected.Id).Any()){<button type="button" class="mm-button" data-mm-open-attendance>+ Publish attendance</button>}
+      @if(Model.CanPublish(selected.Id)&&Model.AttendanceRouting.WorkerIds.Length>0){<button type="button" class="mm-button" data-mm-open-attendance>+ Publish attendance</button>}
      </div>
     </div>
     <nav class="mm-section-tabs" role="tablist" aria-label="Group workspace sections">
@@ -371,13 +371,14 @@
               class="mm-form mm-work-event-form" data-mm-workevent-form>
          @Html.AntiForgeryToken()
          <input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="teamId" value="@activeTeamId"/>
+         <input type="hidden" name="version"/>
          <div class="mm-work-event-form-grid">
           <label>Work title<input name="title" required minlength="3" maxlength="160" placeholder="e.g. Main panel installation"/></label>
-          <label>Worker target (optional)<input name="requiredWorkerCount" type="number" min="1" step="1" aria-describedby="mm-work-event-date-hint"/></label>
+          <label>Worker target (optional)<input name="requiredWorkerCount" type="number" min="1" max="2147483647" step="1" placeholder="e.g. 20" aria-describedby="mm-work-event-date-hint"/></label>
           <label>Starting date<input type="date" name="startDate" required value="@ManpowerWorkEventService.TodayInBangladesh.ToString("yyyy-MM-dd")"/></label>
           <label>Ending date (optional)<input type="date" name="endDate" aria-describedby="mm-work-event-date-hint"/></label>
          </div>
-         <p id="mm-work-event-date-hint" class="mm-muted">Leave the target blank to use all selected workers. Leave the end date blank for ongoing work.</p>
+         <p id="mm-work-event-date-hint" class="mm-muted">You can set a target of 20 and assign 2 workers now. Add more later with Edit. A blank target uses the starting crew size.</p>
          <fieldset class="mm-work-event-workers"><legend>Who is working on this event?</legend>
           <div class="mm-work-event-worker-grid">
           @foreach(var worker in Model.RoomWorkers(selected.Id,activeTeamId)){
@@ -387,14 +388,18 @@
            </label>
           }
           </div>
-          <small>Select one or multiple workers from this Team.</small>
+          <small>Choose at least one worker. Only assigned workers count toward the target.</small>
          </fieldset>
          <label class="mm-work-event-upload">Supporting document (optional)
           <input name="document" type="file" accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg" data-mm-document/>
-          <small>PDF, Word, TXT, JPG or PNG · 5 MB maximum · Private to this Team</small>
+          <small data-mm-existing-document hidden></small>
+          <small>PDF, Word, TXT, JPG or PNG · 5 MB maximum</small>
          </label>
-         <div class="mm-work-event-actions"><button class="mm-button" type="submit">Publish work event &amp; notify Team</button></div>
          <output class="mm-work-event-feedback" role="status" aria-live="polite"></output>
+         <div class="mm-work-event-actions">
+          <button class="mm-button" type="submit">Publish work event &amp; notify Team</button>
+          <button class="mm-button secondary" type="button" data-mm-cancel-edit hidden>Cancel edit</button>
+         </div>
         </form>
        </details>
       }
@@ -423,12 +428,20 @@
           <p><b>PO progress: @work.CompletedWorkerCount / @target workers</b></p>
           <progress max="@target" value="@Math.Min(work.CompletedWorkerCount,target)" aria-label="PO manpower progress"></progress>
          }
-         <div class="mm-work-event-crew"><b>Assigned workers</b>
+         <div class="mm-work-event-crew"><b>Assigned workers (@Model.WorkEventMembers.Count(m=>m.WorkEventId==work.Id))</b>
           <div class="mm-work-event-tags">
            @foreach(var worker in Model.EventWorkers(work.Id)){<span>@worker.Name</span>}
           </div>
          </div>
          <div class="mm-work-event-card-footer">
+          @if(Model.Admin&&work.EndedAtUtc==null){
+           <button type="button" class="mm-button secondary mm-inline" data-mm-edit-event="@work.Id"
+             data-title="@work.Title" data-start="@work.StartDate.ToString("yyyy-MM-dd")"
+             data-end="@(work.PlannedEndDate?.ToString("yyyy-MM-dd"))" data-target="@work.RequiredWorkerCount"
+             data-version="@Convert.ToBase64String(work.RowVersion)" data-document="@work.DocumentName"
+             data-members="@string.Join(",",Model.WorkEventMembers.Where(m=>m.WorkEventId==work.Id).Select(m=>m.PersonId))"
+             aria-label="Edit work event @work.Title">Edit work event</button>
+          }
           @if(work.DocumentName!=null){<a class="mm-button secondary mm-inline" href="/manpower/groups/work-events/@work.Id/document">Download document · @work.DocumentName</a>}
           <span class="mm-muted">Declared by @work.CreatedByName</span>
          </div>
@@ -460,11 +473,11 @@
     <section id="mm-attendance" class="mm-card mm-workspace-panel" role="tabpanel" aria-labelledby="mm-tab-attendance" tabindex="-1">
      <div class="mm-panel-heading">
       <div><p class="mm-eyebrow">VERIFIED FIELD RECORDS</p><h3>Attendance notices</h3><p class="mm-muted">Review Work Permits, working hours and individual engineer approvals.</p></div>
-      @if(Model.CanPublish(selected.Id)&&Model.GroupMembers(selected.Id).Any()){<button type="button" class="mm-button" data-mm-open-attendance>+ Publish attendance</button>}
+      @if(Model.CanPublish(selected.Id)&&Model.AttendanceRouting.WorkerIds.Length>0){<button type="button" class="mm-button" data-mm-open-attendance>+ Publish attendance</button>}
      </div>
      @if(!Model.GroupReports(selected.Id).Any()){<div class="mm-panel-empty"><span aria-hidden="true">▤</span><b>No attendance reports yet</b><p>Verified attendance reports and engineering approvals will appear here after publishing.</p></div>}
-     @if(Model.CanPublish(selected.Id)&&!Model.GroupMembers(selected.Id).Any()){
-       <div class="mm-action-hint" role="status">Attendance needs assigned group members first.
+     @if(Model.CanPublish(selected.Id)&&Model.AttendanceRouting.WorkerIds.Length==0){
+       <div class="mm-action-hint" role="status">Assign a worker or supervisor to take attendance. Engineers only review reports.
        @if(Model.Admin){<a href="#mm-people">Assign people in this workspace</a>}
        else{<span>Ask your Manpower administrator to assign the crew.</span>}
        </div>
@@ -597,7 +610,7 @@
 
      </div>
     </section>
-    @if(Model.CanPublish(selected.Id)&&Model.GroupMembers(selected.Id).Any()){
+    @if(Model.CanPublish(selected.Id)&&Model.AttendanceRouting.WorkerIds.Length>0){
       <dialog id="mm-attendance-dialog" class="mm-crm-dialog" aria-labelledby="mm-attendance-dialog-title" aria-describedby="mm-attendance-dialog-subtitle">
         <div class="mm-dialog-heading">
          <div><p class="mm-eyebrow">VERIFIED ATTENDANCE</p><h2 id="mm-attendance-dialog-title">Publish attendance</h2><p id="mm-attendance-dialog-subtitle">Complete each step to create an official group record.</p></div>
@@ -685,7 +698,8 @@
                                                     Absent workers receive zero days and zero overtime.
                                                 </p>
            <div class="mm-wizard-summary" id="mm-crew-live-summary" role="status" aria-live="polite"></div>
-                   @foreach(var gm in Model.GroupMembers(selected.Id)){
+           <button type="button" class="mm-button secondary small" data-mm-mark-absent>Mark remaining absent</button>
+           @foreach(var gm in Model.GroupMembers(selected.Id).Where(gm=>Model.AttendanceRouting.WorkerIds.Contains(gm.PersonId))){
          var permanent=Model.AttendanceRouting.PermanentWorkerIds.Contains(gm.PersonId);
          <div class="mm-hour-row" data-mm-attendance-row data-mm-permanent="@(permanent?"true":"false")">
           <span><b>@Model.Name(gm.PersonId)</b><small>@gm.Role.ToUpperInvariant() @(permanent?" · Permanent":"")</small></span>
@@ -703,7 +717,7 @@
                                                                    type="hidden"
                                                                    value="@(permanent ? 8 : 0)" />
                                                         </label>
-          <label>Overtime hours<input data-mm-overtime name="overtime_@gm.PersonId.ToString("N")" type="number" value="0" min="0" max="16" step="0.5" required readonly="@(!permanent)"/></label>
+          <label>Overtime hours<input data-mm-overtime name="overtime_@gm.PersonId.ToString("N")" type="number" value="0" min="0" max="16" step="0.5" placeholder="0" readonly="@(!permanent)"/></label>
          </div>
         }
 
@@ -1006,8 +1020,8 @@
   </section>
  }
 </main></div>
-<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261226.2" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
- <script src="/js/manpower-work-events.js?v=20261226.1" defer></script>
+<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261226.4" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
+ <script src="/js/manpower-work-events.js?v=20261226.4" defer></script>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<script src="/js/manpower-inventory.js?v=20261202.2" defer></script>}
 @if(tab=="worker-rates"){<script src="/js/manpower-worker-rates.js?v=20261203.1" defer></script>}
 </body></html>

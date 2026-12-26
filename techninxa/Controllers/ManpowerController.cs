@@ -200,7 +200,7 @@ public sealed partial class ManpowerController : Controller
         p.TeamNotices=await db.TeamNotices.AsNoTracking()
             .Where(n=>gids.Contains(n.GroupId))
             .OrderByDescending(n=>n.CreatedAtUtc).Take(500).ToListAsync();
-        if(groupId is Guid routeGroup&&TeamSupervisor(routeGroup,teamId))
+        if((groupId??p.Groups.FirstOrDefault()?.Id) is Guid routeGroup&&TeamSupervisor(routeGroup,teamId))
             p.AttendanceRouting=await ManpowerAttendanceRouting.OptionsAsync(db,routeGroup,teamId,UserId,HttpContext.RequestAborted);
         // Load only the selected Team's Work Events. SQL document bytes are
         // intentionally excluded; they are read only via authorized download.
@@ -210,7 +210,7 @@ public sealed partial class ManpowerController : Controller
                 .Where(e=>e.GroupId==selectedGroup&&e.TeamId==selectedTeam)
                 .OrderByDescending(e=>e.StartDate).Take(300)
                 .Select(e=>new MmWorkEvent {
-                    Id=e.Id,GroupId=e.GroupId,TeamId=e.TeamId,Title=e.Title,
+                    Id=e.Id,GroupId=e.GroupId,TeamId=e.TeamId,Title=e.Title,RowVersion=e.RowVersion,
                     Description="",RequiredWorkerCount=e.RequiredWorkerCount,CompletedWorkerCount=e.CompletedWorkerCount,StartDate=e.StartDate,
                     PlannedEndDate=e.PlannedEndDate,EndedAtUtc=e.EndedAtUtc,
                     CreatedAtUtc=e.CreatedAtUtc,CreatedByName=e.CreatedByName,
@@ -849,20 +849,9 @@ public sealed partial class ManpowerController : Controller
         if (group == null)
             return NotFound();
 
-        var teamIds = ManpowerTeamWorkspaceAccess.MemberIds(
-            db, groupId, teamId);
-
-        var assignments = teamIds.Select(id => new MmAssignment
-        {
-            GroupId = groupId,
-            PersonId = id,
-            Role = ManpowerTeamWorkspaceAccess.Role(
-                db, groupId, teamId, id, false)
-        }).ToList();
-
-        if (assignments.Count == 0)
-            return BadRequest(
-                "Assign group members before publishing attendance.");
+        var personIds = await ManpowerAttendanceRouting.WorkerIdsAsync(db, groupId, teamId, cancellationToken);
+        if (personIds.Length == 0)
+            return BadRequest("Assign a worker or supervisor before publishing attendance.");
 
         if(!Admin && !string.IsNullOrWhiteSpace(workplace))return Denied();
         if(workplace?.Length>250)return BadRequest("Workplace must be at most 250 characters.");
@@ -884,40 +873,26 @@ public sealed partial class ManpowerController : Controller
         var entries =
             new Dictionary<Guid, (bool Present, decimal Hours)>();
 
-        foreach (var assignment in assignments)
+        foreach (var personId in personIds)
         {
-            var key = assignment.PersonId.ToString("N");
+            var key = personId.ToString("N");
 
             var status =
                 Request.Form["attendance_" + key].ToString();
 
-            if (status is not ("present" or "absent") ||
-                !decimal.TryParse(
-                    Request.Form["regular_" + key].ToString(),
-                    NumberStyles.Number,
-                    CultureInfo.InvariantCulture,
-                    out var regular) ||
-                !decimal.TryParse(
-                    Request.Form["overtime_" + key].ToString(),
-                    NumberStyles.Number,
-                    CultureInfo.InvariantCulture,
-                    out var overtime) ||
-                regular != (status == "present" ? 8m : 0m) ||
-                !ManpowerAttendanceHours.TryTotal(
-                    status == "present",
-                    regular,
-                    overtime,
-                    out var total))
+            if (status == "absent")
             {
-                return BadRequest(
-                    "Select attendance for every worker. " +
-                    "Present workers receive one working day " +
-                    "plus overtime. Absent workers receive zero hours.");
+                entries.Add(personId, (false, 0m));
+                continue;
             }
-
-            entries.Add(
-                assignment.PersonId,
-                (status == "present", total));
+            if (status != "present")
+                return BadRequest("Select Present or Absent for each worker.");
+            var extra = Request.Form["overtime_" + key].ToString();
+            if (!decimal.TryParse(string.IsNullOrWhiteSpace(extra) ? "0" : extra, NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture, out var overtime) ||
+                !ManpowerAttendanceHours.TryTotal(true, 8m, overtime, out var total))
+                return BadRequest("Enter 0–16 hours of overtime in half-hour increments.");
+            entries.Add(personId, (true, total));
         }
 
         ManpowerPermitReader.Scan? scan = null;
@@ -962,6 +937,8 @@ public sealed partial class ManpowerController : Controller
                     UserId,
                     cancellationToken);
 
+            if (!options.WorkerIds.ToHashSet().SetEquals(personIds))
+                return BadRequest("The team changed. Refresh the attendance list and try again.");
             var route = ManpowerAttendanceRouting.Resolve(options, workedUnderCompany, reviewEngineerId);
             if (route == null)
                 return BadRequest("The selected company or engineer is no longer available.");
@@ -1033,20 +1010,16 @@ public sealed partial class ManpowerController : Controller
 
             db.Attendance.Add(report);
 
-            var personIds = assignments
-                .Select(a => a.PersonId)
-                .ToArray();
-
             var people = await db.People
                 .Where(p => personIds.Contains(p.Id))
                 .ToDictionaryAsync(
                     p => p.Id,
                     cancellationToken);
 
-            foreach (var assignment in assignments)
+            foreach (var personId in personIds)
             {
                 if (!people.TryGetValue(
-                    assignment.PersonId,
+                    personId,
                     out var person))
                 {
                     throw new InvalidOperationException(

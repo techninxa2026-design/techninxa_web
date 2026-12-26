@@ -10,16 +10,21 @@ public sealed partial class ManpowerController {
         Redirect($"/manpower?tab=groups&groupId={groupId:D}&teamId={teamId:D}#{tab}");
 
     [HttpPost("groups/work-events/create")]
+    [HttpPost("groups/work-events/{editId:guid}/edit")]
     [RequestSizeLimit(8*1024*1024)]
-    public async Task<IActionResult> CreateWorkEvent(Guid groupId,Guid teamId,
-        string? title,string? description,DateTime startDate,DateTime? endDate,
-        Guid[]? memberIds,IFormFile? document,int? requiredWorkerCount,CancellationToken ct){
+    public async Task<IActionResult> SaveWorkEvent(Guid groupId,Guid teamId,
+        string? title,DateTime startDate,DateTime? endDate,
+        Guid[]? memberIds,IFormFile? document,int? requiredWorkerCount,
+        [FromRoute] Guid? editId,[FromForm] string? version,CancellationToken ct){
         if(!Admin)return Denied();
         try{
-            await workEventService.CreateAsync(groupId,teamId,title,description,
-                startDate,endDate,memberIds,document,UserId,ActorName,ct,requiredWorkerCount);
-            TempData["Success"]="Work event created. All Team members and administrators have been notified.";
+            if(!ModelState.IsValid)throw new WorkEventRuleException("Check the event dates, worker target and selected workers.");
+            var saved=await workEventService.SaveAsync(groupId,teamId,title,
+                startDate,endDate,memberIds,document,UserId,ActorName,ct,requiredWorkerCount,editId,version);
+            TempData["Success"]=saved.EndedAtUtc.HasValue?"Target reached. Work event completed.":
+                editId.HasValue?"Work event updated and team notified.":"Work event created and team notified.";
         }catch(WorkEventRuleException ex){TempData["Error"]=ex.Message;}
+        catch(DbUpdateConcurrencyException){TempData["Error"]="Work event changed. Refresh and try again.";}
         return WorkEventReturn(groupId,teamId);
     }
 
