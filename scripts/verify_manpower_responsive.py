@@ -102,6 +102,7 @@ def verify_auth(page):
             assert response is not None and response.status == 200, (route,width)
             assert page.locator(".mm-auth-layout").is_visible()
             assert page.locator(".mm-auth-form").is_visible()
+            assert page.locator(".mm-auth-form .mm-error").count()==0, "Empty authentication error box"
             assert page.evaluate(
                 "document.documentElement.scrollWidth <= window.innerWidth + 1"
             ), (route,width,"authentication horizontal overflow")
@@ -233,6 +234,18 @@ def verify_admin_journeys(page):
         next_step=panel.locator('#mm-attendance-next-0')
         code=panel.locator('#mm-confirmed-code')
         assert next_step.is_disabled()
+        work_date=panel.locator('[name=workDate]')
+        date_alert=panel.locator('#mm-attendance-date-message')
+        if work_date.input_value()!=fixture['workDate']:
+            work_date.fill(fixture['workDate'])
+        date_alert.wait_for(state='visible')
+        assert 'already been published for this group' in date_alert.inner_text()
+        code.fill('01234')
+        assert next_step.is_disabled(), 'A permit cannot override a previously published work date'
+        code.fill('')
+        with page.expect_response(lambda r:'/attendance/published?' in r.url and fixture['openDate'] in r.url):
+            work_date.fill(fixture['openDate'])
+        date_alert.wait_for(state='hidden')
         with page.expect_response(lambda r:r.url.endswith('/attendance/scan'),timeout=90000) as ocr:
             file_input.set_input_files("/tmp/cy-permit-qa.jpg")
         assert ocr.value.status==200,ocr.value.text()
@@ -296,6 +309,26 @@ def verify_admin_journeys(page):
         assert publish.is_disabled()
         assert not panel.locator('#mm-review-confirm').is_checked()
         assert code.input_value()=='' and next_step.is_disabled()
+        if width==1440:
+            # The remaining free date can still be saved from the same draft.
+            panel.locator('[data-mm-wizard-step="2"] [data-mm-wizard-back]').click()
+            panel.locator('[data-mm-wizard-step="1"] [data-mm-wizard-back]').click()
+            panel.locator('[data-mm-remove-photo]').click()
+            code.fill('63849')
+            next_step.click()
+            panel.locator('[data-mm-wizard-step="1"] [data-mm-wizard-next]').click()
+            panel.locator('#mm-review-confirm').check()
+            with page.expect_response(lambda r:r.url.endswith('/attendance/publish')) as saved:
+                publish.click()
+            assert saved.value.status==200
+            saved_card=page.locator('#mm-attendance .mm-attendance-card').filter(has_text='63849')
+            saved_card.wait_for(state='visible')
+            assert saved_card.count()==1 and fixture['openDate'] in saved_card.inner_text()
+            assert page.url.endswith('#mm-attendance') and not panel.is_visible()
+            page.locator('[data-mm-open-attendance]').first.click()
+            work_date.fill(fixture['openDate'])
+            date_alert.wait_for(state='visible')
+            assert fixture['openDate'] in date_alert.inner_text()
         panel.locator('[data-mm-close-attendance]').first.click()
         assert not panel.is_visible()
         response=page.goto(BASE+"/manpower?tab=records")

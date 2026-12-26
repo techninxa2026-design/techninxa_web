@@ -1,5 +1,6 @@
 """End-to-end manpower workflow on CI's disposable SQL Server, using HTTP only."""
 import csv
+from concurrent.futures import ThreadPoolExecutor
 import http.cookiejar
 import io
 import json
@@ -19,6 +20,8 @@ from PIL import Image, ImageDraw, ImageFont
 BASE = "http://127.0.0.1:" + os.environ.get("WEB_PORT", "8105")
 TOKEN = "__RequestVerificationToken"
 DATE = date.today().isoformat()
+EARLY = (date.today()-timedelta(days=3)).isoformat()
+ABSENT_DAY = (date.today()-timedelta(days=2)).isoformat()
 DAY1 = (date.today()+timedelta(days=1)).isoformat()
 DAY2 = (date.today()+timedelta(days=2)).isoformat()
 DAY3 = (date.today()+timedelta(days=3)).isoformat()
@@ -107,6 +110,14 @@ def jpeg_permit():
 op=client()
 response,_=request(op,"/manpower",(302,))
 assert "login" in response.headers["Location"].lower()
+for path,fields,error in [
+    ("/manpower/login",{"username":"missing_qa","password":"invalid123"},"Invalid username or password."),
+    ("/manpower/register",{"name":"A","username":"bad","password":"short","role":"member"},"Enter valid details")]:
+    clean=get(op,path)
+    assert 'class="mm-error' not in clean, "Empty sign-in or registration alert"
+    _,invalid=request(op,path,(200,),dict(fields,**{TOKEN:token(clean)}))
+    assert 'role="alert"' in invalid and error in invalid, "A real validation error must be visible"
+print("PASS login and signup have no empty alert and still show validation errors",flush=True)
 random=uuid4().hex[:8]
 accounts=[]
 for name,role in [("QA Supervisor","supervisor"),("QA Engineer","engineer"),("QA Member","member"),("QA Outsider","outsider")]:
@@ -233,24 +244,21 @@ assert "QA Supervisor" in monthly and "QA Engineer — Worker breakdown" not in 
 assert "2,700.00" in monthly, "9h at 300/hr and one absent worker expected 2,700 BDT gross"
 assert "APPROVED" in monthly
 request(outsider[3],"/manpower/attendance/"+report_id.group(1)+"/permit",(403,))
-# A corrected report for the same group/date supersedes payroll and starts fresh approval.
+# A repeated submission must preserve the original report, review and payroll.
 latest_page=get(sup[3],room_url)
-request(sup[3],"/manpower/attendance/publish",(302,),[
-    ("groupId",group_id),("teamId",home_team_id),("workDate",DATE),("confirmedCode","16385"),("workedUnderCompany","QA Testing Ltd"),("reviewEngineerId",eng_id),
-    ("attendance_"+sup_id.replace("-",""),"absent"),("overtime_"+sup_id.replace("-",""),"1"),
-    ("attendance_"+member_id.replace("-",""),"present"),("overtime_"+member_id.replace("-",""),""),(TOKEN,token(latest_page))],
-    [("permit","qa-permit.jpg","image/jpeg",image)])
+duplicate_message=f"Attendance has already been published for this group on {DATE}."
+assert json.loads(get(sup[3],f"/manpower/attendance/published?groupId={group_id}&teamId={home_team_id}&workDate={DATE}"))=={"published":True}
+_,error=request(sup[3],"/manpower/attendance/publish",(409,),[
+    ("groupId",group_id),("teamId",home_team_id),("workDate",DATE),("confirmedCode","55555"),
+    ("attendance_"+sup_id.replace("-",""),"absent"),("attendance_"+member_id.replace("-",""),"present"),
+    (TOKEN,token(latest_page))])
+assert duplicate_message in error
 records=get(admin,"/manpower?tab=records")
-assert "Superseded" in records
-assert "NOT YET APPROVED" in records
+assert "Superseded" not in records and "ENGINEER APPROVED" in records and "55555" not in records
 monthly=get(admin,"/manpower/print/monthly?month="+DATE[:7])
-assert "2,400.00" in monthly
-assert "2,700.00" not in monthly, "corrected hours must replace the previous payroll effective row"
-new_inbox=get(eng[3],"/manpower?tab=approvals")
-new_report=re.search(r'name="reportId" type="hidden" value="([^"]+)"',new_inbox)
-assert new_report and new_report.group(1)!=report_id.group(1)
-request(eng[3],"/manpower/attendance/approve",(302,),{
-    "reportId":new_report.group(1),TOKEN:token(new_inbox)})
+assert "2,700.00" in monthly and "APPROVED" in monthly
+assert 'name="reportId" type="hidden"' not in get(eng[3],"/manpower?tab=approvals")
+print("PASS a second web publication cannot replace the approved report or payroll",flush=True)
 # Real mobile API shares the SQL state and rejects forged/outsider permissions.
 def api(method, path, payload=None, bearer=None, expected=200):
     headers={"Content-Type":"application/json"}
@@ -732,11 +740,11 @@ def api_multipart(path,fields,token_,expected=200,photo=True):
         if res.status!=429 or attempt: break
         print("CI waiting for public write rate limit window",flush=True)
         time.sleep(65)
-    assert res.status==expected,(path,res.status,expected,body[:300])
+    assert res.status in (expected if isinstance(expected,tuple) else (expected,)),(path,res.status,expected,body[:300])
     return json.loads(body) if body else {}
 
 edit_path=event_path+"/"+event_id+"/edit"
-patch={"title":"Safety commissioning","startDate":DATE,"endDate":DAY1,"version":edited["version"],
+patch={"title":"Safety commissioning","startDate":EARLY,"endDate":DAY1,"version":edited["version"],
        "requiredWorkerCount":2,"memberIdsJson":json.dumps([sup_id,paid_id])}
 api_multipart(edit_path,patch,eng_token,expected=403,photo=False)
 api_multipart(edit_path,dict(patch,version=created_work["version"]),admin_token,expected=409,photo=False)
@@ -761,7 +769,7 @@ route_options=api("GET",f"/groups/{api_group}/attendance-routing?teamId={api_tea
 assert "API Work Ltd" in route_options["companies"] and any(e["id"]==eng_id for e in route_options["engineers"])
 assert set(route_options["workerIds"])=={sup_id,paid_id}
 all_absent=[{"personId":sup_id,"present":False},{"personId":paid_id,"present":False,"hours":9,"overtimeHours":1}]
-absent_post={"groupId":api_group,"teamId":api_team,"workDate":DATE,"confirmedCode":"12345",
+absent_post={"groupId":api_group,"teamId":api_team,"workDate":ABSENT_DAY,"confirmedCode":"12345",
     "linesJson":json.dumps(all_absent)}
 api_multipart("/attendance/publish",dict(absent_post,linesJson=json.dumps(all_absent+[{"personId":eng_id,"present":True}])),sup_token,expected=400,photo=False)
 absent_report=api_multipart("/attendance/publish",absent_post,sup_token,photo=False)
@@ -773,7 +781,7 @@ second_po=api_multipart(event_path,{"title":"Second matching PO","startDate":DAT
 single=[members[0],{"personId":paid_id,"present":False}]
 api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
     "confirmedCode":"01234","workplace":"Plant B","linesJson":json.dumps(single)},sup_token,expected=403,photo=False)
-direct=api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
+direct=api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":EARLY,
     "confirmedCode":"01234","workedUnderCompany":"API Work Ltd","workplace":"Plant B",
     "linesJson":json.dumps(single)},admin_token,photo=False)
 assert direct["approvalStatus"]=="published" and direct["permitCode"]=="01234"
@@ -789,8 +797,16 @@ api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"work
 published=api_multipart("/attendance/publish",{
     "groupId":api_group,"teamId":api_team,"workDate":DATE,
     "linesJson":json.dumps(members),"reviewEngineerId":eng_id},sup_token)
-assert next(e for e in api("GET",event_path,bearer=eng_token)["workEvents"] if e["id"]==event_id)["completedWorkerCount"]==0
+assert next(e for e in api("GET",event_path,bearer=eng_token)["workEvents"] if e["id"]==event_id)["completedWorkerCount"]==1
 assert published["permitCode"]=="16385"
+check_day=f"/attendance/published?groupId={api_group}&teamId={api_team}&workDate="
+assert api("GET",check_day+DATE,bearer=sup_token)=={"published":True}
+assert api("GET",check_day+DAY2,bearer=sup_token)=={"published":False}
+api("GET",check_day+DATE,bearer=outsider_token,expected=403)
+# The pending report reserves the day, including attempts by another publisher.
+rejected=api_multipart("/attendance/publish",dict(absent_post,workDate=DATE),admin_token,expected=409,photo=False)
+assert duplicate_message in rejected["error"]
+assert not next(a for a in api("GET","/bootstrap",bearer=admin_token)["attendance"] if a["id"]==published["id"])["isSuperseded"]
 api("POST",f"/attendance/{published['id']}/approve",bearer=sup_token,expected=403)
 api("POST",f"/attendance/{published['id']}/approve",bearer=admin_token,expected=403)
 approval=api("POST",f"/attendance/{published['id']}/approve",bearer=eng_token)
@@ -809,7 +825,8 @@ api("GET",event_path+"/"+event_id+"/document",bearer=eng_token,expected=404)
 
 api("POST",f"/attendance/{published['id']}/approve",bearer=eng_token,expected=409)
 ledger=api("GET",f"/payroll?month={DATE[:7]}&groupId={api_group}",bearer=admin_token)
-assert ledger["totalGross"]==5250,(ledger["totalGross"],"Expected 16 regular hours at 300 plus 1 overtime hour at 1.5x")
+expected_pay=5250+(2400 if EARLY[:7]==DATE[:7] else 0)
+assert ledger["totalGross"]==expected_pay,(ledger["totalGross"],expected_pay)
 # Historical, complete exports must use work date, team and current revision.
 previous=(date.today()-timedelta(days=1)).isoformat()
 request(admin,"/manpower/attendance/publish",(302,),[
@@ -846,6 +863,22 @@ mobile_request=urllib.request.Request(BASE+"/api/v1/manpower"+mobile_download+"&
     headers={"Authorization":"Bearer "+admin_token})
 with urllib.request.urlopen(mobile_request,timeout=30) as response:
     assert list(csv.DictReader(io.StringIO(response.read().decode("utf-8-sig"))))==exported
+# Race a web form and the mobile API on one unused date. Exactly one can succeed.
+race_day=DAY9
+race_token=token(get(admin,event_url))
+with ThreadPoolExecutor(max_workers=2) as pool:
+    mobile=pool.submit(api_multipart,"/attendance/publish",dict(absent_post,workDate=race_day),sup_token,(200,409),False)
+    web=pool.submit(request,admin,"/manpower/attendance/publish",(302,409),[
+        ("groupId",api_group),("teamId",api_team),("workDate",race_day),("confirmedCode","57777"),
+        ("attendance_"+sup_id.replace("-",""),"absent"),("attendance_"+paid_id.replace("-",""),"absent"),
+        (TOKEN,race_token)])
+    mobile_result=mobile.result()
+    web_response,web_body=web.result()
+assert (web_response.code==302) != ("id" in mobile_result),(web_response.code,mobile_result)
+assert "already been published" in (mobile_result["error"] if web_response.code==302 else web_body)
+race_reports=[a for a in api("GET","/bootstrap",bearer=admin_token)["attendance"] if a["groupId"]==api_group and a["date"]==race_day]
+assert len(race_reports)==1 and not race_reports[0]["isSuperseded"]
+print("PASS same-day mobile and web attempts leave exactly one report",flush=True)
 print("PASS day, range, team, search, approval and private attendance downloads",flush=True)
 api("GET",f"/payroll?month={DATE[:7]}",bearer=sup_token,expected=403)
 req=urllib.request.Request(BASE+f"/api/v1/manpower/attendance/{published['id']}/permit",
@@ -970,6 +1003,13 @@ assert "QA Browser Engineer" in get(admin,"/manpower?tab=groups&groupId="+api_gr
 # Team isolation: a Supervisor from a different linked Team must not read
 # or publish private chat and issue activity in the Browser crew's workspace.
 other_team=browser_team_match.group(1)
+# A second team in the same group must not be able to bypass the group-wide limit.
+other_room=f"/manpower?tab=groups&groupId={api_group}&teamId={other_team}"
+_,error=request(admin,"/manpower/attendance/publish",(409,),[
+    ("groupId",api_group),("teamId",other_team),("workDate",DATE),("confirmedCode","63849"),
+    ("attendance_"+browser_member_id.replace("-",""),"present"),(TOKEN,token(get(admin,other_room)))])
+assert duplicate_message in error
+print("PASS duplicate attendance is blocked across teams in one group",flush=True)
 # Account cleanup deliberately revokes earlier bearer sessions. Reauthenticate
 # active Team members before checking cross-Team authorization.
 fresh_supervisor=api("POST","/auth/login",{
@@ -1005,7 +1045,7 @@ assert cross_public["memberIds"]==[] and cross_public["documentName"] is None
 
 
 Path("/tmp/cy-manpower-browser-personas.json").write_text(json.dumps({
-    "groupId":api_group,"workDate":DATE,
+    "groupId":api_group,"workDate":DATE,"openDate":DAY2,
     "teamsByRole":{"supervisor":api_team,
                    "engineer":other_team,"member":other_team},
     "accounts":[

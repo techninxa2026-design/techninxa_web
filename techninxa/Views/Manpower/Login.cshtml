@@ -41,7 +41,10 @@
     <p class="mm-auth-description">Use your Manpower account to access your assigned teams, records and notices.</p>
     <form action="/manpower/login" method="post" class="mm-auth-form" data-mm-auth-form>
      @Html.AntiForgeryToken()
-     <div asp-validation-summary="All" class="mm-error" role="alert"></div>
+     @if (!ViewData.ModelState.IsValid)
+     {
+      <div asp-validation-summary="All" class="mm-error" role="alert"></div>
+     }
      <div class="mm-form-field"><label for="mm-login-username">Username or email <span class="mm-required" aria-hidden="true">*</span></label>
       <div class="mm-input-shell"><input id="mm-login-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="80" placeholder="Enter your username or email" required/></div></div>
      <div class="mm-form-field"><label for="mm-login-password">Password <span class="mm-required" aria-hidden="true">*</span></label>
