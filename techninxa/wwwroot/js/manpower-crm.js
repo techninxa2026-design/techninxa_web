@@ -3,6 +3,50 @@
    Server-side group permissions and Work Permit verification stay authoritative. */
 (() => {
   'use strict';
+  for (const filters of document.querySelectorAll('[data-mm-report-filter]')) {
+    const start = filters.elements.namedItem('fromDate');
+    const end = filters.elements.namedItem('toDate');
+    const output = filters.querySelector('[data-mm-export-status]');
+    const constrain = () => {
+      end.min = start.value;
+      output.textContent = '';
+    };
+    filters.addEventListener('input', constrain);
+    constrain();
+    filters.addEventListener('submit', async event => {
+      const button = event.submitter;
+      if ((end.value && !start.value) || !end.checkValidity()) {
+        event.preventDefault();
+        (!start.value ? start : end).reportValidity();
+        return;
+      }
+      if (button?.value !== 'csv') return;
+      event.preventDefault();
+      const params = new URLSearchParams(new FormData(filters));
+      const period = start.value + (end.value && end.value !== start.value ? '_to_' + end.value : '');
+      button.disabled = true;
+      output.textContent = 'Preparing report…';
+      try {
+        const response = await fetch(button.formAction + '?' + params, {cache:'no-store'});
+        if (response.status === 404) {
+          output.textContent = 'No current reports for this selection. Try another work date or filter.';
+          return;
+        }
+        if (!response.ok || !response.headers.get('content-type')?.includes('text/csv')) throw Error();
+        const href = URL.createObjectURL(await response.blob());
+        const download = document.createElement('a');
+        download.href = href;
+        download.download = 'Cytech_Attendance_' + period + '.csv';
+        document.body.append(download);
+        download.click();
+        download.remove();
+        setTimeout(() => URL.revokeObjectURL(href), 30000);
+        output.textContent = 'Download started.';
+      } catch {
+        output.textContent = 'Unable to download. Check your connection and sign in again if needed.';
+      } finally { button.disabled = false; }
+    });
+  }
 
   // Record pages show their data first. Advanced creation forms open only
   // after an explicit action and remain fully usable without JavaScript.
@@ -183,86 +227,33 @@
   const crewSummary = form.querySelector('#mm-crew-live-summary');
   const reviewSummary = form.querySelector('#mm-review-summary');
   const rows = [...form.querySelectorAll('[data-mm-attendance-row]')];
-  const markAbsent = form.querySelector('[data-mm-mark-absent]');
+  const message = form.querySelector('#mm-permit-status');
+  const removePhoto = form.querySelector('[data-mm-remove-photo]');
+  const preview = form.querySelector('#mm-photo-preview');
   let currentStep = 0;
-  const scanned = () => {
-    const number = code.value.trim();
-    return date.value && date.checkValidity() && code.checkValidity() &&
-      (number.length === 5 || file.files.length > 0);
-  };
-const crew = () => {
-        let present = 0;
-        let absent = 0;
-        let unselected = 0;
-        let regular = 0;
-        let overtime = 0;
-
-        let valid = rows.length > 0;
-
-        for (const row of rows) {
-            const status = row.querySelector('[data-mm-status]');
-            const normal = row.querySelector('[data-mm-regular]');
-            const extra = row.querySelector('[data-mm-overtime]');
-
-            const r = Number(normal.value);
-            const o = Number(extra.value);
-
-            if (!status.value) {
-                unselected++;
-                valid = false;
-            }
-            else if (status.value === 'present') {
-                present++;
-                regular += 8;
-                overtime += o;
-
-                if (r !== 8) {
-                    valid = false;
-                }
-            }
-            else if (status.value === 'absent') {
-                absent++;
-
-                if (r !== 0 || o !== 0) {
-                    valid = false;
-                }
-            }
-            else {
-                valid = false;
-            }
-
-            if (
-                !extra.checkValidity() ||
-                !Number.isFinite(o) ||
-                o < 0 ||
-                o > 16 ||
-                (o * 2) % 1 !== 0
-            ) {
-                valid = false;
-            }
-        }
-
-        return {
-            present,
-            absent,
-            unselected,
-            regular,
-            overtime,
-            valid
-        };
+  let pendingScan = null;
+  let detected = '';
+  let typed = '';
+  let previewUrl = '';
+  const scanned = () => !pendingScan && date.value && date.checkValidity() &&
+    /^[0-9]{5}$/.test(code.value) && (!file.files.length || detected === code.value);
+  const crew = () => {
+    let present = 0, overtime = 0, valid = rows.length > 0;
+    for (const row of rows) {
+      if (!row.querySelector('[data-mm-status]').checked) continue;
+      present++;
+      const extra = row.querySelector('[data-mm-overtime]');
+      const hours = Number(extra.value);
+      if (!extra.checkValidity() || !Number.isFinite(hours) || hours < 0 || hours > 16 || hours*2 % 1 !== 0) valid = false;
+      else overtime += hours;
+    }
+    return {present, absent:rows.length-present, overtime, valid};
     };
     const updateSummary = () => {
         const totals = crew();
-        if (markAbsent) {
-            markAbsent.hidden = totals.unselected === 0;
-            markAbsent.textContent = 'Mark remaining absent (' + totals.unselected + ')';
-        }
         if (crewSummary) {
-            crewSummary.textContent =
-                totals.present + ' working days · ' +
-                totals.absent + ' absent · ' +
-                totals.unselected + ' unselected · ' +
-                totals.overtime + 'h overtime';
+            crewSummary.textContent = totals.present + ' present · ' + totals.absent +
+              ' absent · ' + totals.overtime + 'h overtime';
         }
 
         if (reviewSummary) {
@@ -353,91 +344,90 @@ const crew = () => {
     steps[currentStep]?.querySelector('legend')?.focus({preventScroll: true});
   };
 
-    const markUnselected = [];
-    for (const row of rows) {
-        const status = row.querySelector('[data-mm-status]');
-        const regular = row.querySelector('[data-mm-regular]');
-        const overtime = row.querySelector('[data-mm-overtime]');
-        const day = row.querySelector('[data-mm-day]');
-
-        const sync = (changedStatus = false) => {
-            const present = status.value === 'present';
-
-            regular.value = present ? '8' : '0';
-
-            if (day) {
-                day.value = present ? '1 day' : status.value ? '0 days' : '—';
-            }
-
-            overtime.readOnly = !present;
-
-            if (!present || changedStatus) {
-                overtime.value = '0';
-            }
-
-            row.classList.toggle(
-                'is-absent',
-                status.value === 'absent'
-            );
-
-            reviewer.checked = false;
-
-            if (changedStatus) updateGates();
-        };
-
-        markUnselected.push(() => {
-            if (status.value) return;
-            status.value = 'absent';
-            sync();
-        });
-        status.addEventListener('change', () => sync(true));
-
-        overtime.addEventListener('input', () => {
-            reviewer.checked = false;
-            updateGates();
-        });
-
-        sync();
-    }
-    markAbsent?.addEventListener('click', () => {
-        markUnselected.forEach(mark => mark());
-        updateGates();
-    });
+  for (const row of rows) {
+    const status = row.querySelector('[data-mm-status]');
+    const overtime = row.querySelector('[data-mm-overtime]');
+    const sync = () => {
+      const present = status.checked;
+      row.classList.toggle('is-absent', !present);
+      row.querySelector('[data-mm-state]').textContent = present ? 'Present' : 'Absent';
+      row.querySelector('[data-mm-day]').textContent = present ? '1 day' : '0 days';
+      overtime.disabled = !present;
+      if (!present) overtime.value = '0';
+      reviewer.checked = false;
+    };
+    status.addEventListener('change', () => { sync(); updateGates(); });
+    overtime.addEventListener('input', () => { reviewer.checked = false; updateGates(); });
+    sync();
+  }
   form.querySelector('[name="workplace"]')?.addEventListener('input',()=>{reviewer.checked=false;updateGates();});
   date?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
 
   for(const select of [company,engineer])select?.addEventListener('change',()=>{reviewer.checked=false;updateGates();});
 
   reviewer?.addEventListener('change', updateGates);
-    code?.addEventListener('input', () => {
-        reviewer.checked = false;
-        updateGates();
-    });
-
-    file?.addEventListener('change', () => {
-        const preview = form.querySelector('#mm-photo-preview');
-
-        if (preview) {
-            if (preview.dataset.objectUrl) {
-                URL.revokeObjectURL(preview.dataset.objectUrl);
-                delete preview.dataset.objectUrl;
-            }
-
-            if (file.files?.length) {
-                const url = URL.createObjectURL(file.files[0]);
-
-                preview.src = url;
-                preview.dataset.objectUrl = url;
-                preview.hidden = false;
-            } else {
-                preview.removeAttribute('src');
-                preview.hidden = true;
-            }
-        }
-
-        reviewer.checked = false;
-        updateGates();
-    });
+  code.addEventListener('input', () => {
+    if (!file.files.length) typed = code.value;
+    reviewer.checked = false;
+    updateGates();
+  });
+  const updatePhoto = async () => {
+    pendingScan?.abort();
+    pendingScan = null;
+    reviewer.checked = false;
+    detected = '';
+    const photo = file.files[0];
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = '';
+    preview.removeAttribute('src');
+    preview.hidden = true;
+    removePhoto.hidden = !photo;
+    code.readOnly = !!photo;
+    code.value = photo ? '' : typed;
+    message.className = '';
+    if (!photo) {
+      message.textContent = 'Enter five digits or choose a clear photo to scan.';
+      updateGates();
+      return;
+    }
+    const request = new AbortController();
+    pendingScan = request;
+    message.textContent = 'Reading the permit number…';
+    updateGates();
+    try {
+      if (photo.size > 20*1024*1024 || !photo.size) throw Error('Choose a photo up to 20 MB.');
+      previewUrl = URL.createObjectURL(photo);
+      preview.src = previewUrl;
+      preview.hidden = false;
+      const body = new FormData();
+      for (const name of ['groupId','teamId','__RequestVerificationToken']) {
+        const input = form.elements.namedItem(name);
+        if (input?.value) body.append(name, input.value);
+      }
+      body.append('permit', photo);
+      const response = await fetch('/manpower/attendance/scan', {
+        method:'POST',body,signal:request.signal,credentials:'same-origin',headers:{Accept:'application/json'}
+      });
+      const data = await response.json().catch(() => null);
+      if (pendingScan !== request) return;
+      if (!response.ok || !data?.valid || !/^[0-9]{5}$/.test(data.code)) {
+        throw Error(data?.error || 'The number could not be read.');
+      }
+      detected = code.value = data.code;
+      message.textContent = 'Permit ' + detected + ' detected. Check it against the photo.';
+      message.className = 'mm-approved';
+    } catch (error) {
+      if (pendingScan !== request) return;
+      message.textContent = (error instanceof TypeError ? 'Scan unavailable.' : error.message) +
+        ' Replace the photo or remove it to type the number.';
+      message.className = 'mm-red-text';
+    } finally {
+      if (pendingScan === request) { pendingScan = null; updateGates(); }
+    }
+  };
+  file.addEventListener('change', updatePhoto);
+  removePhoto.addEventListener('click', () => { file.value = ''; updatePhoto(); code.focus(); });
+  if (file.files.length) updatePhoto();
   form.addEventListener('click', event => {
     const next = event.target.closest('[data-mm-wizard-next]');
     const back = event.target.closest('[data-mm-wizard-back]');

@@ -6,7 +6,7 @@ namespace Techninxa.Manpower;
 
 /// <summary>
 /// Offline OCR through the installed Tesseract executable. Fails closed if
-/// unavailable, blurry, cropped, rotated, ambiguous or below minimum resolution.
+/// unavailable, blurry, cropped, ambiguous or below minimum resolution.
 /// This is a readability safeguard, not a verification of work-permit authenticity.
 /// </summary>
 public sealed class ManpowerPermitReader(IConfiguration config, IWebHostEnvironment env, ILogger<ManpowerPermitReader> logger)
@@ -27,8 +27,8 @@ public sealed class ManpowerPermitReader(IConfiguration config, IWebHostEnvironm
 
     public async Task<Scan> ReadAndStoreAsync(IFormFile upload,CancellationToken ct)
     {
-        if(upload is null || upload.Length<30_000 || upload.Length>20*1024*1024)
-            throw new InvalidOperationException("Scan the full permit clearly (30 KB to 20 MB).");
+        if(upload is null || upload.Length==0 || upload.Length>20*1024*1024)
+            throw new InvalidOperationException("Choose a clear, full-page image up to 20 MB.");
         var extension=Path.GetExtension(upload.FileName).ToLowerInvariant();
         if(extension is not (".jpg" or ".jpeg" or ".png" or ".webp"))
             throw new InvalidOperationException("Work Permit must be a JPG, PNG or WEBP image.");

@@ -19,7 +19,7 @@
 <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="theme-color" content="#081B2F"/><title>Cytech Manpower · Workforce Operations</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet"/>
-<link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/><link rel="stylesheet" href="/css/manpower-design.css"/><link rel="stylesheet" href="/css/manpower-ux.css?v=20261202.2"/><link rel="stylesheet" href="/css/manpower-crm.css"/><link rel="stylesheet" href="/css/manpower-modern.css?v=20261202.1"/>
+<link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/><link rel="stylesheet" href="/css/manpower-design.css"/><link rel="stylesheet" href="/css/manpower-ux.css?v=20261202.2"/><link rel="stylesheet" href="/css/manpower-crm.css?v=20261226.5"/><link rel="stylesheet" href="/css/manpower-modern.css?v=20261202.1"/>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<link rel="stylesheet" href="/css/manpower-inventory.css?v=20261202.2"/>}
 @if(tab=="notifications"){<link rel="stylesheet" href="/css/manpower-notifications.css?v=20261202.1"/>}
 <link rel="stylesheet" href="/css/manpower-scrollbars.css?v=20261203.1"/>
@@ -475,6 +475,9 @@
       <div><p class="mm-eyebrow">VERIFIED FIELD RECORDS</p><h3>Attendance notices</h3><p class="mm-muted">Review Work Permits, working hours and individual engineer approvals.</p></div>
       @if(Model.CanPublish(selected.Id)&&Model.AttendanceRouting.WorkerIds.Length>0){<button type="button" class="mm-button" data-mm-open-attendance>+ Publish attendance</button>}
      </div>
+     @if(Model.CanPublish(selected.Id)||Model.CanReviewGroup(selected.Id)){
+      @await Html.PartialAsync("_AttendanceFilter",Model)
+     }
      @if(!Model.GroupReports(selected.Id).Any()){<div class="mm-panel-empty"><span aria-hidden="true">▤</span><b>No attendance reports yet</b><p>Verified attendance reports and engineering approvals will appear here after publishing.</p></div>}
      @if(Model.CanPublish(selected.Id)&&Model.AttendanceRouting.WorkerIds.Length==0){
        <div class="mm-action-hint" role="status">Assign a worker or supervisor to take attendance. Engineers only review reports.
@@ -655,69 +658,39 @@
                                                         The company identifies the job. Choose an engineer only when their approval is needed.
                                                     </small>
                                                 </fieldset>
-                                                <div class="mm-scanner">
-
-                                                    <label>
-                                                        Permit number (Optional)
-                                                        <input type="text"
-                                                               name="confirmedCode"
-                                                               id="mm-confirmed-code"
-                                                               placeholder="5 digits, e.g. 01234" inputmode="numeric" pattern="[0-9]{5}" maxlength="5"
-                                                               autocomplete="off" />
-                                                    </label>
-
-                                                    <label class="mm-upload-drop">
-                                                        Choose a Work Permit photo (Optional)
-
-                                                        <span>JPG, PNG or WEBP</span>
-
-                                                        <input id="mm-permit-file"
-                                                               name="permit"
-                                                               type="file"
-                                                               accept="image/png,image/jpeg,image/webp" />
-                                                    </label>
-
-                                                    <img id="mm-photo-preview"
-                                                         alt="Selected Work Permit preview"
-                                                         hidden />
-
-                                                    <small>
-                                                        Enter a permit number or upload a permit photo.
-                                                        You can also provide both.
-                                                    </small>
-
-                                                </div>
+           <div class="mm-scanner">
+            <label for="mm-confirmed-code">Permit number</label>
+            <input type="text" name="confirmedCode" id="mm-confirmed-code"
+                   placeholder="Enter 5 digits or choose a photo" inputmode="numeric" pattern="[0-9]{5}"
+                   maxlength="5" autocomplete="off" aria-describedby="mm-permit-status"/>
+            <label class="mm-upload-drop">Scan a permit photo
+             <span>JPG, PNG or WEBP · up to 20 MB</span>
+             <input id="mm-permit-file" name="permit" type="file" accept="image/png,image/jpeg,image/webp"/>
+            </label>
+            <div class="mm-scan-actions">
+             <output id="mm-permit-status" role="status" aria-live="polite">Choose a clear photo to fill the number automatically, or type it above.</output>
+             <button type="button" class="mm-button secondary small" data-mm-remove-photo hidden>Remove photo</button>
+            </div>
+            <img id="mm-photo-preview" alt="Selected work permit" hidden/>
+           </div>
            <div class="mm-dialog-actions"><button class="mm-button secondary" type="button" data-mm-close-attendance>Cancel</button><button class="mm-button" type="button" id="mm-attendance-next-0" data-mm-wizard-next disabled>Continue to attendance →</button></div>
           </fieldset>
           <fieldset class="mm-wizard-step" data-mm-wizard-step="1" hidden>
            <legend>Step 2 · Confirm crew attendance</legend>
-                                                <p class="mm-step-help">
-                                                    Permanent workers start as present. Choose Present or Absent for everyone else.
-                                                    Present attendance counts as one working day.
-                                                    Enter additional overtime hours separately.
-                                                    Absent workers receive zero days and zero overtime.
-                                                </p>
+           <p class="mm-step-help">Check each worker who is present. Unchecked workers are absent. Permanent workers start checked.</p>
            <div class="mm-wizard-summary" id="mm-crew-live-summary" role="status" aria-live="polite"></div>
-           <button type="button" class="mm-button secondary small" data-mm-mark-absent>Mark remaining absent</button>
            @foreach(var gm in Model.GroupMembers(selected.Id).Where(gm=>Model.AttendanceRouting.WorkerIds.Contains(gm.PersonId))){
          var permanent=Model.AttendanceRouting.PermanentWorkerIds.Contains(gm.PersonId);
          <div class="mm-hour-row" data-mm-attendance-row data-mm-permanent="@(permanent?"true":"false")">
-          <span><b>@Model.Name(gm.PersonId)</b><small>@gm.Role.ToUpperInvariant() @(permanent?" · Permanent":"")</small></span>
-          <label>Attendance<select data-mm-status name="attendance_@gm.PersonId.ToString("N")" required><option value="" selected="@(!permanent)">Select status</option><option value="present" selected="@permanent">Present</option><option value="absent">Absent</option></select></label>
-                                                        <label>
-                                                            Working day
-
-                                                            <input data-mm-day
-                                                                   type="text"
-                                                                   value="@(permanent ? "1 day" : "—")"
-                                                                   readonly />
-
-                                                            <input data-mm-regular
-                                                                   name="regular_@gm.PersonId.ToString("N")"
-                                                                   type="hidden"
-                                                                   value="@(permanent ? 8 : 0)" />
-                                                        </label>
-          <label>Overtime hours<input data-mm-overtime name="overtime_@gm.PersonId.ToString("N")" type="number" value="0" min="0" max="16" step="0.5" placeholder="0" readonly="@(!permanent)"/></label>
+           <label class="mm-worker-check">
+            <input type="checkbox" data-mm-status name="attendance_@gm.PersonId.ToString("N")"
+                   value="present" checked="@permanent" aria-label="Present · @Model.Name(gm.PersonId)"/>
+            <input type="hidden" name="attendance_@gm.PersonId.ToString("N")" value="absent"/>
+            <span><b>@Model.Name(gm.PersonId)</b><small>@gm.Role.ToUpperInvariant() @(permanent?" · Permanent":"")</small></span>
+           </label>
+           <span class="mm-worker-shift"><strong data-mm-state>@(permanent?"Present":"Absent")</strong>
+            <span data-mm-day>@(permanent?"1 day":"0 days")</span></span>
+           <label>Overtime hours<input data-mm-overtime name="overtime_@gm.PersonId.ToString("N")" type="number" inputmode="decimal" value="0" min="0" max="16" step="0.5" placeholder="0" disabled="@(!permanent)"/></label>
          </div>
         }
 
@@ -879,12 +852,10 @@
  }
  @if(tab=="approvals"&&Model.HasEngineerRole){
   <section class="mm-hero"><p class="mm-eyebrow">ENGINEERING / GROUP REPORTS</p><h2>Attendance &amp; issue reports</h2><p>Review the structured reports from all teams in your assigned engineering groups.</p></section>
-  <form action="/manpower" method="get" class="mm-card mm-filter"><input type="hidden" name="tab" value="approvals"/>
-   <label>Group<select name="groupId"><option value="">All assigned groups</option>@foreach(var g in Model.Groups.Where(g=>Model.CanReviewGroup(g.Id))){<option value="@g.Id" selected="@(Model.SelectedGroupId==g.Id)">@g.Name</option>}</select></label><button class="mm-button">Filter reports</button>
-  </form>
+  @await Html.PartialAsync("_AttendanceFilter",Model)
   <div class="mm-pills"><a class="mm-button secondary" href="#engineer-attendance-reports">Attendance reports</a><a class="mm-button secondary" href="#engineer-issue-reports">Issue reports</a></div>
   <h3 id="engineer-attendance-reports" class="mm-heading">Attendance reports</h3>
-  @foreach(var a in Model.Attendance.Where(a=>Model.CanReviewGroup(a.GroupId)&&(Model.SelectedGroupId==null||a.GroupId==Model.SelectedGroupId)).OrderBy(a=>a.IsSuperseded).ThenByDescending(a=>a.WorkDate).Take(250)){
+  @foreach(var a in Model.Attendance.Where(a=>Model.CanReviewGroup(a.GroupId)&&Model.InReportWindow(a)&&(Model.SelectedGroupId==null||a.GroupId==Model.SelectedGroupId)).OrderBy(a=>a.IsSuperseded).ThenByDescending(a=>a.WorkDate).Take(250)){
     <article class="mm-card @(Model.CanApprove(a)?"mm-pending":"")"><div class="mm-row"><h3>@a.GroupName · @Model.ReportTeam(a.TeamId)</h3><span class="mm-pill @(a.IsSuperseded?"red":Model.CanApprove(a)?"red":"green")">@(a.IsSuperseded?"Superseded":Model.CanApprove(a)?"ACTION REQUIRED":Model.Engineers(a).Any()?"ENGINEER APPROVED":"Current")</span></div>
      <p>@a.WorkDate.ToString("dd MMM yyyy") · PTW @a.PermitCode · Published by @a.PublisherName
      @if(!string.IsNullOrWhiteSpace(a.Workplace)){<span>Workplace · @a.Workplace</span>}
@@ -897,7 +868,7 @@
      @if(Model.CanApprove(a)){<form action="/manpower/attendance/approve" method="post" onsubmit="return confirm('Confirm you reviewed the Work Permit and all attendance entries?')">@Html.AntiForgeryToken()<input name="reportId" type="hidden" value="@a.Id"/><button class="mm-button">Approve</button></form>}
     </article>
   }
-  @if(!Model.Attendance.Any(a=>Model.CanReviewGroup(a.GroupId)&&(Model.SelectedGroupId==null||a.GroupId==Model.SelectedGroupId))){<div class="mm-card">No attendance reports in this group.</div>}
+  @if(!Model.Attendance.Any(a=>Model.CanReviewGroup(a.GroupId)&&Model.InReportWindow(a)&&(Model.SelectedGroupId==null||a.GroupId==Model.SelectedGroupId))){<div class="mm-card">No attendance reports in this group.</div>}
   <h3 id="engineer-po-reports" class="mm-heading">Work Events / PO</h3>
   @foreach(var work in Model.WorkEvents.Where(e=>Model.CanViewPo(e.GroupId)&&(Model.SelectedGroupId==null||e.GroupId==Model.SelectedGroupId))){
    <article class="mm-card"><h3>@work.Title</h3><p>@(Model.Groups.FirstOrDefault(g=>g.Id==work.GroupId)?.Name) · @Model.ReportTeam(work.TeamId)</p>
@@ -917,19 +888,10 @@
  }
  @if(tab=="records"&&Model.Admin){
   <section class="mm-hero"><p class="mm-eyebrow">ADMIN / ATTENDANCE RECORDS</p><h2>Every shift. Every permit.</h2><p>Inspect the attendance history, original scans, hours, and engineer approvals.</p></section>
-  <form action="/manpower" method="get" class="mm-card mm-filter"><input type="hidden" name="tab" value="records"/>
-   <label>Search<input name="q" value="@Model.Search" placeholder="Permit, date, worker, group, workplace, company, engineer"/></label>
-   <label>Group<select name="groupId"><option value="">All groups</option>@foreach(var g in Model.Groups){<option value="@g.Id" selected="@(Model.SelectedGroupId==g.Id)">@g.Name</option>}</select></label>
-   <button class="mm-button">Filter</button>
-  </form>
-  <form action="/manpower/print/daily" method="get" class="mm-card mm-print-toolbar">
-   <label>Daily print date<input type="date" name="date" required value="@Model.Date.ToString("yyyy-MM-dd")"/></label>
-   <label>Group (optional)<select name="groupId"><option value="">All groups</option>@foreach(var g in Model.Groups){<option value="@g.Id">@g.Name</option>}</select></label>
-   <button class="mm-button">Print / Save as PDF</button>
-  </form>
+  @await Html.PartialAsync("_AttendanceFilter",Model)
   @if(!Model.Records.Any()){<div class="mm-empty-state mm-empty-help"><b>No matching attendance records</b><p>Try another permit code, worker name, date or group.</p></div>}
   @foreach(var a in Model.Records.Take(250)){
-   <article class="mm-card"><div class="mm-row"><h3>@a.WorkDate.ToString("dd MMM yyyy") — @a.GroupName</h3><span class="mm-pill @(a.IsSuperseded?"red":"green")">@(a.IsSuperseded?"Superseded":"Current")</span></div>
+   <article class="mm-card"><div class="mm-row"><h3>@a.WorkDate.ToString("dd MMM yyyy") — @a.GroupName · @Model.ReportTeam(a.TeamId)</h3><span class="mm-pill @(a.IsSuperseded?"red":"green")">@(a.IsSuperseded?"Superseded":"Current")</span></div>
     <p>PTW <b>@a.PermitCode</b> · Published by @a.PublisherName · @if(!string.IsNullOrWhiteSpace(a.PermitPhotoPath)){ <a href="/manpower/attendance/@a.Id/permit" target="_blank" rel="noopener">View photo</a> }</p>
     @if(!string.IsNullOrWhiteSpace(a.Workplace)){<span>Workplace · @a.Workplace</span>}
        @if(a.ReviewEngineerId.HasValue || ManpowerAttendanceRouting.IsCytech(a)){<p><b>Worked under:</b> @a.WorkedUnderCompany · @a.ReviewEngineerName</p>}
@@ -1020,7 +982,7 @@
   </section>
  }
 </main></div>
-<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261226.4" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
+<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261226.5" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
  <script src="/js/manpower-work-events.js?v=20261226.4" defer></script>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<script src="/js/manpower-inventory.js?v=20261202.2" defer></script>}
 @if(tab=="worker-rates"){<script src="/js/manpower-worker-rates.js?v=20261203.1" defer></script>}

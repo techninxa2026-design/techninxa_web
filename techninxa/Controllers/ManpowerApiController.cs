@@ -1025,6 +1025,38 @@ public sealed partial class ManpowerApiController : ControllerBase
         }catch(InvalidOperationException e){return BadRequest(new{error=e.Message});}
         finally{if(scan!=null)reader.Remove(scan.PrivateFileName);}
     }
+    [HttpGet("attendance/reports")]
+    public async Task<IActionResult> AttendanceReports(DateTime? fromDate,DateTime? toDate,
+        Guid? groupId,Guid? teamId,string? q,string? format,CancellationToken ct)
+    {
+        var actor=await Current(ct);
+        if(actor==null)return Unauthorized();
+        if(!ModelState.IsValid||fromDate is not DateTime start||toDate?.Date<start.Date)
+            return BadRequest(new{error="Choose a work date or a valid date range."});
+        var page=await ManpowerAttendanceReports.LoadAsync(db,actor.IsManpowerAdmin,actor.Id,
+            start,toDate,groupId,teamId,q,ct);
+        if(format=="csv"){
+            if(page.Attendance.Count==0)return NotFound(new{error="No current reports match these filters."});
+            return File(ManpowerAttendanceReports.Csv(page),"text/csv; charset=utf-8",
+                ManpowerAttendanceReports.Filename(start,toDate));
+        }
+        var lines=page.Lines.ToLookup(l=>l.AttendanceId);
+        var reviews=page.Approvals.ToLookup(a=>a.AttendanceId);
+        return Ok(new {attendance=page.Attendance.Select(a=>new {
+            a.Id,a.GroupId,a.GroupName,a.TeamId,teamName=page.ReportTeam(a.TeamId),
+            date=Day(a.WorkDate),authorId=a.PublishedById?.ToString()??"",a.PublisherName,createdAt=Iso(a.PublishedAtUtc),
+            a.Workplace,a.WorkedUnderCompany,a.ReviewEngineerId,a.ReviewEngineerName,a.IsSuperseded,
+            memberNames=lines[a.Id].ToDictionary(l=>l.PersonId,l=>l.PersonName),
+            present=lines[a.Id].ToDictionary(l=>l.PersonId,l=>l.Present),
+            hours=lines[a.Id].ToDictionary(l=>l.PersonId,l=>l.Present?l.Hours:0m),
+            permit=string.IsNullOrEmpty(a.PermitCode)?null:new {code=a.PermitCode,
+                imagePath=string.IsNullOrWhiteSpace(a.PermitPhotoPath)?"":$"/api/v1/manpower/attendance/{a.Id}/permit",
+                scannedAt=Iso(a.ScannedAtUtc)},
+            approvals=reviews[a.Id].ToDictionary(r=>r.EngineerId,r=>new {
+                r.EngineerId,r.EngineerName,approvedAt=Iso(r.ApprovedAtUtc)})
+        })});
+    }
+
     [HttpGet("groups/{groupId:guid}/attendance-routing")]
     public async Task<IActionResult> AttendanceRouting(Guid groupId,[FromQuery] Guid? teamId,CancellationToken ct){
         var actor=await Current(ct);if(actor==null)return Unauthorized();

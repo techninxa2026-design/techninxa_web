@@ -1,4 +1,5 @@
 """End-to-end manpower workflow on CI's disposable SQL Server, using HTTP only."""
+import csv
 import http.cookiejar
 import io
 import json
@@ -198,6 +199,8 @@ assert "QA Testing Ltd" in get(member[3],"/manpower?tab=notices")
 assert "QA Testing Ltd" not in get(outsider[3],"/manpower?tab=notices")
 
 image=jpeg_permit()
+# Real rotated page for the browser's automatic permit scan.
+Image.open(io.BytesIO(image)).rotate(90,expand=True).save("/tmp/cy-permit-qa.jpg",quality=96)
 assert len(image)>30000, len(image)
 s=get(sup[3],room_url)
 response,payload=request(sup[3],"/manpower/attendance/scan",(200,),[
@@ -208,7 +211,7 @@ assert 'name="attendance_'+eng_id.replace("-","")+'"' not in s
 assert s.count('data-mm-attendance-row')==2
 response,_=request(sup[3],"/manpower/attendance/publish",(302,),[
     ("groupId",group_id),("teamId",home_team_id),("workDate",DATE),("confirmedCode","16385"),("workedUnderCompany","QA Testing Ltd"),("reviewEngineerId",eng_id),
-    ("attendance_"+sup_id.replace("-",""),"present"),("regular_"+sup_id.replace("-",""),"8"),("overtime_"+sup_id.replace("-",""),"1"),
+    ("attendance_"+sup_id.replace("-",""),"present"),("attendance_"+sup_id.replace("-",""),"absent"),("overtime_"+sup_id.replace("-",""),"1"),
     ("attendance_"+member_id.replace("-",""),"absent"),(TOKEN,token(s))],
     [("permit","qa-permit.jpg","image/jpeg",image)])
 records=get(admin,"/manpower?tab=records")
@@ -407,8 +410,8 @@ assert route_with_permanent["permanentWorkerIds"]==[member_id],route_with_perman
 permanent_page=get(sup[3],room_url)
 assert 'data-mm-permanent="true"' in permanent_page
 for row in permanent_page.split('data-mm-attendance-row')[1:]:
-    status=row.split('</select>',1)[0]
-    assert ('value="present" selected' in status)==('data-mm-permanent="true"' in status),status[:400]
+    status=row.split('value="present"',1)[1].split('/>',1)[0]
+    assert ('checked' in status)==('data-mm-permanent="true"' in row),status[:400]
 
 assert all(not t["permanentMemberIds"] for t in
     api("GET","/bootstrap",bearer=member_token)["teams"])
@@ -807,6 +810,43 @@ api("GET",event_path+"/"+event_id+"/document",bearer=eng_token,expected=404)
 api("POST",f"/attendance/{published['id']}/approve",bearer=eng_token,expected=409)
 ledger=api("GET",f"/payroll?month={DATE[:7]}&groupId={api_group}",bearer=admin_token)
 assert ledger["totalGross"]==5250,(ledger["totalGross"],"Expected 16 regular hours at 300 plus 1 overtime hour at 1.5x")
+# Historical, complete exports must use work date, team and current revision.
+previous=(date.today()-timedelta(days=1)).isoformat()
+request(admin,"/manpower/attendance/publish",(302,),[
+    ("groupId",api_group),("teamId",api_team),("workDate",previous),("confirmedCode","01234"),
+    ("attendance_"+sup_id.replace("-",""),"absent"),
+    ("attendance_"+paid_id.replace("-",""),"absent"),(TOKEN,token(get(admin,event_url)))])
+scope=f"groupId={api_group}&teamId={api_team}"
+dates=f"fromDate={previous}&toDate={DATE}&{scope}"
+def read_attendance_csv(session,filters):
+    res,body=request(session,"/manpower/attendance/download?"+filters)
+    assert "attachment" in res.headers["Content-Disposition"] and "text/csv" in res.headers["Content-Type"]
+    return list(csv.DictReader(io.StringIO(body.lstrip("\ufeff"))))
+exported=read_attendance_csv(admin,dates)
+assert len(exported)==4 and [r["Date"] for r in exported]==[previous,previous,DATE,DATE],exported
+assert all(r["Status"]=="Absent" and r["Permit number"]=="01234" and float(r["Total hours"])==0 for r in exported[:2])
+assert all(r["Review"]=="Approved" and r["Approved by"]=="QA Engineer" for r in exported[2:])
+assert sum(float(r["Overtime hours"]) for r in exported)==1
+assert len(read_attendance_csv(admin,dates+"&q=01234"))==2
+assert len(read_attendance_csv(admin,f"fromDate={DATE}&{scope}"))==2
+assert len(read_attendance_csv(sup[3],dates))==2
+assert len(read_attendance_csv(eng[3],dates))==2
+request(outsider[3],"/manpower/attendance/download?"+dates,(404,))
+request(admin,"/manpower/attendance/download?fromDate="+DATE+"&toDate="+previous,(400,))
+request(admin,"/manpower/attendance/download?fromDate="+DAY2+"&"+scope,(404,))
+print_range=get(admin,"/manpower/attendance/download?format=print&"+dates)
+assert "01234" in print_range and "16385" in print_range and "12345" not in print_range
+assert "QA Plant Alpha" not in print_range
+mobile_download="/attendance/reports?"+dates
+assert len(api("GET",mobile_download,bearer=admin_token)["attendance"])==2
+assert [a["id"] for a in api("GET",mobile_download,bearer=eng_token)["attendance"]]==[published["id"]]
+assert not api("GET",mobile_download,bearer=outsider_token)["attendance"]
+api("GET","/attendance/reports?fromDate="+DATE+"&toDate="+previous,bearer=admin_token,expected=400)
+mobile_request=urllib.request.Request(BASE+"/api/v1/manpower"+mobile_download+"&format=csv",
+    headers={"Authorization":"Bearer "+admin_token})
+with urllib.request.urlopen(mobile_request,timeout=30) as response:
+    assert list(csv.DictReader(io.StringIO(response.read().decode("utf-8-sig"))))==exported
+print("PASS day, range, team, search, approval and private attendance downloads",flush=True)
 api("GET",f"/payroll?month={DATE[:7]}",bearer=sup_token,expected=403)
 req=urllib.request.Request(BASE+f"/api/v1/manpower/attendance/{published['id']}/permit",
     headers={"Authorization":"Bearer "+eng_token})
@@ -831,6 +871,7 @@ assert not any(a["id"]==published["id"] for a in assigned_boot["attendance"])
 api("GET",f"/attendance/{published['id']}/permit",bearer=new_token,expected=403)
 api("POST",f"/attendance/{published['id']}/approve",bearer=new_token,expected=403)
 assert not any(e.get("referenceId")==published["id"] for e in api("GET",f"/groups/{api_group}/events?teamId={api_team}",bearer=new_token))
+assert not api("GET",mobile_download,bearer=new_token)["attendance"]
 
 # Non-admin cannot manage any account, even after choosing a privileged role.
 api("POST",f"/users/{api_new}/manage",{
@@ -964,7 +1005,7 @@ assert cross_public["memberIds"]==[] and cross_public["documentName"] is None
 
 
 Path("/tmp/cy-manpower-browser-personas.json").write_text(json.dumps({
-    "groupId":api_group,
+    "groupId":api_group,"workDate":DATE,
     "teamsByRole":{"supervisor":api_team,
                    "engineer":other_team,"member":other_team},
     "accounts":[
