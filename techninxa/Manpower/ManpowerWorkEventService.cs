@@ -156,8 +156,7 @@ public sealed class ManpowerWorkEventService(
         await CompleteAsync(workEvent,actorId,actorName,ct);
     }
 
-    // An attendance record must explicitly identify the event; it cannot credit a
-    // different team or an upcoming/completed event. Caller holds the SQL transaction.
+    // Legacy clients may explicitly link one PO. Current clients omit the picker.
     public async Task<bool> IsValidAttendanceEventAsync(Guid id,Guid groupId,Guid? teamId,DateTime date,CancellationToken ct) =>
         await db.WorkEvents.AnyAsync(e=>e.Id==id&&e.GroupId==groupId&&e.TeamId==teamId&&
             e.RequiredWorkerCount!=null&&e.EndedAtUtc==null&&e.StartDate<=date.Date&&date.Date<=TodayInBangladesh,ct);
@@ -165,7 +164,7 @@ public sealed class ManpowerWorkEventService(
     private IQueryable<MmWorkEventMember> CompletedWorkers(Guid[] eventIds) =>
         db.WorkEventMembers.Where(m=>eventIds.Contains(m.WorkEventId)&&
             db.AttendanceLines.Any(line=>line.PersonId==m.PersonId&&line.Present&&line.Hours>0&&
-                db.Attendance.Any(a=>a.Id==line.AttendanceId&&a.WorkEventId==m.WorkEventId&&
+                db.Attendance.Any(a=>a.Id==line.AttendanceId&&(a.WorkEventId==m.WorkEventId||line.CreditedWorkEventId==m.WorkEventId)&&
                     !a.IsSuperseded&&((a.ReviewEngineerId==null&&a.ReviewEngineerName=="Cytech")||db.Approvals.Any(ap=>ap.AttendanceId==a.Id)))));
 
     public async Task LoadProgressAsync(IEnumerable<MmWorkEvent> items,CancellationToken ct=default) {
@@ -177,16 +176,32 @@ public sealed class ManpowerWorkEventService(
         foreach(var item in active)item.CompletedWorkerCount=counts.GetValueOrDefault(item.Id);
     }
 
-    // Called after the approval has been saved, before committing its transaction.
+    // Run inside the approval or publication transaction, after saving attendance.
     public async Task TryAutoCompleteAsync(MmAttendance report,Guid? actorId,string actorName,CancellationToken ct=default) {
-        if(report.WorkEventId is not Guid id||report.IsSuperseded)return;
-        var item=await db.WorkEvents.SingleOrDefaultAsync(e=>e.Id==id&&e.GroupId==report.GroupId&&e.TeamId==report.TeamId,ct);
-        if(item==null||item.EndedAtUtc!=null||item.RequiredWorkerCount is not int target||
-            report.WorkDate<item.StartDate||report.WorkDate>TodayInBangladesh)return;
-        var count=await CompletedWorkers([id]).CountAsync(ct);
-        if(count<target)return;
-        item.CompletedWorkerCount=count;
-        await CompleteAsync(item,actorId,actorName,ct);
+        if(report.TeamId is not Guid team || report.IsSuperseded || report.WorkDate>TodayInBangladesh)return;
+        var open=await db.WorkEvents.Where(e=>e.GroupId==report.GroupId&&e.TeamId==team&&
+            e.EndedAtUtc==null&&e.RequiredWorkerCount!=null&&e.StartDate<=report.WorkDate&&
+            (report.WorkEventId==null||e.Id==report.WorkEventId))
+            .OrderBy(e=>e.StartDate).ThenBy(e=>e.CreatedAtUtc).ThenBy(e=>e.Id).ToListAsync(ct);
+        if(open.Count==0)return;
+        var ids=open.Select(e=>e.Id).ToArray();
+        if(!report.WorkEventId.HasValue){
+            var lines=await db.AttendanceLines.Where(l=>l.AttendanceId==report.Id&&l.Present&&
+                l.Hours>0&&l.CreditedWorkEventId==null).OrderBy(l=>l.PersonId).ToListAsync(ct);
+            var assigned=await db.WorkEventMembers.AsNoTracking().Where(m=>ids.Contains(m.WorkEventId)).ToListAsync(ct);
+            var done=await CompletedWorkers(ids).AsNoTracking().ToListAsync(ct);
+            foreach(var item in open){
+                var remaining=item.RequiredWorkerCount!.Value-done.Count(m=>m.WorkEventId==item.Id);
+                var eligible=assigned.Where(m=>m.WorkEventId==item.Id).Select(m=>m.PersonId)
+                    .Except(done.Where(m=>m.WorkEventId==item.Id).Select(m=>m.PersonId)).ToHashSet();
+                foreach(var line in lines.Where(l=>l.CreditedWorkEventId==null&&eligible.Contains(l.PersonId)).Take(remaining))
+                    line.CreditedWorkEventId=item.Id;
+            }
+            await db.SaveChangesAsync(ct);
+        }
+        await LoadProgressAsync(open,ct);
+        foreach(var item in open.Where(e=>e.CompletedWorkerCount>=e.RequiredWorkerCount!.Value))
+            await CompleteAsync(item,actorId,actorName,ct);
     }
 
     private async Task CompleteAsync(MmWorkEvent workEvent,Guid? actorId,string actorName,CancellationToken ct) {

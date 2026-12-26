@@ -63,7 +63,7 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
         foreach(var link in links) {
             foreach(var membership in teamMembers.Where(m=>m.TeamId==link.TeamId)) {
                 if(!active.TryGetValue(membership.PersonId,out var person))continue;
-                var role=EffectiveRole(link,person);
+                var role=membership.IsTeamLeader?"supervisor":EffectiveRole(link,person);
                 if(!desired.TryGetValue(person.Id,out var prior)||
                     Priority(role)>Priority(prior.Role)||
                     Priority(role)==Priority(prior.Role)&&link.AssignedOn.Date<prior.Date)

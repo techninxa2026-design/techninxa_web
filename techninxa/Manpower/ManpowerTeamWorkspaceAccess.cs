@@ -34,6 +34,8 @@ public static class ManpowerTeamWorkspaceAccess {
         if(teamId is not Guid target)
             return db.Assignments.Where(a=>a.GroupId==groupId&&a.PersonId==id)
                 .Select(a=>a.Role).FirstOrDefault()??"";
+        if(db.TeamMembers.Any(m=>m.TeamId==target&&m.PersonId==id&&m.IsTeamLeader))
+            return "supervisor";
         var linkRole=db.GroupTeams.Where(l=>l.GroupId==groupId&&l.TeamId==target)
             .Select(l=>l.Role).FirstOrDefault();
         if(linkRole!="auto")return linkRole??"";

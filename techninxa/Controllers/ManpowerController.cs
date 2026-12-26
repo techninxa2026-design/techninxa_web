@@ -550,7 +550,7 @@ public sealed partial class ManpowerController : Controller
     [HttpPost("teams/save")]
     public async Task<IActionResult> SaveTeam(Guid? id,string name,string? description,
         Guid[]? members,Guid[]? permanentMembers,Guid? permanentEngineerId,
-        bool permanentSelectionProvided=false){
+        bool permanentSelectionProvided=false,Guid? leaderId=null,bool leaderProvided=false){
         if(!Admin)return Denied();
         if(string.IsNullOrWhiteSpace(name)||name.Length>140)return BadRequest("Enter a team name.");
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,HttpContext.RequestAborted);
@@ -563,11 +563,16 @@ public sealed partial class ManpowerController : Controller
         if(users.Length>0&&await db.People.CountAsync(p=>users.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null)!=users.Length)
             return BadRequest("Team contains unknown or inactive members.");
         var current=await db.TeamMembers.Where(x=>x.TeamId==team.Id).ToListAsync();
+        if(leaderProvided){
+            if(leaderId is Guid lead && (!users.Contains(lead) || !await db.People.AnyAsync(p=>p.Id==lead&&p.IsActive&&!p.IsManpowerAdmin&&p.DeletedAtUtc==null)))
+                return BadRequest("Select an active team member as team leader.");
+            foreach(var m in current)m.IsTeamLeader=m.PersonId==leaderId;
+        }
         var removedIds=current.Where(x=>!users.Contains(x.PersonId)).Select(x=>x.PersonId).Distinct().ToArray();
         var addedIds=users.Where(member=>current.All(x=>x.PersonId!=member)).ToArray();
         db.TeamMembers.RemoveRange(current.Where(x=>!users.Contains(x.PersonId)));
         foreach(var member in addedIds)
-            db.TeamMembers.Add(new MmTeamMember{TeamId=team.Id,PersonId=member});
+            db.TeamMembers.Add(new MmTeamMember{TeamId=team.Id,PersonId=member,IsTeamLeader=leaderProvided&&member==leaderId});
         try {
             await teamPermanence.SyncAsync(team.Id,users,
                 permanentSelectionProvided?(permanentMembers??[]):null,
@@ -832,6 +837,7 @@ public sealed partial class ManpowerController : Controller
     Guid? workEventId,
     string? workedUnderCompany,
     Guid? reviewEngineerId,
+    string? workplace,
     CancellationToken cancellationToken)
     {
         if (!TeamSupervisor(groupId, teamId))
@@ -863,6 +869,7 @@ public sealed partial class ManpowerController : Controller
             return BadRequest(
                 "Assign group members before publishing attendance.");
 
+        if(workplace?.Length>250)return BadRequest("Workplace must be at most 250 characters.");
         bool hasPhoto = permit != null && permit.Length > 0;
         bool hasCode = !string.IsNullOrWhiteSpace(confirmedCode);
 
@@ -1007,6 +1014,7 @@ public sealed partial class ManpowerController : Controller
                 WorkEventId = workEventId,
 
                 WorkedUnderCompany = companyName,
+                Workplace = workplace?.Trim(),
 
                 ReviewEngineerId = selectedEngineer?.Id,
                 ReviewEngineerName = reportOwner,
@@ -1096,7 +1104,7 @@ public sealed partial class ManpowerController : Controller
                     ActorName,
                     [selectedEngineer.Id],
                     groupId,
-                    cancellationToken);
+                    cancellationToken, teamId);
             }
 
             // Notify Admin in both cases.
@@ -1122,7 +1130,7 @@ public sealed partial class ManpowerController : Controller
                 teamId);
 
             await db.SaveChangesAsync(cancellationToken);
-            if (!requiresEngineerApproval && workEventId.HasValue)
+            if (!requiresEngineerApproval)
                 await workEventService.TryAutoCompleteAsync(report, UserId, ActorName, cancellationToken);
 
             await transaction.CommitAsync(cancellationToken);

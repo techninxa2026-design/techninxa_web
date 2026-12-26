@@ -165,6 +165,17 @@
     });
   }
 
+  for (const leader of document.querySelectorAll('[data-team-leader]')) {
+    const members = [...leader.form.querySelectorAll('[name="members"]')];
+    const sync = () => {
+      const selected = new Set(members.filter(m=>m.checked).map(m=>m.value));
+      for(const option of leader.options) option.hidden = !!option.value && !selected.has(option.value);
+      if(!selected.has(leader.value)) leader.value='';
+    };
+    leader.form.addEventListener('change',sync);
+    sync();
+  }
+
   const dialog = document.getElementById('mm-attendance-dialog');
   const form = document.getElementById('mm-attendance-form');
   if (!dialog || !form) return;
@@ -283,6 +294,7 @@ const crew = () => {
                     'Permit photo',
                     file?.files?.length ? 'Attached' : 'Not attached'
                 ],
+                ['Workplace',form.querySelector('[name="workplace"]')?.value.trim() || '—'],
                 [
                     'Company',
                     company?.value || 'Cytech'
@@ -362,7 +374,7 @@ const crew = () => {
             regular.value = present ? '8' : '0';
 
             if (day) {
-                day.value = present ? '1 Day' : '0 Days';
+                day.value = present ? '1 day' : status.value ? '0 days' : '—';
             }
 
             overtime.readOnly = !present;
@@ -390,6 +402,7 @@ const crew = () => {
 
         sync();
     }
+  form.querySelector('[name="workplace"]')?.addEventListener('input',()=>{reviewer.checked=false;updateGates();});
   date?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
 
   for(const select of [company,engineer])select?.addEventListener('change',()=>{reviewer.checked=false;updateGates();});

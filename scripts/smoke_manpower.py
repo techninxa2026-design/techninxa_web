@@ -697,12 +697,12 @@ new_token=api("POST","/auth/login",{"username":"api_created_"+random,
     "password":"StrongPassword123!"})["token"]
 new_boot=api("GET","/bootstrap",bearer=new_token)
 assert new_boot["groups"]==[]
-def api_multipart(path,fields,token_,expected=200):
+def api_multipart(path,fields,token_,expected=200,photo=True):
     boundary="cytech-api-"+uuid4().hex
     buf=b""
     for key,value in fields.items():
         buf+=(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{key}\"\r\n\r\n{value}\r\n").encode()
-    buf+=(f"--{boundary}\r\nContent-Disposition: form-data; name=\"permit\"; filename=\"permit.jpg\"\r\n"
+    if photo: buf+=(f"--{boundary}\r\nContent-Disposition: form-data; name=\"permit\"; filename=\"permit.jpg\"\r\n"
           "Content-Type: image/jpeg\r\n\r\n").encode()+image+b"\r\n"
     buf+=f"--{boundary}--\r\n".encode()
     req=urllib.request.Request(BASE+"/api/v1/manpower"+path,data=buf,
@@ -728,13 +728,23 @@ api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"work
     "confirmedCode":"16385","workedUnderCompany":"API Work Ltd","reviewEngineerId":eng_id,"linesJson":json.dumps(missing_status)},sup_token,expected=400)
 route_options=api("GET",f"/groups/{api_group}/attendance-routing?teamId={api_team}",bearer=sup_token)
 assert "API Work Ltd" in route_options["companies"] and any(e["id"]==eng_id for e in route_options["engineers"])
+# A company by itself goes to Cytech, with no photo and no pending approval.
+single=[members[0],dict(members[1],present=False,regularHours=0,overtimeHours=0,hours=0)]
+direct=api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
+    "confirmedCode":"01234","workedUnderCompany":"API Work Ltd","workplace":"Plant B",
+    "linesJson":json.dumps(single)},sup_token,photo=False)
+assert direct["approvalStatus"]=="published" and direct["permitCode"]=="01234"
+saved=next(a for a in api("GET","/bootstrap",bearer=sup_token)["attendance"] if a["id"]==direct["id"])
+assert saved["workplace"]=="Plant B" and saved["reviewEngineerName"]=="Cytech" and not saved["permit"]["imagePath"]
+api("POST",f"/attendance/{direct['id']}/approve",bearer=eng_token,expected=403)
+assert next(e for e in api("GET",event_path,bearer=eng_token)["workEvents"] if e["id"]==event_id)["completedWorkerCount"]==1
 api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
-    "confirmedCode":"16385","linesJson":json.dumps(members)},sup_token,expected=400)
+    "linesJson":json.dumps(members)},sup_token,expected=400,photo=False)
 api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
     "confirmedCode":"16385","workedUnderCompany":"Unknown Company","reviewEngineerId":eng_id,"linesJson":json.dumps(members)},sup_token,expected=400)
 published=api_multipart("/attendance/publish",{
-    "groupId":api_group,"teamId":api_team,"workDate":DATE,"confirmedCode":"16385",
-    "linesJson":json.dumps(members),"workEventId":event_id,"workedUnderCompany":"API Work Ltd","reviewEngineerId":eng_id},sup_token)
+    "groupId":api_group,"teamId":api_team,"workDate":DATE,
+    "linesJson":json.dumps(members),"reviewEngineerId":eng_id},sup_token)
 assert next(e for e in api("GET",event_path,bearer=eng_token)["workEvents"] if e["id"]==event_id)["completedWorkerCount"]==0
 assert published["permitCode"]=="16385"
 api("POST",f"/attendance/{published['id']}/approve",bearer=sup_token,expected=403)
