@@ -3,6 +3,13 @@
    Server-side group permissions and Work Permit verification stay authoritative. */
 (() => {
   'use strict';
+  const recordFilters = document.querySelector('details.mm-ar-filters');
+  if (recordFilters) {
+    const smallScreen = window.matchMedia('(max-width: 820px)');
+    recordFilters.open = !smallScreen.matches;
+    smallScreen.addEventListener('change', event => { recordFilters.open = !event.matches; });
+  }
+
   const deleteReport = document.getElementById('mm-delete-report');
   if (deleteReport) {
     const deleteForm = deleteReport.querySelector('form');

@@ -384,6 +384,11 @@
 }
 
 /* Admin attendance history and individual report */
+@media(min-width:821px){
+  .mm-content details.mm-ar-filters[open]>summary{display:none}
+}
+.mm-ar-filters summary div{min-width:0}
+.mm-ar-filters summary span{margin:3px 0 0;color:#50687b;font-size:12px;font-weight:600}
 .mm-ar-list-heading,.mm-ar-header,.mm-ar-actions,.mm-ar-meta,.mm-ar-review,.mm-ar-pages{
   display:flex;align-items:center;gap:12px;flex-wrap:wrap
 }
@@ -393,6 +398,7 @@
 }
 .mm-ar-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:16px}
 .mm-ar-report{
+  scroll-margin:88px 0 110px;
   --ar-pad:18px;display:flex;flex-direction:column;position:relative;min-width:0;gap:13px;
   padding:var(--ar-pad) var(--ar-pad) 8px;border-radius:20px;border:1px solid #d9e4ed;
   color:#50687b;background:#fff;box-shadow:0 4px 14px rgba(14,49,77,.055);
@@ -453,7 +459,7 @@
 .mm-ar-members h3{font-size:16px;margin-bottom:12px}
 .mm-ar-members .mm-table-scroll{border-radius:12px;border:1px solid #dce5ed}
 .mm-ar-members table{margin:0;width:100%;min-width:0}
-.mm-ar-members th[scope="row"]{color:#15364d;background:transparent;font-weight:700}
+.mm-ar-members th[scope="row"]{white-space:normal;overflow-wrap:anywhere;color:#15364d;background:transparent;font-weight:700}
 .mm-ar-members :is(th,td):not(:first-child){white-space:nowrap;text-align:center}
 .mm-ar-members tbody tr:last-child :is(td,th){border-bottom:0}
 #mm-delete-report{width:min(440px,calc(100vw - 28px));padding:0}

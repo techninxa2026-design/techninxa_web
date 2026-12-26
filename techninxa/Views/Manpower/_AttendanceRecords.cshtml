@@ -18,7 +18,17 @@
     });
 }
 @if(detail == null) {
-    @await Html.PartialAsync("_AttendanceFilter",Model)
+    var group = Model.Groups.FirstOrDefault(g => g.Id == Model.SelectedGroupId)?.Name;
+    var dates = toDate == null || toDate == fromDate ? fromDate : $"{fromDate} – {toDate}";
+    var activeFilters = string.Join(" · ", new[] { group, Model.Search, dates }.Where(x => !string.IsNullOrWhiteSpace(x)));
+    <details class="mm-ar-filters" open>
+        <summary>
+            <div>Filters &amp; downloads
+                @if(activeFilters.Length > 0) { <span>@activeFilters</span> }
+            </div>
+        </summary>
+        @await Html.PartialAsync("_AttendanceFilter",Model)
+    </details>
     @if(reports.Count == 0) {
         <div class="mm-empty-state mm-empty-help">
             <b>No matching attendance records</b>
@@ -44,7 +54,7 @@
     var permit = string.IsNullOrWhiteSpace(a.PermitCode) ? "Photo only" : a.PermitCode;
     var cytech = ManpowerAttendanceRouting.IsCytech(a);
     var approved = approvals[a.Id].Any();
-    var label = $"{date} · {a.GroupName} · {team} · PTW {permit}";
+    var label = $"{date} · {a.GroupName} · {team} · PTW {permit} · {a.PublisherName} · {(a.IsSuperseded ? "Superseded" : "Current")}";
     <article class="mm-ar-report @(detail == null ? "mm-ar-card" : "mm-ar-full")">
         <div class="mm-ar-header">
             <time datetime="@a.WorkDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" aria-label="@date">
@@ -67,7 +77,7 @@
             }
             <span>Published by @a.PublisherName</span>
             @if(detail != null && (a.ReviewEngineerId.HasValue || cytech)) {
-                <span>Worked under <b>@string.Join(" · ", new[]{a.WorkedUnderCompany, a.ReviewEngineerName}.Where(x=>!string.IsNullOrWhiteSpace(x)))</b></span>
+                <span>Worked under <b>@string.Join(" · ", new[] { a.WorkedUnderCompany, a.ReviewEngineerName }.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase))</b></span>
             }
         </div>
         <div class="mm-ar-review">

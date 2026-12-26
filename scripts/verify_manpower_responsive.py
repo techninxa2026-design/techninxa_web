@@ -333,12 +333,23 @@ def verify_admin_journeys(page):
         assert not panel.is_visible()
         response=page.goto(BASE+"/manpower?tab=records")
         filters=page.locator('[data-mm-report-filter]')
+        tools=page.locator('.mm-ar-filters summary')
+        assert page.locator('.mm-ar-card').count()>1
+        page.screenshot(path=str(OUT/f"manpower-record-grid-{width}.png"))
+        if width==390:
+            assert not filters.is_visible() and tools.is_visible()
+            assert page.locator('.mm-ar-card').first.bounding_box()['y'] < 400
+            tools.click()
+        assert filters.is_visible()
         filters.locator('[name=groupId]').select_option(group)
         filters.locator('[name=fromDate]').fill(fixture['workDate'])
         filters.locator('[name=toDate]').fill(fixture['workDate'])
         filters.locator('button[formnovalidate]').click()
         assert page.locator('[data-mm-report-filter] [name=fromDate]').input_value()==fixture['workDate']
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+        if width==390:
+            assert fixture['workDate'] in tools.inner_text()
+            tools.click()
         with page.expect_download() as download:
             page.locator('[data-mm-report-filter] button[value=csv]').click()
         assert download.value.suggested_filename=='Cytech_Attendance_'+fixture['workDate']+'.csv'
@@ -347,6 +358,10 @@ def verify_admin_journeys(page):
         # The entire card is a native link, with a separate destructive action.
         card=page.locator('.mm-ar-card').filter(has_text='16385')
         assert card.count()==1 and not page.locator('.mm-ar-members').count()
+        if width==390:
+            tools.click()
+            assert not filters.is_visible()
+        page.evaluate("window.scrollTo(0,0)")
         page.screenshot(path=str(OUT/f"manpower-record-cards-{width}.png"),full_page=True)
         card.click(position={'x':60,'y':35})
         page.locator('.mm-ar-full').wait_for(state='visible')
@@ -358,6 +373,7 @@ def verify_admin_journeys(page):
         confirm=page.locator('#mm-delete-report')
         assert confirm.is_visible() and '16385' in confirm.inner_text()
         assert confirm.locator('button[type=button]').evaluate('e => e===document.activeElement')
+        page.screenshot(path=str(OUT/f"manpower-record-confirm-{width}.png"))
         confirm.locator('button[type=button]').click()
         assert not confirm.is_visible() and page.locator('.mm-ar-members').is_visible()
         page.locator('.mm-ar-back').click()
