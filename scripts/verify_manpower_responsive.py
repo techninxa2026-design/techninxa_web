@@ -205,6 +205,20 @@ def verify_admin_journeys(page):
 
         # One workspace panel at a time. Publishing opens a focused guided
         # dialog. Verify both permit paths without submitting payroll data.
+        page.locator('#mm-tab-workevents').click()
+        page.locator('[data-mm-edit-event]').first.click()
+        event_form=page.locator('[data-mm-workevent-form]')
+        assert event_form.locator('[name=title]').input_value()=='Cross-team PO review QA'
+        assert event_form.locator('[name=memberIds]:checked').count()==1
+        assert 'cross-review.pdf' in event_form.locator('[data-mm-existing-document]').inner_text()
+        event_form.locator('[name=requiredWorkerCount]').fill('20')
+        event_form.locator('[name=memberIds]:not(:checked)').first.check()
+        assert event_form.locator('button[type=submit]').is_enabled()
+        assert '2 assigned' in event_form.locator('output').inner_text()
+        page.once('dialog',lambda dialog: dialog.accept())
+        event_form.locator('[data-mm-cancel-edit]').click()
+        assert event_form.get_attribute('action').endswith('/create')
+        assert event_form.locator('[name=memberIds]:checked').count()==0
         page.locator('#mm-tab-attendance').click()
         assert page.locator('#mm-attendance').is_visible()
         assert not page.locator('#mm-people').is_visible()
@@ -247,9 +261,11 @@ def verify_admin_journeys(page):
             assert row.locator('[data-mm-status]').input_value()==('present' if row.get_attribute('data-mm-permanent')=='true' else '')
         panel.locator('[data-mm-wizard-step="1"] [data-mm-wizard-next]').click()
         assert panel.locator('[data-mm-wizard-step="1"]').is_visible()
-        for i in range(attendance_rows.count()):
-            row=attendance_rows.nth(i)
-            row.locator('[data-mm-status]').select_option('present' if i==0 else 'absent')
+        panel.locator('[data-mm-mark-absent]').click()
+        assert not panel.locator('[data-mm-mark-absent]').is_visible()
+        assert all(attendance_rows.nth(i).locator('[data-mm-status]').input_value()=='absent'
+                   for i in range(attendance_rows.count()))
+        attendance_rows.first.locator('[data-mm-status]').select_option('present')
         attendance_rows.first.locator('[data-mm-overtime]').fill('1')
         assert attendance_rows.first.locator('[data-mm-day]').input_value()=='1 day'
         assert '1h overtime' in panel.locator('#mm-crew-live-summary').inner_text()

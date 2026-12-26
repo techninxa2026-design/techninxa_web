@@ -6,7 +6,7 @@
 .mm-work-event-create summary::-webkit-details-marker{display:none}
 .mm-work-event-create[open] summary{margin-bottom:18px}
 .mm-work-event-form{display:grid;gap:15px}
-.mm-work-event-form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.mm-work-event-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .mm-work-event-form input,.mm-work-event-form textarea{max-width:100%;min-width:0}
 .mm-work-event-worker-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:9px}
 .mm-work-event-workers{border:0;margin:0;padding:0}
@@ -21,7 +21,13 @@
 .mm-work-event-worker small{color:#647a76;text-transform:capitalize;font-size:.7rem}
 .mm-work-event-upload{display:grid;gap:7px;padding:14px;border:1px dashed #8cb2a5;border-radius:14px;background:#f9fdfb}
 .mm-work-event-upload small,.mm-work-event-workers>small{font-size:.73rem;color:#60766f}
-.mm-work-event-feedback{font-size:.8rem;color:#b73b31;font-weight:700}
+.mm-work-event-feedback{font-size:.88rem;color:#425b55;font-weight:700}
+.mm-work-event-feedback.is-error{color:#ab3028}
+.mm-work-event-actions{display:flex;gap:10px;flex-wrap:wrap}
+.mm-work-event-form [hidden],.mm-attendance-wizard [data-mm-mark-absent][hidden]{display:none!important}
+.mm-work-event-form [data-mm-existing-document]{overflow-wrap:anywhere;color:#17614e}
+.mm-work-event-worker:has(input:checked){border-color:#17735d;background:#ecf9f2}
+.mm-work-event-form-grid>label{min-width:0}
 .mm-work-event-list{display:grid;gap:14px}
 .mm-work-event-card{padding:20px;border:1px solid #dce8e3;border-radius:18px;background:#fff;box-shadow:0 5px 19px #103b3510;display:grid;gap:14px}
 .mm-work-event-card:target{outline:2px solid #176a5c;outline-offset:2px}

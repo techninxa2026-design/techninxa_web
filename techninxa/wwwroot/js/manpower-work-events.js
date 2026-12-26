@@ -9,6 +9,17 @@
     const file=form.querySelector('[data-mm-document]');
     const output=form.querySelector('.mm-work-event-feedback');
     const submit=form.querySelector('button[type="submit"]');
+    const details=form.closest('details');
+    const summary=details.querySelector('summary');
+    const field=name=>form.elements.namedItem(name);
+    const target=field('requiredWorkerCount');
+    const cancel=form.querySelector('[data-mm-cancel-edit]');
+    const documentHint=form.querySelector('[data-mm-existing-document]');
+    const help=form.querySelector('#mm-work-event-date-hint');
+    const initial={action:form.action,heading:summary.textContent,submit:submit.textContent,help:help.textContent};
+    let editing=null;
+    let dirty=false;
+    form.addEventListener('input',()=>{dirty=true;});
     const validate=()=>{
       const startDate=start?.value;
       const endDate=end?.value;
@@ -25,14 +36,11 @@
       }
       const count=workers.filter(worker=>worker.checked).length;
       const selection=count>0;
-      const target=form.elements.namedItem('requiredWorkerCount');
-      if(target){
-        target.placeholder=count ? String(count) : 'Select workers below';
-        target.setCustomValidity(Number(target.value)>count?'Select more workers or reduce the target.':'');
-      }
       const valid=selection&&form.checkValidity();
-      if(output)output.textContent=!selection?'Select at least one Team worker.':
-        target?.validationMessage||end?.validationMessage||file?.validationMessage||count+' selected';
+      const issue=target.validationMessage||end.validationMessage||file.validationMessage;
+      output.classList.toggle('is-error',Boolean(issue));
+      output.textContent=issue || (!selection?'Select at least one team worker.':
+        count+' assigned · '+(target.value?'Target '+target.value:editing?'Target unchanged':'Target '+count+' by default'));
       if(submit)submit.disabled=!valid;
       return valid;
     };
@@ -44,8 +52,42 @@
       if(!validate()){
         event.preventDefault();
         (workers.find(w=>!w.checked) || start)?.focus();
-      }else if(submit){submit.disabled=true;submit.textContent='Publishing…';}
+      }else if(submit){submit.disabled=true;submit.textContent=editing?'Saving…':'Publishing…';}
     });
+    const showForm=button=>{
+      if(dirty&&!window.confirm('Discard your unsaved work event changes?'))return;
+      const previous=editing;
+      editing=button;
+      dirty=false;
+      form.reset();
+      cancel.hidden=!button;
+      const data=button?.dataset;
+      form.action=button?'/manpower/groups/work-events/'+data.mmEditEvent+'/edit':initial.action;
+      summary.textContent=button?'Edit work event':initial.heading;
+      submit.textContent=button?'Save changes & notify team':initial.submit;
+      help.textContent=button?'Adjust the target and crew separately. Leave the target blank to keep it unchanged. Reaching the target completes the event.':initial.help;
+      documentHint.hidden=!data?.document;
+      documentHint.textContent=data?.document?'Keeping '+data.document+' unless you choose a replacement.':'';
+      if(button){
+        field('title').value=data.title;
+        start.value=data.start;
+        end.value=data.end||'';
+        target.value=data.target||'';
+        field('version').value=data.version;
+        const assigned=new Set(data.members.split(','));
+        for(const worker of workers)worker.checked=assigned.has(worker.value);
+      }
+      details.open=Boolean(button);
+      validate();
+      if(button){
+        details.scrollIntoView({block:'start'});
+        field('title').focus({preventScroll:true});
+      }else previous?.focus();
+    };
+    for(const button of form.closest('.mm-work-event-panel').querySelectorAll('[data-mm-edit-event]')){
+      button.addEventListener('click',()=>showForm(button));
+    }
+    cancel.addEventListener('click',()=>showForm(null));
     validate();
   }
 })();

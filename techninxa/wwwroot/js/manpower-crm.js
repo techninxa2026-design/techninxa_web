@@ -183,6 +183,7 @@
   const crewSummary = form.querySelector('#mm-crew-live-summary');
   const reviewSummary = form.querySelector('#mm-review-summary');
   const rows = [...form.querySelectorAll('[data-mm-attendance-row]')];
+  const markAbsent = form.querySelector('[data-mm-mark-absent]');
   let currentStep = 0;
   const scanned = () => {
     const number = code.value.trim();
@@ -231,7 +232,6 @@ const crew = () => {
             }
 
             if (
-                extra.value === '' ||
                 !extra.checkValidity() ||
                 !Number.isFinite(o) ||
                 o < 0 ||
@@ -253,7 +253,10 @@ const crew = () => {
     };
     const updateSummary = () => {
         const totals = crew();
-
+        if (markAbsent) {
+            markAbsent.hidden = totals.unselected === 0;
+            markAbsent.textContent = 'Mark remaining absent (' + totals.unselected + ')';
+        }
         if (crewSummary) {
             crewSummary.textContent =
                 totals.present + ' working days · ' +
@@ -350,7 +353,7 @@ const crew = () => {
     steps[currentStep]?.querySelector('legend')?.focus({preventScroll: true});
   };
 
-  // Keep an absent worker's numeric field in the POST: the backend requires
+    const markUnselected = [];
     for (const row of rows) {
         const status = row.querySelector('[data-mm-status]');
         const regular = row.querySelector('[data-mm-regular]');
@@ -379,9 +382,14 @@ const crew = () => {
 
             reviewer.checked = false;
 
-            updateGates();
+            if (changedStatus) updateGates();
         };
 
+        markUnselected.push(() => {
+            if (status.value) return;
+            status.value = 'absent';
+            sync();
+        });
         status.addEventListener('change', () => sync(true));
 
         overtime.addEventListener('input', () => {
@@ -391,6 +399,10 @@ const crew = () => {
 
         sync();
     }
+    markAbsent?.addEventListener('click', () => {
+        markUnselected.forEach(mark => mark());
+        updateGates();
+    });
   form.querySelector('[name="workplace"]')?.addEventListener('input',()=>{reviewer.checked=false;updateGates();});
   date?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
 
@@ -440,7 +452,7 @@ const crew = () => {
       const totals = crew();
       if (!totals.valid) {
         const invalid = rows.flatMap(row=>[...row.querySelectorAll('select,input[type="number"]')])
-          .find(input => !input?.checkValidity() || input?.value === '');
+          .find(input => !input.checkValidity());
         invalid?.reportValidity();
         invalid?.focus();
         return;

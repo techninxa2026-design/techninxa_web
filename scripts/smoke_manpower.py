@@ -204,11 +204,12 @@ response,payload=request(sup[3],"/manpower/attendance/scan",(200,),[
     ("groupId",group_id),("teamId",home_team_id),(TOKEN,token(s))],
     [("permit","qa-permit.jpg","image/jpeg",image)])
 assert json.loads(payload)["code"]=="16385",payload
+assert 'name="attendance_'+eng_id.replace("-","")+'"' not in s
+assert s.count('data-mm-attendance-row')==2
 response,_=request(sup[3],"/manpower/attendance/publish",(302,),[
     ("groupId",group_id),("teamId",home_team_id),("workDate",DATE),("confirmedCode","16385"),("workedUnderCompany","QA Testing Ltd"),("reviewEngineerId",eng_id),
-    ("attendance_"+sup_id.replace("-",""),"present"),("regular_"+sup_id.replace("-",""),"8"),("overtime_"+sup_id.replace("-",""),"0"),
-    ("attendance_"+eng_id.replace("-",""),"present"),("regular_"+eng_id.replace("-",""),"8"),("overtime_"+eng_id.replace("-",""),"1"),
-    ("attendance_"+member_id.replace("-",""),"absent"),("regular_"+member_id.replace("-",""),"0"),("overtime_"+member_id.replace("-",""),"0"),(TOKEN,token(s))],
+    ("attendance_"+sup_id.replace("-",""),"present"),("regular_"+sup_id.replace("-",""),"8"),("overtime_"+sup_id.replace("-",""),"1"),
+    ("attendance_"+member_id.replace("-",""),"absent"),(TOKEN,token(s))],
     [("permit","qa-permit.jpg","image/jpeg",image)])
 records=get(admin,"/manpower?tab=records")
 assert "16385" in records and "QA Plant Alpha" in records
@@ -225,17 +226,16 @@ assert "ENGINEER APPROVED" in records and "QA Engineer" in records
 daily=get(admin,"/manpower/print/daily?date="+DATE)
 assert "16385" in daily and "mm-approved" in daily and "QA Engineer" in daily
 monthly=get(admin,"/manpower/print/monthly?month="+DATE[:7])
-assert "QA Supervisor" in monthly and "QA Engineer" in monthly
-assert "2,700.00" in monthly, "8h+9h at 300/hr expected 5,100 BDT gross"
+assert "QA Supervisor" in monthly and "QA Engineer — Worker breakdown" not in monthly
+assert "2,700.00" in monthly, "9h at 300/hr and one absent worker expected 2,700 BDT gross"
 assert "APPROVED" in monthly
 request(outsider[3],"/manpower/attendance/"+report_id.group(1)+"/permit",(403,))
 # A corrected report for the same group/date supersedes payroll and starts fresh approval.
 latest_page=get(sup[3],room_url)
 request(sup[3],"/manpower/attendance/publish",(302,),[
     ("groupId",group_id),("teamId",home_team_id),("workDate",DATE),("confirmedCode","16385"),("workedUnderCompany","QA Testing Ltd"),("reviewEngineerId",eng_id),
-    ("attendance_"+sup_id.replace("-",""),"present"),("regular_"+sup_id.replace("-",""),"8"),("overtime_"+sup_id.replace("-",""),"0"),
-    ("attendance_"+eng_id.replace("-",""),"present"),("regular_"+eng_id.replace("-",""),"8"),("overtime_"+eng_id.replace("-",""),"0"),
-    ("attendance_"+member_id.replace("-",""),"absent"),("regular_"+member_id.replace("-",""),"0"),("overtime_"+member_id.replace("-",""),"0"),(TOKEN,token(latest_page))],
+    ("attendance_"+sup_id.replace("-",""),"absent"),("overtime_"+sup_id.replace("-",""),"1"),
+    ("attendance_"+member_id.replace("-",""),"present"),("overtime_"+member_id.replace("-",""),""),(TOKEN,token(latest_page))],
     [("permit","qa-permit.jpg","image/jpeg",image)])
 records=get(admin,"/manpower?tab=records")
 assert "Superseded" in records
@@ -538,8 +538,10 @@ assert any(u["username"]==eng[2] and u["requestedRole"]=="engineer" for u in use
 assert any(u["username"]==outsider[2] and u["requestedRole"]=="member" for u in users)
 assert any(g["id"]==group_id for g in api("GET","/bootstrap",bearer=admin_token)["groups"])
 # API write coverage: every operation persists in the same SQL database as MVC.
+paid_id=api("POST","/workers",{"name":"PO Worker","username":"po_worker_"+random,
+    "password":"StrongPassword123!","hourlyRate":300,"requestedRole":"member"},bearer=admin_token)["id"]
 api_team=api("POST","/teams",{"name":"API integration crew","description":"API test",
-    "memberIds":[sup_id,eng_id]},bearer=admin_token)["id"]
+    "memberIds":[sup_id,eng_id,paid_id]},bearer=admin_token)["id"]
 api_group=api("POST","/groups",{"name":"API test deployment","description":"Android/web shared"},
     bearer=admin_token)["id"]
 api("PUT",f"/groups/{api_group}/assignments",{"members":[
@@ -557,7 +559,7 @@ api("PUT",f"/groups/{api_group}/teams",{"teams":[
 linked_group=next(g for g in api("GET","/bootstrap",bearer=admin_token)["groups"]
     if g["id"]==api_group)
 assert linked_group["teamAssignments"]==[{"teamId":api_team,"role":"auto","assignedOn":DATE}]
-assert {r["role"] for r in linked_group["members"]}=={"supervisor","engineer"}
+assert {r["role"] for r in linked_group["members"]}=={"supervisor","engineer","member"}
 assert any(g["id"]==api_group and len(g["teamAssignments"])==1 for g in
     api("GET","/bootstrap",bearer=sup_token)["groups"]), "Workers see only Teams they belong to"
 api("PUT",f"/groups/{api_group}/assignments",{"members":[]},
@@ -570,7 +572,7 @@ api("PUT",f"/groups/{api_group}/teams",{"teams":[
     {"teamId":api_team,"role":"auto","assignedOn":DATE}
 ]},bearer=sup_token,expected=403)
 
-assert any(g["id"]==api_group and len(g["members"])==2 for g in
+assert any(g["id"]==api_group and len(g["members"])==3 for g in
     api("GET","/bootstrap",bearer=admin_token)["groups"])
 assert any(g["id"]==api_group for g in api("GET","/bootstrap",bearer=sup_token)["groups"])
 assert any(t["id"]==api_team for t in api("GET","/bootstrap",bearer=sup_token)["teams"])
@@ -599,19 +601,19 @@ event_url="/manpower?tab=groups&groupId="+api_group+"&teamId="+api_team
 event_form=get(admin,event_url)
 request(admin,"/manpower/groups/work-events/create",(302,),[
     ("groupId",api_group),("teamId",api_team),
-    ("title","Safety commissioning"),("requiredWorkerCount","2"),("description","Verify control cabinet"),
+    ("title","Safety commissioning"),("requiredWorkerCount","20"),
     ("startDate",DATE),("endDate",DAY1),
-    ("memberIds",sup_id),("memberIds",eng_id),
+    ("memberIds",sup_id),("memberIds",paid_id),
     (TOKEN,token(event_form))
 ],files=[("document","test-work.pdf","application/pdf",
          b"%PDF-1.7\\n1 0 obj<<>>endobj\\n%%EOF")])
 events=api("GET",event_path,bearer=eng_token)["workEvents"]
 created_work=next(e for e in events if e["title"]=="Safety commissioning")
 event_id=created_work["id"]
-assert set(created_work["memberIds"])=={sup_id,eng_id}
+assert set(created_work["memberIds"])=={sup_id,paid_id}
 assert created_work["documentName"]=="test-work.pdf"
 assert created_work["hasDocument"] is True
-assert created_work["requiredWorkerCount"]==2 and created_work["completedWorkerCount"]==0 and not created_work["endedAt"]
+assert created_work["requiredWorkerCount"]==20 and created_work["completedWorkerCount"]==0 and not created_work["endedAt"]
 assert not created_work["description"]
 summary=next(e for e in api("GET",event_path,bearer=sup_token)["workEvents"] if e["id"]==event_id)
 assert summary["title"]=="Safety commissioning" and summary["startDate"]==DATE
@@ -631,6 +633,15 @@ with urllib.request.urlopen(req,timeout=30) as result:
 api("GET",event_path,bearer=outsider_token,expected=403)
 api("POST",event_path+"/"+event_id+"/end",bearer=eng_token,expected=403)
 api("POST",event_path+"/"+event_id+"/end",bearer=sup_token,expected=403)
+edit_url="/manpower/groups/work-events/"+event_id+"/edit"
+edit_fields=[("groupId",api_group),("teamId",api_team),("title","Safety commissioning phase 2"),
+    ("requiredWorkerCount","20"),("startDate",DATE),("memberIds",sup_id),("version",created_work["version"])]
+request(sup[3],edit_url,(403,),edit_fields+[(TOKEN,token(get(sup[3],event_url)))])
+request(admin,edit_url,(302,),edit_fields+[(TOKEN,token(get(admin,event_url)))])
+edited=next(e for e in api("GET",event_path,bearer=admin_token)["workEvents"] if e["id"]==event_id)
+assert edited["title"]=="Safety commissioning phase 2" and edited["memberIds"]==[sup_id],edited
+assert edited["version"]!=created_work["version"] and edited["documentName"]=="test-work.pdf"
+assert edited["requiredWorkerCount"]==20 and edited["endDate"] is None
 
 notice=api("POST","/notices",{"company":"API Work Ltd","location":"Plant 7",
     "date":DAY1,"reportingTime":"08:30","instructions":"Safety check",
@@ -717,11 +728,21 @@ def api_multipart(path,fields,token_,expected=200,photo=True):
     assert res.status==expected,(path,res.status,expected,body[:300])
     return json.loads(body) if body else {}
 
+edit_path=event_path+"/"+event_id+"/edit"
+patch={"title":"Safety commissioning","startDate":DATE,"endDate":DAY1,"version":edited["version"],
+       "requiredWorkerCount":2,"memberIdsJson":json.dumps([sup_id,paid_id])}
+api_multipart(edit_path,patch,eng_token,expected=403,photo=False)
+api_multipart(edit_path,dict(patch,version=created_work["version"]),admin_token,expected=409,photo=False)
+api_multipart(edit_path,dict(patch,requiredWorkerCount=0),admin_token,expected=400,photo=False)
+assert api_multipart(edit_path,patch,admin_token,photo=False)["id"]==event_id
+updated=next(e for e in api("GET",event_path,bearer=eng_token)["workEvents"] if e["id"]==event_id)
+assert updated["requiredWorkerCount"]==2 and set(updated["memberIds"])=={sup_id,paid_id}
+assert updated["documentName"]=="test-work.pdf" and updated["endDate"]==DAY1
 scan=api_multipart("/attendance/scan",{"groupId":api_group,"teamId":api_team},sup_token)
 assert scan["code"]=="16385"
 members=[
     {"personId":sup_id,"present":True,"hours":8,"regularHours":8,"overtimeHours":0},
-    {"personId":eng_id,"present":True,"hours":9,"regularHours":8,"overtimeHours":1}
+    {"personId":paid_id,"present":True,"hours":9,"regularHours":8,"overtimeHours":1}
 ]
 invalid=[dict(members[0],regularHours=7,overtimeHours=1),members[1]]
 api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
@@ -731,10 +752,18 @@ api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"work
     "confirmedCode":"16385","workedUnderCompany":"API Work Ltd","reviewEngineerId":eng_id,"linesJson":json.dumps(missing_status)},sup_token,expected=400)
 route_options=api("GET",f"/groups/{api_group}/attendance-routing?teamId={api_team}",bearer=sup_token)
 assert "API Work Ltd" in route_options["companies"] and any(e["id"]==eng_id for e in route_options["engineers"])
+assert set(route_options["workerIds"])=={sup_id,paid_id}
+all_absent=[{"personId":sup_id,"present":False},{"personId":paid_id,"present":False,"hours":9,"overtimeHours":1}]
+absent_post={"groupId":api_group,"teamId":api_team,"workDate":DATE,"confirmedCode":"12345",
+    "linesJson":json.dumps(all_absent)}
+api_multipart("/attendance/publish",dict(absent_post,linesJson=json.dumps(all_absent+[{"personId":eng_id,"present":True}])),sup_token,expected=400,photo=False)
+absent_report=api_multipart("/attendance/publish",absent_post,sup_token,photo=False)
+empty=next(a for a in api("GET","/bootstrap",bearer=sup_token)["attendance"] if a["id"]==absent_report["id"])
+assert empty["hours"]=={sup_id:0,paid_id:0} and not any(empty["present"].values())
 second_po=api_multipart(event_path,{"title":"Second matching PO","startDate":DATE,
-    "memberIdsJson":json.dumps([sup_id,eng_id])},admin_token,photo=False)["id"]
+    "memberIdsJson":json.dumps([sup_id,paid_id])},admin_token,photo=False)["id"]
 # A company by itself goes to Cytech, with no photo and no pending approval.
-single=[members[0],dict(members[1],present=False,regularHours=0,overtimeHours=0,hours=0)]
+single=[members[0],{"personId":paid_id,"present":False}]
 api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
     "confirmedCode":"01234","workplace":"Plant B","linesJson":json.dumps(single)},sup_token,expected=403,photo=False)
 direct=api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
@@ -743,6 +772,7 @@ direct=api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_tea
 assert direct["approvalStatus"]=="published" and direct["permitCode"]=="01234"
 saved=next(a for a in api("GET","/bootstrap",bearer=admin_token)["attendance"] if a["id"]==direct["id"])
 assert saved["workplace"]=="Plant B" and saved["reviewEngineerName"]=="Cytech" and not saved["permit"]["imagePath"]
+assert saved["hours"]=={sup_id:8,paid_id:0} and saved["present"]=={sup_id:True,paid_id:False}
 api("POST",f"/attendance/{direct['id']}/approve",bearer=eng_token,expected=403)
 assert next(e for e in api("GET",event_path,bearer=eng_token)["workEvents"] if e["id"]==event_id)["completedWorkerCount"]==1
 api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
@@ -760,6 +790,7 @@ approval=api("POST",f"/attendance/{published['id']}/approve",bearer=eng_token)
 assert approval["engineerName"]=="QA Engineer"
 finished=next(e for e in api("GET",event_path,bearer=eng_token)["workEvents"] if e["id"]==event_id)
 assert finished["completedWorkerCount"]==2 and finished["endedAt"],finished
+api_multipart(edit_path,dict(patch,version=finished["version"]),admin_token,expected=400,photo=False)
 overlap=next(e for e in api("GET",event_path,bearer=eng_token)["workEvents"] if e["id"]==second_po)
 assert overlap["completedWorkerCount"]==2 and overlap["endedAt"],overlap
 api("DELETE",f"/groups/{api_group}/teams/{api_team}/activity/workevent/{event_id}",
@@ -786,7 +817,7 @@ api("POST",f"/users/{api_new}/assign",{
 },bearer=admin_token,expected=409)
 api("POST","/teams",{
     "id":api_team,"name":"API integration crew","description":"API test",
-    "memberIds":[sup_id,eng_id,api_new]
+    "memberIds":[sup_id,eng_id,paid_id,api_new]
 },bearer=admin_token)
 assigned_boot=api("GET","/bootstrap",bearer=new_token)
 assert any(g["id"]==api_group and any(m["personId"]==api_new and
@@ -834,8 +865,10 @@ request(admin,"/manpower/users/delete",(302,),{
 html=get(admin,"/manpower?tab=users")
 assert eng[2] not in html
 api("GET","/auth/me",bearer=eng_token,expected=401)
+request(admin,"/manpower/users/delete",(302,),{
+    "id":member_id,"confirmation":member[2],TOKEN:token(html)})
 archived_payroll=get(admin,"/manpower/print/monthly?month="+DATE[:7])
-assert "QA Engineer" in archived_payroll, "Permanently deleted accounts must retain payroll history."
+assert "QA Member" in archived_payroll, "Permanently deleted workers must retain payroll history."
 assert "QA Engineer" in get(admin,"/manpower?tab=records"), "Historical attendance must survive account deletion."
 # When Admin explicitly deletes the Group, its records must actually leave SQL.
 group_delete_html=get(admin,"/manpower?tab=groups&groupId="+group_id)
