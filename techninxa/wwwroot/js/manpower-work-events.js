@@ -23,14 +23,20 @@
         file.setCustomValidity(f&&(f.size>5*1024*1024||!accepted.test(f.name))
           ? 'Document must be PDF, Word, TXT, JPG or PNG, maximum 5 MB.' : '');
       }
-      const selection=workers.some(worker=>worker.checked);
+      const count=workers.filter(worker=>worker.checked).length;
+      const selection=count>0;
+      const target=form.elements.namedItem('requiredWorkerCount');
+      if(target){
+        target.placeholder=count ? String(count) : 'Select workers below';
+        target.setCustomValidity(Number(target.value)>count?'Select more workers or reduce the target.':'');
+      }
       const valid=selection&&form.checkValidity();
       if(output)output.textContent=!selection?'Select at least one Team worker.':
-        end?.validationMessage||file?.validationMessage||'';
+        target?.validationMessage||end?.validationMessage||file?.validationMessage||count+' selected';
       if(submit)submit.disabled=!valid;
       return valid;
     };
-    for(const input of [start,end,file,...workers]){
+    for(const input of form.querySelectorAll('input')){
       input?.addEventListener('change',validate);
       input?.addEventListener('input',validate);
     }

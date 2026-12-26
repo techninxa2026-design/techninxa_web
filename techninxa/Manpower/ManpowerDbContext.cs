@@ -79,6 +79,8 @@ public sealed class MmEvent {
 }
 [Table("MmAttendance")]
 public sealed class MmAttendance {
+    public bool AutoCreditWorkEvents { get; set; }
+    [MaxLength(250)] public string? Workplace { get; set; }
     [Key] public Guid Id { get; set; } = Guid.NewGuid();
     public Guid GroupId { get; set; }
     public Guid? TeamId { get; set; }

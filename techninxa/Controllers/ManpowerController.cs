@@ -832,6 +832,7 @@ public sealed partial class ManpowerController : Controller
     Guid? workEventId,
     string? workedUnderCompany,
     Guid? reviewEngineerId,
+    string? workplace,
     CancellationToken cancellationToken)
     {
         if (!TeamSupervisor(groupId, teamId))
@@ -863,6 +864,8 @@ public sealed partial class ManpowerController : Controller
             return BadRequest(
                 "Assign group members before publishing attendance.");
 
+        if(!Admin && !string.IsNullOrWhiteSpace(workplace))return Denied();
+        if(workplace?.Length>250)return BadRequest("Workplace must be at most 250 characters.");
         bool hasPhoto = permit != null && permit.Length > 0;
         bool hasCode = !string.IsNullOrWhiteSpace(confirmedCode);
 
@@ -959,42 +962,12 @@ public sealed partial class ManpowerController : Controller
                     UserId,
                     cancellationToken);
 
-            string companyName = "Cytech";
-
-            if (!string.IsNullOrWhiteSpace(workedUnderCompany))
-            {
-                var selectedCompany =
-                    options.Companies.FirstOrDefault(c =>
-                        string.Equals(
-                            c,
-                            workedUnderCompany.Trim(),
-                            StringComparison.OrdinalIgnoreCase));
-
-                if (selectedCompany == null)
-                    return BadRequest(
-                        "The selected company is no longer available.");
-
-                companyName = selectedCompany;
-            }
-
-            AttendanceEngineerOption? selectedEngineer = null;
-
-            if (reviewEngineerId.HasValue)
-            {
-                selectedEngineer =
-                    options.Engineers.FirstOrDefault(e =>
-                        e.Id == reviewEngineerId.Value);
-
-                if (selectedEngineer == null)
-                    return BadRequest(
-                        "The selected engineer is no longer available.");
-            }
-
-            bool requiresEngineerApproval =
-                selectedEngineer != null;
-
-            string reportOwner =
-                selectedEngineer?.Name ?? "Cytech";
+            var route = ManpowerAttendanceRouting.Resolve(options, workedUnderCompany, reviewEngineerId);
+            if (route == null)
+                return BadRequest("The selected company or engineer is no longer available.");
+            var (companyName, selectedEngineer) = route.Value;
+            bool requiresEngineerApproval = selectedEngineer != null;
+            string reportOwner = selectedEngineer?.Name ?? "Cytech";
 
             // Work Event remains optional.
 
@@ -1037,6 +1010,8 @@ public sealed partial class ManpowerController : Controller
                 WorkEventId = workEventId,
 
                 WorkedUnderCompany = companyName,
+                Workplace = workplace?.Trim(),
+                AutoCreditWorkEvents = !workEventId.HasValue,
 
                 ReviewEngineerId = selectedEngineer?.Id,
                 ReviewEngineerName = reportOwner,
@@ -1126,7 +1101,7 @@ public sealed partial class ManpowerController : Controller
                     ActorName,
                     [selectedEngineer.Id],
                     groupId,
-                    cancellationToken);
+                    cancellationToken, teamId);
             }
 
             // Notify Admin in both cases.
@@ -1152,6 +1127,8 @@ public sealed partial class ManpowerController : Controller
                 teamId);
 
             await db.SaveChangesAsync(cancellationToken);
+            if (!requiresEngineerApproval)
+                await workEventService.TryAutoCompleteAsync(report, UserId, ActorName, cancellationToken);
 
             await transaction.CommitAsync(cancellationToken);
 

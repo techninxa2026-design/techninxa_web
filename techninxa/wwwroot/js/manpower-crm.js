@@ -184,31 +184,11 @@
   const reviewSummary = form.querySelector('#mm-review-summary');
   const rows = [...form.querySelectorAll('[data-mm-attendance-row]')];
   let currentStep = 0;
-    const scanned = () => {
-    const form = document.querySelector(
-        'input[name="confirmedCode"]'
-    )?.closest('form');
-
-    const permitFile = form?.querySelector(
-        'input[name="permit"]'
-    );
-
-    const permitCode = form?.querySelector(
-        'input[name="confirmedCode"]'
-    );
-
-    const workDate = form?.querySelector(
-        'input[name="workDate"]'
-    );
-
-    const hasPhoto = Boolean(permitFile?.files?.length);
-    const hasText = Boolean(permitCode?.value?.trim());
-    const validDate = Boolean(
-        workDate?.value && workDate.checkValidity()
-    );
-
-    return validDate && (hasPhoto || hasText);
-};
+  const scanned = () => {
+    const number = code.value.trim();
+    return date.value && date.checkValidity() && code.checkValidity() &&
+      (number.length === 5 || file.files.length > 0);
+  };
 const crew = () => {
         let present = 0;
         let absent = 0;
@@ -303,15 +283,16 @@ const crew = () => {
                     'Permit photo',
                     file?.files?.length ? 'Attached' : 'Not attached'
                 ],
+                ['Workplace',form.querySelector('[name="workplace"]')?.value.trim() || '—'],
                 [
                     'Company',
-                    company?.value || 'Not selected'
+                    company?.value || 'Cytech'
                 ],
                 [
-                    'Engineer',
+                    'Report goes to',
                     engineer?.value
                         ? engineer.selectedOptions[0]?.textContent?.trim()
-                        : 'No engineer selected'
+                        : 'Cytech · no approval needed'
                 ],
                 [
                     'Present workers',
@@ -382,7 +363,7 @@ const crew = () => {
             regular.value = present ? '8' : '0';
 
             if (day) {
-                day.value = present ? '1 Day' : '0 Days';
+                day.value = present ? '1 day' : status.value ? '0 days' : '—';
             }
 
             overtime.readOnly = !present;
@@ -410,6 +391,7 @@ const crew = () => {
 
         sync();
     }
+  form.querySelector('[name="workplace"]')?.addEventListener('input',()=>{reviewer.checked=false;updateGates();});
   date?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
 
   for(const select of [company,engineer])select?.addEventListener('change',()=>{reviewer.checked=false;updateGates();});
@@ -491,7 +473,7 @@ const crew = () => {
       return;
     }
     finalButton.disabled = true;
-    finalButton.textContent = 'Publishing verified record…';
+    finalButton.textContent = 'Publishing attendance…';
   });
   updateGates();
 })();

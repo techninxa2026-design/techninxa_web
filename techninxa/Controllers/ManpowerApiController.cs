@@ -289,17 +289,17 @@ public sealed partial class ManpowerApiController : ControllerBase
             var approvalsFor=approvals.Where(x=>x.AttendanceId==a.Id).ToList();
             return new {
                 id=a.Id.ToString(),groupId=a.GroupId.ToString(),teamId=a.TeamId?.ToString(),groupName=a.GroupName,
-                workEventId=a.WorkEventId?.ToString(),workedUnderCompany=a.WorkedUnderCompany,reviewEngineerId=a.ReviewEngineerId?.ToString(),reviewEngineerName=a.ReviewEngineerName,date=Day(a.WorkDate),authorId=a.PublishedById?.ToString()??"",publisherName=a.PublisherName,
+                workplace=a.Workplace,workEventId=a.WorkEventId?.ToString(),workedUnderCompany=a.WorkedUnderCompany,reviewEngineerId=a.ReviewEngineerId?.ToString(),reviewEngineerName=a.ReviewEngineerName,date=Day(a.WorkDate),authorId=a.PublishedById?.ToString()??"",publisherName=a.PublisherName,
                 teamName=a.TeamId.HasValue?reportTeamNames.GetValueOrDefault(a.TeamId.Value,"Former Team"):"Group",
                 memberNames=entries.ToDictionary(l=>l.PersonId.ToString(),l=>l.PersonName),
-                assignedEngineerIds=assignments.Where(x=>x.GroupId==a.GroupId&&x.Role=="engineer"&&(a.ReviewEngineerId==null||x.PersonId==a.ReviewEngineerId))
+                assignedEngineerIds=assignments.Where(x=>!ManpowerAttendanceRouting.IsCytech(a)&&x.GroupId==a.GroupId&&x.Role=="engineer"&&(a.ReviewEngineerId==null||x.PersonId==a.ReviewEngineerId))
                     .Select(x=>x.PersonId.ToString()).Distinct().ToArray(),
                 createdAt=Iso(a.PublishedAtUtc),isSuperseded=a.IsSuperseded,
                 present=entries.ToDictionary(l=>l.PersonId.ToString(),l=>l.Present),
                 hours=entries.ToDictionary(l=>l.PersonId.ToString(),l=>(double)l.Hours),
                 rateSnapshot=entries.ToDictionary(l=>l.PersonId.ToString(),l=>admin?l.RateSnapshot:null),
                 otMultiplier=(double)a.OvertimeMultiplier,
-                permit=new {code=a.PermitCode,imagePath=$"/api/v1/manpower/attendance/{a.Id}/permit",
+                permit=new {code=a.PermitCode,imagePath=string.IsNullOrEmpty(a.PermitPhotoPath)?"":$"/api/v1/manpower/attendance/{a.Id}/permit",
                     scannedAt=Iso(a.ScannedAtUtc)},
                 approvals=approvalsFor.ToDictionary(x=>x.EngineerId.ToString(),
                     x=>new{engineerId=x.EngineerId.ToString(),engineerName=x.EngineerName,
@@ -1037,12 +1037,14 @@ public sealed partial class ManpowerApiController : ControllerBase
     public async Task<IActionResult> PublishAttendance(
         [FromForm] Guid groupId,[FromForm] Guid? teamId,[FromForm] DateTime workDate,
         [FromForm] string? confirmedCode,[FromForm] string? linesJson,
-        [FromForm] IFormFile? permit,[FromForm] Guid? workEventId,[FromForm] string? workedUnderCompany,[FromForm] Guid? reviewEngineerId,CancellationToken ct)
+        [FromForm] IFormFile? permit,[FromForm] Guid? workEventId,[FromForm] string? workedUnderCompany,[FromForm] Guid? reviewEngineerId,[FromForm] string? workplace,CancellationToken ct)
     {
         var actor=await Current(ct);if(actor==null)return Unauthorized();
         if(!TeamSupervisor(actor,groupId,teamId))return Forbid();
         if(workDate==default||workDate.Date>DateTime.Today.AddDays(14))
             return BadRequest(new{error="Invalid work date."});
+        if(!actor.IsManpowerAdmin && !string.IsNullOrWhiteSpace(workplace))return Forbid();
+        if(workplace?.Length>250)return BadRequest(new{error="Workplace must be at most 250 characters."});
         if (string.IsNullOrWhiteSpace(linesJson))
         {
             return BadRequest(new
@@ -1073,7 +1075,7 @@ public sealed partial class ManpowerApiController : ControllerBase
                 valid=ManpowerAttendanceHours.TryTotal(present,line.RegularHours??-1,line.OvertimeHours??-1,out total);
                 valid=valid&&(!line.Hours.HasValue||line.Hours.Value==total);
             }else valid=ManpowerAttendanceHours.TryLegacyTotal(present,line.Hours??-1,out total);
-            if(!valid)return BadRequest(new{error="Select each worker. Regular hours 0–8; overtime 0–16 after 8 regular hours; absent workers have zero hours."});
+            if(!valid || (present && total<8m))return BadRequest(new{error="Present means one working day plus 0–16 overtime hours. Absent workers have zero hours."});
             totals.Add(line.PersonId,total);
         }
         var group=await db.Groups.AsNoTracking().SingleOrDefaultAsync(g=>g.Id==groupId&&!g.IsArchived,ct);
@@ -1085,30 +1087,33 @@ public sealed partial class ManpowerApiController : ControllerBase
         var people=await db.People.AsNoTracking().Where(p=>personIds.Contains(p.Id)&&p.IsActive)
             .ToDictionaryAsync(p=>p.Id,ct);
         if(people.Count!=personIds.Count)return BadRequest(new{error="Team includes inactive workers."});
-        var route=ManpowerAttendanceRouting.Resolve(await ManpowerAttendanceRouting.OptionsAsync(db,groupId,teamId,actor.Id,ct),workedUnderCompany,reviewEngineerId);
-        if(route==null)return BadRequest(new{error="Choose an existing company and an assigned group engineer under Worked Under."});
+        var code=confirmedCode?.Trim();
+        if(!string.IsNullOrEmpty(code) && !System.Text.RegularExpressions.Regex.IsMatch(code,@"^[0-9]{5}$"))
+            return BadRequest(new{error="Enter a five-digit permit number."});
         ManpowerPermitReader.Scan? scan=null;
+        var committed=false;
         try{
-            scan=await reader.ReadAndStoreAsync(permit,ct);
-            if(scan.Code!=confirmedCode?.Trim()){
-                reader.Remove(scan.PrivateFileName);
-                return BadRequest(new{error="The confirmed five-digit code does not match OCR."});
+            if(permit is {Length: >0}){
+                try { scan=await reader.ReadAndStoreAsync(permit,ct); }
+                catch(InvalidOperationException error){return BadRequest(new{error=error.Message});}
+                if(!string.IsNullOrEmpty(code)&&scan.Code!=code)
+                    return BadRequest(new{error="The permit number does not match the photo."});
+            }else{
+                scan=new ManpowerPermitReader.Scan(code!,"",DateTime.UtcNow);
             }
             await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
-            route=ManpowerAttendanceRouting.Resolve(await ManpowerAttendanceRouting.OptionsAsync(db,groupId,teamId,actor.Id,ct),workedUnderCompany,reviewEngineerId);
+            var route=ManpowerAttendanceRouting.Resolve(await ManpowerAttendanceRouting.OptionsAsync(db,groupId,teamId,actor.Id,ct),workedUnderCompany,reviewEngineerId);
             if(route==null){
-                reader.Remove(scan.PrivateFileName);
                 return BadRequest(new{error="The selected company or engineer is no longer available."});
             }
             if(workEventId is Guid eventId&&!await workEventService.IsValidAttendanceEventAsync(eventId,groupId,teamId,workDate,ct)){
-                reader.Remove(scan.PrivateFileName);
                 return BadRequest(new{error="Choose an active Work Event in this Team on the attendance date."});
             }
             var previous=await db.Attendance.Where(a=>a.GroupId==groupId&&a.TeamId==teamId&&a.WorkDate==workDate.Date&&!a.IsSuperseded)
                 .ToListAsync(ct);
             foreach(var old in previous)old.IsSuperseded=true;
             var setting=await db.Settings.FindAsync([1],ct);
-            var record=new MmAttendance{GroupId=groupId,TeamId=teamId,WorkEventId=workEventId,WorkedUnderCompany=route.Value.Company,ReviewEngineerId=route.Value.Engineer.Id,ReviewEngineerName=route.Value.Engineer.Name,GroupName=group.Name,PublishedById=actor.Id,
+            var record=new MmAttendance{GroupId=groupId,TeamId=teamId,WorkEventId=workEventId,Workplace=workplace?.Trim(),AutoCreditWorkEvents=!workEventId.HasValue,WorkedUnderCompany=route.Value.Company,ReviewEngineerId=route.Value.Engineer?.Id,ReviewEngineerName=route.Value.Engineer?.Name??"Cytech",GroupName=group.Name,PublishedById=actor.Id,
                 PublisherName=actor.Name,WorkDate=workDate.Date,PermitCode=scan.Code,
                 PermitPhotoPath=scan.PrivateFileName,ScannedAtUtc=scan.ScannedAtUtc,
                 OvertimeMultiplier=setting?.OvertimeMultiplier??1m};
@@ -1121,20 +1126,25 @@ public sealed partial class ManpowerApiController : ControllerBase
             }
             db.Events.Add(new MmEvent{GroupId=groupId,TeamId=teamId,AuthorId=actor.Id,Kind="attendance",
                 ReferenceId=record.Id,Text="Official attendance published - PTW "+scan.Code});
-            await notifications.EnqueueSystemEventAsync("Attendance review required",
+            if(record.ReviewEngineerId is Guid reviewer)
+                await notifications.EnqueueSystemEventAsync("Attendance review required",
                 $"Attendance for {record.WorkedUnderCompany} on {workDate:dd MMM yyyy} is waiting for your engineer review.",
-                "operations","important",actor.Id,actor.Name,[route.Value.Engineer.Id],groupId,ct);
-            await notifications.EnqueueForAdminsAsync("Attendance published for review",
+                "operations","important",actor.Id,actor.Name,[reviewer],groupId,ct,teamId);
+            await notifications.EnqueueForAdminsAsync(record.ReviewEngineerId.HasValue?"Attendance published for review":"Attendance published under Cytech",
                 $"{actor.Name} submitted attendance for {record.WorkedUnderCompany} to {record.ReviewEngineerName}.",
                 "operations","important",actor.Id,actor.Name,groupId,ct,teamId);
             await db.SaveChangesAsync(ct);
+            if(!record.ReviewEngineerId.HasValue)
+                await workEventService.TryAutoCompleteAsync(record,actor.Id,actor.Name,ct);
             await tx.CommitAsync(ct);
+            committed=true;
             return Ok(new{id=record.Id.ToString(),permitCode=record.PermitCode,
-                approvalStatus="pending",message="Attendance published to SQL Server."});
+                approvalStatus=record.ReviewEngineerId.HasValue?"pending":"published",message=$"Attendance published under {record.ReviewEngineerName}."});
         }catch(Exception ex) when(ex is InvalidOperationException or DbUpdateException or IOException){
-            if(scan!=null)reader.Remove(scan.PrivateFileName);
             logger.LogWarning(ex,"Manpower API attendance publish failed");
             return BadRequest(new{error="Attendance publication failed. Check the permit and assigned workers."});
+        }finally{
+            if(!committed && scan!=null && !string.IsNullOrEmpty(scan.PrivateFileName))reader.Remove(scan.PrivateFileName);
         }
     }
     [HttpPost("attendance/{id:guid}/approve")]

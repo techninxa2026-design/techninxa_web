@@ -70,7 +70,8 @@
     setInterval(updateConversation,12000);
   }
   const form=document.getElementById('mm-attendance-form');
-  if (!form)return;
+  // The three-step editor owns its own validation and accepts typed permits.
+  if (!form || form.classList.contains('mm-attendance-wizard'))return;
   const file=document.getElementById('mm-permit-file');
   const scanButton=document.getElementById('mm-scan-button');
   const output=document.getElementById('mm-ocr-result');
