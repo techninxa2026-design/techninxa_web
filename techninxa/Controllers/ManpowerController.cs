@@ -150,12 +150,13 @@ public sealed partial class ManpowerController : Controller
         string? q=null,string? month=null,bool archived=false,Guid? editItem=null,string? inventorySearch=null,
         Guid? supplierId=null,string? supplierSearch=null,string? supplierStockFilter=null,
         string? supplierProductSearch=null,string? supplierProductFilter=null,Guid? teamId=null,
-        DateTime? fromDate=null,DateTime? toDate=null) {
+        DateTime? fromDate=null,DateTime? toDate=null,Guid? reportId=null,int recordsPage=1) {
         if(!SignedIn)return RedirectToAction("Login");
         if(string.Equals(tab,"approvals",StringComparison.OrdinalIgnoreCase)&&!Admin&&
             !db.Assignments.Any(a=>a.PersonId==UserId&&a.Role=="engineer"&&db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived)))return Denied();
         if(string.Equals(tab,"availability",StringComparison.OrdinalIgnoreCase) &&
             !scheduling.CanViewAvailability(UserId,Admin))return Denied();
+        if(string.Equals(tab,"records",StringComparison.OrdinalIgnoreCase)&&!Admin)return Denied();
         if(((tab??"").StartsWith("inventory",StringComparison.OrdinalIgnoreCase)||
             string.Equals(tab,"suppliers",StringComparison.OrdinalIgnoreCase)||
             string.Equals(tab,"worker-rates",StringComparison.OrdinalIgnoreCase))&&!Admin)return Denied();
@@ -163,15 +164,22 @@ public sealed partial class ManpowerController : Controller
            toDate.HasValue&&(!fromDate.HasValue||toDate.Value.Date<fromDate.Value.Date))
             return BadRequest("Choose a start date and an end date on or after it.");
         var page=await LoadPage(tab??"home",groupId,date,q,month,archived,editItem,inventorySearch,
-            supplierId,supplierSearch,supplierStockFilter,supplierProductSearch,supplierProductFilter,teamId);
+            supplierId,supplierSearch,supplierStockFilter,supplierProductSearch,supplierProductFilter,teamId,reportId);
         page.ReportFrom=fromDate?.Date;
         page.ReportTo=toDate?.Date;
+        if(page.Tab=="records"){
+            page.RecordsPage=recordsPage;
+            if(reportId.HasValue){
+                page.SelectedAttendance=page.Attendance.SingleOrDefault();
+                if(page.SelectedAttendance==null)return NotFound("Attendance report not found.");
+            }
+        }
         return View("Index",page);
     }
     private async Task<ManpowerPage> LoadPage(string tab,Guid? groupId,DateTime? date,string? query,string? month,
         bool archived=false,Guid? editItem=null,string? inventorySearch=null,Guid? supplierId=null,
         string? supplierSearch=null,string? supplierStockFilter=null,string? supplierProductSearch=null,
-        string? supplierProductFilter=null,Guid? teamId=null) {
+        string? supplierProductFilter=null,Guid? teamId=null,Guid? reportId=null) {
         var p=new ManpowerPage{Admin=Admin,SiteAdmin=SiteAdmin,UserId=UserId,Tab=(tab??"home").ToLowerInvariant(),SelectedGroupId=groupId,SelectedTeamId=teamId,
             Date=(date??DateTime.Today).Date,Search=query??"",InventoryArchivedView=archived,
             EditInventoryItemId=editItem,InventorySearch=inventorySearch??"",
@@ -238,7 +246,9 @@ public sealed partial class ManpowerController : Controller
             var eventIds=p.WorkEvents.Select(e=>e.Id).ToArray();
             p.WorkEventMembers=await db.WorkEventMembers.AsNoTracking().Where(m=>eventIds.Contains(m.WorkEventId)).ToListAsync();
         }
-        p.Attendance=Admin?await db.Attendance.OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc).ToListAsync():
+        var adminReports=p.Tab=="records"&&reportId is Guid selectedReportId
+            ? db.Attendance.Where(a=>a.Id==selectedReportId) : db.Attendance.AsQueryable();
+        p.Attendance=Admin?await adminReports.OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc).ToListAsync():
             (await db.Attendance.Where(a=>gids.Contains(a.GroupId))
                 .OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc).ToListAsync())
                 .Where(a=>ManpowerAttendanceRouting.CanRead(a,Admin,UserId,engineerGroups.Contains(a.GroupId),ReportVisible(a.GroupId,a.TeamId))).ToList();
@@ -1183,6 +1193,23 @@ public sealed partial class ManpowerController : Controller
         TempData["Success"]="Attendance approved. Your name now appears on the official notice.";
         return Back("approvals");
     }
+    [HttpPost("attendance/{id:guid}/delete")]
+    public async Task<IActionResult> DeleteAttendance([FromRoute] Guid id,[FromForm] Guid? confirmation,
+        [FromForm] Guid? groupId,[FromForm] string? q,[FromForm] DateTime? fromDate,
+        [FromForm] DateTime? toDate,[FromForm] int recordsPage=1,CancellationToken ct=default) {
+        if(!Admin)return Denied();
+        if(!ModelState.IsValid||id==Guid.Empty||confirmation!=id)
+            return BadRequest("Confirm the attendance report you want to delete.");
+        if(!await hardDelete.DeleteAttendanceReportAsync(id,ct))
+            return NotFound("Attendance report not found.");
+        TempData["Success"]="Attendance report deleted.";
+        return RedirectToAction(nameof(Index),new {
+            tab="records",groupId,q,recordsPage,
+            fromDate=fromDate?.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),
+            toDate=toDate?.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)
+        });
+    }
+
     [HttpGet("attendance/{id:guid}/permit")]
     public async Task<IActionResult> Permit(Guid id){
         var report=await db.Attendance.FindAsync(id);

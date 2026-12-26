@@ -344,6 +344,45 @@ def verify_admin_journeys(page):
         assert download.value.suggested_filename=='Cytech_Attendance_'+fixture['workDate']+'.csv'
         contents=Path(download.value.path()).read_text(encoding='utf-8-sig')
         assert '16385' in contents and '01234' not in contents and '12345' not in contents
+        # The entire card is a native link, with a separate destructive action.
+        card=page.locator('.mm-ar-card').filter(has_text='16385')
+        assert card.count()==1 and not page.locator('.mm-ar-members').count()
+        page.screenshot(path=str(OUT/f"manpower-record-cards-{width}.png"),full_page=True)
+        card.click(position={'x':60,'y':35})
+        page.locator('.mm-ar-full').wait_for(state='visible')
+        assert 'reportId=' in page.url and page.locator('.mm-ar-members tbody tr').count()>0
+        assert page.locator('.mm-ar-full a[href$="/permit"]').is_visible()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+        page.screenshot(path=str(OUT/f"manpower-record-detail-{width}.png"),full_page=True)
+        page.locator('.mm-ar-full .mm-ar-delete').click()
+        confirm=page.locator('#mm-delete-report')
+        assert confirm.is_visible() and '16385' in confirm.inner_text()
+        assert confirm.locator('button[type=button]').evaluate('e => e===document.activeElement')
+        confirm.locator('button[type=button]').click()
+        assert not confirm.is_visible() and page.locator('.mm-ar-members').is_visible()
+        page.locator('.mm-ar-back').click()
+        assert filters.locator('[name=groupId]').input_value()==group
+        assert filters.locator('[name=fromDate]').input_value()==filters.locator('[name=toDate]').input_value()==fixture['workDate']
+        card.locator('.mm-ar-delete').click()
+        assert confirm.is_visible() and 'reportId=' not in page.url
+        page.keyboard.press('Escape')
+        confirm.wait_for(state='hidden')
+        assert card.is_visible()
+        if width==1440:
+            # Delete only this journey's extra draft publication in disposable CI.
+            page.goto(BASE+f"/manpower?tab=records&groupId={group}&fromDate={fixture['openDate']}&q=63849")
+            page.locator('.mm-ar-card .mm-ar-delete').click()
+            assert '63849' in confirm.inner_text()
+            with page.expect_response(lambda r: r.url.endswith('/delete') and r.request.method=='POST') as deletion:
+                confirm.locator('button[type=submit]').click()
+            assert deletion.value.status==302
+            page.locator('.mm-alert.success').wait_for(state='visible')
+            assert page.locator('.mm-ar-card').count()==0 and filters.locator('[name=q]').input_value()=='63849'
+            assert filters.locator('[name=fromDate]').input_value()==fixture['openDate']
+            assert filters.locator('[name=groupId]').input_value()==group
+            page.goto(BASE+f"/manpower?tab=records&groupId={group}&fromDate={fixture['workDate']}")
+            assert card.is_visible()
+        print("PASS report cards, detail, filters and delete controls",width,flush=True)
 
         # Admin creates users in either Users or Accounts with an explicit
         # requested role, not an involuntary Member fallback.

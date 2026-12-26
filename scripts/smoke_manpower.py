@@ -562,6 +562,44 @@ api("PUT",f"/groups/{api_group}/assignments",{"members":[
 api("PUT",f"/groups/{api_group}/assignments",{"members":[
     {"personId":sup_id,"role":"invalid","assignedOn":DATE}
 ]},bearer=admin_token,expected=400)
+# An admin may delete exactly one report, even in a group without Team rooms.
+# Use the same work date, scan and publisher as the existing approved team report.
+legacy_room="/manpower?tab=groups&groupId="+api_group
+request(sup[3],"/manpower/attendance/publish",(302,),[
+    ("groupId",api_group),("workDate",DATE),("confirmedCode","16385"),("reviewEngineerId",eng_id),
+    ("attendance_"+sup_id.replace("-",""),"present"),(TOKEN,token(get(sup[3],legacy_room)))],
+    [("permit","group-permit.jpg","image/jpeg",image)])
+legacy=next(a for a in api("GET","/bootstrap",bearer=admin_token)["attendance"] if a["groupId"]==api_group)
+legacy_id=legacy["id"]
+api("POST",f"/attendance/{legacy_id}/approve",bearer=eng_token)
+report_url=f"/manpower?tab=records&reportId={legacy_id}"
+delete_url=f"/manpower/attendance/{legacy_id}/delete"
+detail=get(admin,report_url)
+assert "Individual attendance" in detail and "ENGINEER APPROVED" in detail and "QA Supervisor" in detail
+assert delete_url in detail
+request(admin,f"/manpower/attendance/{legacy_id}/permit")
+request(sup[3],report_url,(403,))
+for actor in (sup[3],eng[3]):
+    request(actor,delete_url,(403,),{"confirmation":legacy_id,TOKEN:token(get(actor,legacy_room))})
+request(admin,delete_url,(400,),{"confirmation":legacy_id})
+request(admin,delete_url,(400,),{TOKEN:token(detail)})
+request(admin,delete_url,(400,),{"confirmation":report_id.group(1),TOKEN:token(detail)})
+assert "ENGINEER APPROVED" in get(admin,report_url)
+delete_fields={"confirmation":legacy_id,"groupId":api_group,"q":"16385","fromDate":DATE,
+               "toDate":DATE,"recordsPage":1,TOKEN:token(detail)}
+result,_=request(admin,delete_url,(302,),delete_fields)
+back=urllib.parse.parse_qs(urllib.parse.urlparse(result.headers["Location"]).query)
+assert back["tab"]==["records"] and back["groupId"]==[api_group] and back["q"]==["16385"]
+assert back["fromDate"]==back["toDate"]==[DATE] and "reportId" not in back
+request(admin,delete_url,(404,),delete_fields)
+request(admin,report_url,(404,))
+request(admin,f"/manpower/attendance/{legacy_id}/permit",(404,))
+request(admin,"/manpower/attendance/"+report_id.group(1)+"/permit")
+assert not any(e.get("referenceId")==legacy_id for e in json.loads(get(admin,f"/manpower/groups/{api_group}/events")))
+assert json.loads(get(admin,f"/manpower/attendance/published?groupId={api_group}&workDate={DATE}"))=={"published":False}
+assert "ENGINEER APPROVED" in get(admin,"/manpower?tab=records&reportId="+report_id.group(1))
+print("PASS confirmed admin-only report deletion, related data, filters and freed group date",flush=True)
+
 # Android sends Team links, not Person IDs; the role-scoped group access
 # projection must still preserve Supervisor and Engineer permissions.
 api("PUT",f"/groups/{api_group}/teams",{"teams":[

@@ -1,0 +1,145 @@
+@using System.Globalization
+@using Techninxa.Manpower
+@model ManpowerPage
+@{
+    var detail = Model.SelectedAttendance;
+    var reports = detail == null ? Model.Records.ToList() : new List<MmAttendance> { detail };
+    const int pageSize = 24;
+    var pageCount = Math.Max(1, (reports.Count + pageSize - 1) / pageSize);
+    var pageNumber = detail == null ? Math.Clamp(Model.RecordsPage, 1, pageCount) : Math.Max(1, Model.RecordsPage);
+    var shown = detail == null ? reports.Skip((pageNumber - 1) * pageSize).Take(pageSize) : reports;
+    var lines = Model.Lines.ToLookup(l => l.AttendanceId);
+    var approvals = Model.Approvals.OrderBy(x => x.ApprovedAtUtc).ToLookup(x => x.AttendanceId);
+    var fromDate = Model.ReportFrom?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    var toDate = Model.ReportTo?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    string? RecordsUrl(int number, Guid? reportId = null) => Url.Action("Index", new {
+        tab = "records", reportId, groupId = Model.SelectedGroupId, q = Model.Search,
+        fromDate, toDate, recordsPage = number
+    });
+}
+@if(detail == null) {
+    @await Html.PartialAsync("_AttendanceFilter",Model)
+    @if(reports.Count == 0) {
+        <div class="mm-empty-state mm-empty-help">
+            <b>No matching attendance records</b>
+            <p>Try another permit code, worker name, date or group.</p>
+        </div>
+    } else {
+        <div class="mm-ar-list-heading">
+            <h2>@reports.Count @(reports.Count == 1 ? "report" : "reports")</h2>
+            <span>Newest first</span>
+        </div>
+    }
+} else {
+    <a class="mm-ar-back" href="@RecordsUrl(pageNumber)"><span aria-hidden="true">←</span> Back to records</a>
+}
+<section class="@(detail == null ? "mm-ar-grid" : "mm-ar-detail")" aria-label="Attendance reports">
+@foreach(var a in shown) {
+    var members = lines[a.Id].ToList();
+    var present = members.Count(l => l.Present);
+    var days = members.Count(l => l.Hours >= 8m);
+    var overtime = members.Sum(l => l.OvertimeHours);
+    var team = Model.ReportTeam(a.TeamId);
+    var date = a.WorkDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
+    var permit = string.IsNullOrWhiteSpace(a.PermitCode) ? "Photo only" : a.PermitCode;
+    var cytech = ManpowerAttendanceRouting.IsCytech(a);
+    var approved = approvals[a.Id].Any();
+    var label = $"{date} · {a.GroupName} · {team} · PTW {permit}";
+    <article class="mm-ar-report @(detail == null ? "mm-ar-card" : "mm-ar-full")">
+        <div class="mm-ar-header">
+            <time datetime="@a.WorkDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" aria-label="@date">
+                <strong>@a.WorkDate.ToString("dd", CultureInfo.InvariantCulture)</strong>
+                @a.WorkDate.ToString("MMM yyyy", CultureInfo.InvariantCulture)
+            </time>
+            <div class="mm-ar-title">
+                @if(detail == null) { <h3>@a.GroupName</h3> }
+                else { <h2>@a.GroupName</h2> }
+                <span>@team</span>
+                @if(!string.IsNullOrWhiteSpace(a.Workplace)) { <span> · @a.Workplace</span> }
+            </div>
+            @if(a.IsSuperseded) { <span class="mm-pill red">Superseded</span> }
+            else if(detail != null) { <span class="mm-pill green">Current</span> }
+        </div>
+        <div class="mm-ar-meta">
+            <span>PTW <b>@permit</b></span>
+            @if(detail != null && !string.IsNullOrWhiteSpace(a.PermitPhotoPath)) {
+                <a href="/manpower/attendance/@a.Id/permit" target="_blank" rel="noopener">View photo</a>
+            }
+            <span>Published by @a.PublisherName</span>
+            @if(detail != null && (a.ReviewEngineerId.HasValue || cytech)) {
+                <span>Worked under <b>@string.Join(" · ", new[]{a.WorkedUnderCompany, a.ReviewEngineerName}.Where(x=>!string.IsNullOrWhiteSpace(x)))</b></span>
+            }
+        </div>
+        <div class="mm-ar-review">
+            <span class="mm-ar-badge @(cytech || approved ? "is-good" : "is-pending")">@(cytech ? "Cytech · Published" : approved ? "ENGINEER APPROVED" : "NOT YET APPROVED")</span>
+            @if(!cytech && approved) { <span>@string.Join(", ", approvals[a.Id].Select(x => x.EngineerName))</span> }
+        </div>
+        <dl class="mm-ar-summary">
+            <div><dt>Present</dt><dd>@present</dd></div>
+            <div><dt>Absent</dt><dd>@(members.Count - present)</dd></div>
+            @if(detail != null) { <div><dt>Work</dt><dd>@days @(days == 1 ? "day" : "days")</dd></div> }
+            <div><dt>Overtime</dt><dd>@overtime.ToString("0.##") h</dd></div>
+        </dl>
+        @if(detail != null) {
+            <div class="mm-ar-members">
+                <h3 id="mm-ar-members-title">Individual attendance</h3>
+                <div class="mm-table-scroll">
+                    <table aria-labelledby="mm-ar-members-title">
+                        <thead><tr><th scope="col">Member</th><th scope="col">Status</th><th scope="col">Work</th><th scope="col">OT (h)</th></tr></thead>
+                        <tbody>
+                        @foreach(var l in members) {
+                            <tr>
+                                <th scope="row">@l.PersonName</th>
+                                <td><span class="mm-ar-badge @(l.Present ? "is-good" : "is-absent")">@(l.Present ? "Present" : "Absent")</span></td>
+                                <td>@(l.Hours >= 8m ? "1 day" : l.Present ? $"{l.Hours:0.##} h" : "—")</td>
+                                <td>@l.OvertimeHours.ToString("0.##")</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+        <div class="mm-ar-actions">
+            @if(detail == null) {
+                <a class="mm-ar-open" href="@RecordsUrl(pageNumber, a.Id)" aria-label="View report for @label">
+                    View report <span aria-hidden="true">→</span>
+                </a>
+            }
+            <button type="button" class="mm-ar-delete" aria-haspopup="dialog" aria-label="Delete attendance for @label"
+                    data-mm-delete-report="@Url.Action("DeleteAttendance",new { id = a.Id })" data-report-label="@label" value="@a.Id">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>
+                </svg>
+                @(detail == null ? "Delete" : "Delete attendance")
+            </button>
+        </div>
+    </article>
+}
+</section>
+@if(detail == null && pageCount > 1) {
+    <nav class="mm-ar-pages" aria-label="Report pages">
+        @if(pageNumber > 1) { <a href="@RecordsUrl(pageNumber - 1)">← Previous</a> }
+        <span>Page @pageNumber of @pageCount</span>
+        @if(pageNumber < pageCount) { <a href="@RecordsUrl(pageNumber + 1)">Next →</a> }
+    </nav>
+}
+@if(reports.Count > 0) {
+    <dialog class="mm-crm-dialog" id="mm-delete-report" aria-labelledby="mm-delete-title" aria-describedby="mm-delete-label mm-delete-impact">
+        <form method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="groupId" value="@Model.SelectedGroupId" />
+            <input type="hidden" name="q" value="@Model.Search" />
+            <input type="hidden" name="fromDate" value="@fromDate" />
+            <input type="hidden" name="toDate" value="@toDate" />
+            <input type="hidden" name="recordsPage" value="@pageNumber" />
+            <h2 id="mm-delete-title">Delete attendance?</h2>
+            <p id="mm-delete-label"></p>
+            <p id="mm-delete-impact">This permanently removes the report, worker entries, approvals and attached permit photo. Payroll totals may change. You can’t undo this.</p>
+            <div class="mm-dialog-actions">
+                <button class="mm-button secondary" type="button" autofocus>Cancel</button>
+                <button class="mm-button mm-danger-button" type="submit" name="confirmation">Delete permanently</button>
+            </div>
+        </form>
+    </dialog>
+}
