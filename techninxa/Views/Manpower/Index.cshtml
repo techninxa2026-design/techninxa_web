@@ -679,7 +679,7 @@
           <fieldset class="mm-wizard-step" data-mm-wizard-step="1" hidden>
            <legend>Step 2 · Confirm crew attendance</legend>
                                                 <p class="mm-step-help">
-                                                    Select Present or Absent for every worker.
+                                                    Permanent workers start as present. Choose Present or Absent for everyone else.
                                                     Present attendance counts as one working day.
                                                     Enter additional overtime hours separately.
                                                     Absent workers receive zero days and zero overtime.
@@ -689,21 +689,21 @@
          var permanent=Model.AttendanceRouting.PermanentWorkerIds.Contains(gm.PersonId);
          <div class="mm-hour-row" data-mm-attendance-row data-mm-permanent="@(permanent?"true":"false")">
           <span><b>@Model.Name(gm.PersonId)</b><small>@gm.Role.ToUpperInvariant() @(permanent?" · Permanent":"")</small></span>
-          <label>Attendance<select data-mm-status name="attendance_@gm.PersonId.ToString("N")" required><option value="" selected>Select status</option><option value="present">Present</option><option value="absent">Absent</option></select></label>
+          <label>Attendance<select data-mm-status name="attendance_@gm.PersonId.ToString("N")" required><option value="" selected="@(!permanent)">Select status</option><option value="present" selected="@permanent">Present</option><option value="absent">Absent</option></select></label>
                                                         <label>
                                                             Working day
 
                                                             <input data-mm-day
                                                                    type="text"
-                                                                   value="—"
+                                                                   value="@(permanent ? "1 day" : "—")"
                                                                    readonly />
 
                                                             <input data-mm-regular
                                                                    name="regular_@gm.PersonId.ToString("N")"
                                                                    type="hidden"
-                                                                   value="0" />
+                                                                   value="@(permanent ? 8 : 0)" />
                                                         </label>
-          <label>Overtime hours<input data-mm-overtime name="overtime_@gm.PersonId.ToString("N")" type="number" value="0" min="0" max="16" step="0.5" required readonly/></label>
+          <label>Overtime hours<input data-mm-overtime name="overtime_@gm.PersonId.ToString("N")" type="number" value="0" min="0" max="16" step="0.5" required readonly="@(!permanent)"/></label>
          </div>
         }
 
@@ -1026,7 +1026,7 @@
   </section>
  }
 </main></div>
-<script src="/js/manpower.js?v=20261202.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261226.1" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
+<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261226.2" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
  <script src="/js/manpower-work-events.js?v=20261226.1" defer></script>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<script src="/js/manpower-inventory.js?v=20261202.2" defer></script>}
 @if(tab=="worker-rates"){<script src="/js/manpower-worker-rates.js?v=20261203.1" defer></script>}

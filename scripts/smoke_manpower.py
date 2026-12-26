@@ -406,6 +406,9 @@ route_with_permanent=api("GET",f"/groups/{group_id}/attendance-routing?teamId={h
 assert route_with_permanent["permanentWorkerIds"]==[member_id],route_with_permanent
 permanent_page=get(sup[3],room_url)
 assert 'data-mm-permanent="true"' in permanent_page
+for row in permanent_page.split('data-mm-attendance-row')[1:]:
+    status=row.split('</select>',1)[0]
+    assert ('value="present" selected' in status)==('data-mm-permanent="true"' in status),status[:400]
 
 assert all(not t["permanentMemberIds"] for t in
     api("GET","/bootstrap",bearer=member_token)["teams"])
@@ -536,7 +539,8 @@ assert any(u["username"]==outsider[2] and u["requestedRole"]=="member" for u in 
 assert any(g["id"]==group_id for g in api("GET","/bootstrap",bearer=admin_token)["groups"])
 # API write coverage: every operation persists in the same SQL database as MVC.
 api_team=api("POST","/teams",{"name":"API integration crew","description":"API test",
-    "memberIds":[sup_id,eng_id]},bearer=admin_token)["id"]
+    "memberIds":[sup_id,eng_id],"leaderId":sup_id,"leaderProvided":True},bearer=admin_token)["id"]
+assert next(t for t in api("GET","/bootstrap",bearer=admin_token)["teams"] if t["id"]==api_team)["leaderId"]==sup_id
 api_group=api("POST","/groups",{"name":"API test deployment","description":"Android/web shared"},
     bearer=admin_token)["id"]
 api("PUT",f"/groups/{api_group}/assignments",{"members":[
