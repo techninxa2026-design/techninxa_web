@@ -204,7 +204,7 @@ def verify_admin_journeys(page):
             assert status.first.input_value() in ("Open","Under Review","Resolved")
 
         # One workspace panel at a time. Publishing opens a focused guided
-        # dialog; mock only OCR, never submit a payroll/attendance record.
+        # dialog. Verify both permit paths without submitting payroll data.
         page.locator('#mm-tab-attendance').click()
         assert page.locator('#mm-attendance').is_visible()
         assert not page.locator('#mm-people').is_visible()
@@ -217,29 +217,26 @@ def verify_admin_journeys(page):
         file_input = panel.locator('#mm-permit-file')
         publish = panel.locator('#mm-publish-button')
         assert publish.is_disabled()
-        observed = []
-        def fake_scan(route):
-            observed.append(route.request.post_data_buffer or b"")
-            route.fulfill(status=200,content_type="application/json",
-                          body='{"code":"16385"}')
-        page.route("**/manpower/attendance/scan",fake_scan)
+        next_step=panel.locator('#mm-attendance-next-0')
+        code=panel.locator('#mm-confirmed-code')
+        assert next_step.is_disabled()
         file_input.set_input_files({
             "name":"site-work-permit.png","mimeType":"image/png",
             "buffer":sample_permit_photo()
         })
         panel.locator('#mm-photo-preview').wait_for(state="visible")
-        panel.locator('#mm-scan-button').click()
-        page.wait_for_function(
-            "() => document.querySelector('#mm-confirmed-code').value === '16385'")
-        assert observed and b'site-work-permit.png' in observed[0], (
-            "Permit photo must actually be included in the scan request")
-        assert panel.locator('#mm-confirm-checkbox').is_enabled()
-        assert publish.is_disabled()
-        panel.locator('#mm-confirm-checkbox').check()
-        assert panel.locator('#mm-attendance-next-0').is_disabled()
+        assert next_step.is_enabled()
+        assert panel.evaluate("(dialog) => new FormData(dialog.querySelector('form')).get('permit').name")=="site-work-permit.png"
+        file_input.set_input_files([])
+        assert next_step.is_disabled()
+        code.fill('163')
+        assert next_step.is_disabled()
+        code.fill('16385')
+        assert next_step.is_enabled()
+        panel.locator('input[name="workplace"]').fill('Plant B')
         panel.locator('select[name="workedUnderCompany"]').select_option(index=1)
-        panel.locator('select[name="reviewEngineerId"]').select_option(index=1)
-        assert panel.locator('#mm-attendance-next-0').is_enabled()
+        assert panel.locator('select[name="reviewEngineerId"]').input_value()==''
+        assert next_step.is_enabled()
         assert publish.is_disabled(), 'Must review hours and final confirmation'
         panel.locator('#mm-attendance-next-0').click()
         assert panel.locator('[data-mm-wizard-step="1"]').is_visible()
@@ -254,22 +251,24 @@ def verify_admin_journeys(page):
             row=attendance_rows.nth(i)
             row.locator('[data-mm-status]').select_option('present' if i==0 else 'absent')
         attendance_rows.first.locator('[data-mm-overtime]').fill('1')
-        assert '1.0h overtime' in panel.locator('#mm-crew-live-summary').inner_text()
+        assert attendance_rows.first.locator('[data-mm-day]').input_value()=='1 day'
+        assert '1h overtime' in panel.locator('#mm-crew-live-summary').inner_text()
         panel.locator('[data-mm-wizard-step="1"] [data-mm-wizard-next]').click()
         assert panel.locator('[data-mm-wizard-step="2"]').is_visible()
         assert '16385' in panel.locator('#mm-review-summary').inner_text()
         assert publish.is_disabled()
         panel.locator('#mm-review-confirm').check()
         assert publish.is_enabled()
-        # Changing the photograph invalidates the prior verified code.
+        summary=panel.locator('#mm-review-summary').inner_text()
+        assert 'Cytech' in summary and 'Plant B' in summary
+        # Changing evidence always requires fresh confirmation.
         file_input.set_input_files({
             "name":"replacement-permit.png","mimeType":"image/png",
             "buffer":sample_permit_photo()
         })
         assert publish.is_disabled()
-        assert panel.locator('#mm-confirmed-code').input_value() == ""
-        assert publish.is_disabled()
-        page.unroute("**/manpower/attendance/scan")
+        assert not panel.locator('#mm-review-confirm').is_checked()
+        assert code.input_value()=='16385'
         panel.locator('[data-mm-close-attendance]').first.click()
         assert not panel.is_visible()
 
