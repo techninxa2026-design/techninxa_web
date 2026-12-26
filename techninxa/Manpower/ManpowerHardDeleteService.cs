@@ -22,10 +22,10 @@ public sealed class ManpowerHardDeleteService(
         await db.Notifications.Where(n=>ids.Contains(n.Id)).ExecuteDeleteAsync(ct);
     }
 
-    private async Task DeleteAttendanceAsync(IQueryable<MmAttendance> items,
+    private async Task<int> DeleteAttendanceAsync(IQueryable<MmAttendance> items,
         List<string> orphanedEvidence,CancellationToken ct) {
         var rows=await items.Select(a=>new{a.Id,a.PermitPhotoPath}).ToListAsync(ct);
-        if(rows.Count==0)return;
+        if(rows.Count==0)return 0;
         var ids=rows.Select(a=>a.Id).ToArray();
         orphanedEvidence.AddRange(rows.Where(a=>!string.IsNullOrWhiteSpace(a.PermitPhotoPath))
             .Select(a=>a.PermitPhotoPath));
@@ -33,7 +33,7 @@ public sealed class ManpowerHardDeleteService(
         await db.AttendanceLines.Where(a=>ids.Contains(a.AttendanceId)).ExecuteDeleteAsync(ct);
         await db.Events.Where(e=>e.Kind=="attendance"&&
             e.ReferenceId!=null&&ids.Contains(e.ReferenceId.Value)).ExecuteDeleteAsync(ct);
-        await db.Attendance.Where(a=>ids.Contains(a.Id)).ExecuteDeleteAsync(ct);
+        return await db.Attendance.Where(a=>ids.Contains(a.Id)).ExecuteDeleteAsync(ct);
     }
 
     private async Task DeleteWorkEventsAsync(IQueryable<MmWorkEvent> items,
@@ -103,6 +103,23 @@ public sealed class ManpowerHardDeleteService(
         }
     }
 
+    // Records also includes historical group reports without a team. The report ID
+    // is the only deletion key, independent of current team links or list filters.
+    public async Task<bool> DeleteAttendanceReportAsync(Guid id,CancellationToken ct) {
+        var evidence=new List<string>();
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        IQueryable<MmAttendance> reports=db.Attendance;
+        if(db.Database.IsSqlServer())
+            reports=db.Attendance.FromSqlRaw("SELECT * FROM [MmAttendance] WITH (UPDLOCK, HOLDLOCK)");
+        var deleted=await DeleteAttendanceAsync(reports.Where(a=>a.Id==id),evidence,ct);
+        if(deleted!=1)return false;
+        if(evidence.Count>0 && await db.Attendance.AnyAsync(a=>a.PermitPhotoPath==evidence[0],ct))
+            evidence.Clear();
+        await tx.CommitAsync(ct);
+        RemovePermitFiles(evidence);
+        return true;
+    }
+
     public async Task<bool> DeleteTeamItemAsync(Guid groupId,Guid teamId,
         string kind,Guid id,CancellationToken ct) {
         if(!db.GroupTeams.Any(link=>link.GroupId==groupId&&link.TeamId==teamId))
@@ -114,7 +131,8 @@ public sealed class ManpowerHardDeleteService(
                 e.GroupId==groupId&&e.TeamId==teamId).ExecuteDeleteAsync(ct),
             "issue"=>await DeleteIssueAsync(groupId,teamId,id,ct),
             "notice"=>await DeleteTeamNoticeAsync(groupId,teamId,id,ct),
-            "attendance"=>await DeleteSingleAttendanceAsync(groupId,teamId,id,oldEvidence,ct),
+            "attendance"=>await DeleteAttendanceAsync(db.Attendance.Where(a=>
+                a.Id==id&&a.GroupId==groupId&&a.TeamId==teamId),oldEvidence,ct),
             "workevent"=>await DeleteSingleWorkEventAsync(groupId,teamId,id,ct),
             _=>0
         };
@@ -137,14 +155,6 @@ public sealed class ManpowerHardDeleteService(
         if(count!=0)await db.Events.Where(e=>e.Kind=="notice"&&e.GroupId==groupId&&
             e.TeamId==teamId&&e.ReferenceId==id).ExecuteDeleteAsync(ct);
         return count;
-    }
-
-    private async Task<int> DeleteSingleAttendanceAsync(Guid groupId,Guid teamId,Guid id,
-        List<string> evidence,CancellationToken ct){
-        var matching=db.Attendance.Where(a=>a.Id==id&&a.GroupId==groupId&&a.TeamId==teamId);
-        if(!await matching.AnyAsync(ct))return 0;
-        await DeleteAttendanceAsync(matching,evidence,ct);
-        return 1;
     }
 
     private async Task<int> DeleteSingleWorkEventAsync(Guid groupId,Guid teamId,Guid id,CancellationToken ct){

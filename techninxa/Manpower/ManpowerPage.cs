@@ -14,6 +14,8 @@ public sealed class ManpowerPage {
     public DateTime Month { get; set; } = DateTime.Today;
     public DateTime? ReportFrom { get; set; }
     public DateTime? ReportTo { get; set; }
+    public MmAttendance? SelectedAttendance { get; set; }
+    public int RecordsPage { get; set; } = 1;
     public bool InReportWindow(MmAttendance report) => ReportFrom is not DateTime start ||
         (!report.IsSuperseded && report.WorkDate.Date>=start.Date && report.WorkDate.Date<=(ReportTo??start).Date);
     public string Search { get; set; } = "";

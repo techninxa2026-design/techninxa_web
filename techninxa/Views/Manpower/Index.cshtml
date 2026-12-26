@@ -19,7 +19,7 @@
 <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="theme-color" content="#081B2F"/><title>Cytech Manpower · Workforce Operations</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet"/>
-<link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/><link rel="stylesheet" href="/css/manpower-design.css"/><link rel="stylesheet" href="/css/manpower-ux.css?v=20261202.2"/><link rel="stylesheet" href="/css/manpower-crm.css?v=20261226.5"/><link rel="stylesheet" href="/css/manpower-modern.css?v=20261202.1"/>
+<link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/><link rel="stylesheet" href="/css/manpower-design.css"/><link rel="stylesheet" href="/css/manpower-ux.css?v=20261202.2"/><link rel="stylesheet" href="/css/manpower-crm.css?v=20261226.8"/><link rel="stylesheet" href="/css/manpower-modern.css?v=20261202.1"/>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<link rel="stylesheet" href="/css/manpower-inventory.css?v=20261202.2"/>}
 @if(tab=="notifications"){<link rel="stylesheet" href="/css/manpower-notifications.css?v=20261202.1"/>}
 <link rel="stylesheet" href="/css/manpower-scrollbars.css?v=20261203.1"/>
@@ -890,20 +890,7 @@
   }
  }
  @if(tab=="records"&&Model.Admin){
-  <section class="mm-hero"><p class="mm-eyebrow">ADMIN / ATTENDANCE RECORDS</p><h2>Every shift. Every permit.</h2><p>Inspect the attendance history, original scans, hours, and engineer approvals.</p></section>
-  @await Html.PartialAsync("_AttendanceFilter",Model)
-  @if(!Model.Records.Any()){<div class="mm-empty-state mm-empty-help"><b>No matching attendance records</b><p>Try another permit code, worker name, date or group.</p></div>}
-  @foreach(var a in Model.Records.Take(250)){
-   <article class="mm-card"><div class="mm-row"><h3>@a.WorkDate.ToString("dd MMM yyyy") — @a.GroupName · @Model.ReportTeam(a.TeamId)</h3><span class="mm-pill @(a.IsSuperseded?"red":"green")">@(a.IsSuperseded?"Superseded":"Current")</span></div>
-    <p>PTW <b>@a.PermitCode</b> · Published by @a.PublisherName · @if(!string.IsNullOrWhiteSpace(a.PermitPhotoPath)){ <a href="/manpower/attendance/@a.Id/permit" target="_blank" rel="noopener">View photo</a> }</p>
-    @if(!string.IsNullOrWhiteSpace(a.Workplace)){<span>Workplace · @a.Workplace</span>}
-       @if(a.ReviewEngineerId.HasValue || ManpowerAttendanceRouting.IsCytech(a)){<p><b>Worked under:</b> @a.WorkedUnderCompany · @a.ReviewEngineerName</p>}
-    <div class="mm-pills"><span class="mm-pill">@Model.Members(a).Count(x=>x.Present) present</span><span class="mm-pill">@Model.Members(a).Count(x=>!x.Present) absent</span><span class="mm-pill">@Model.Members(a).Count(x=>x.Hours>=8) days</span><span class="mm-pill">@Model.Members(a).Sum(x=>x.OvertimeHours)h OT</span></div>
-    @if(ManpowerAttendanceRouting.IsCytech(a)){<span class="mm-pill green">Cytech · Published</span>}else if(Model.Engineers(a).Any()){<div class="mm-approval green">✓ ENGINEER APPROVED — @string.Join(", ",Model.Engineers(a).Select(x=>x.EngineerName))</div>}
-    else{<div class="mm-approval red">NOT YET APPROVED</div>}
-    <details><summary>View individual attendance</summary><div class="mm-table-scroll"><table><thead><tr><th>Member</th><th>Status</th><th>Work</th><th>OT (h)</th></tr></thead><tbody>@foreach(var l in Model.Members(a)){<tr><td>@l.PersonName</td><td>@(l.Present?"Present":"Absent")</td><td>@(l.Hours>=8?"1 day":l.Present?$"{l.Hours:0.##} h":"—")</td><td>@l.OvertimeHours</td></tr>}</tbody></table></details>
-   </article>
-  }
+  @await Html.PartialAsync("_AttendanceRecords",Model)
  }
  @if((tab=="inventory"||tab=="inventory-items")&&Model.Admin){
   @await Html.PartialAsync("_Inventory",Model)
@@ -985,7 +972,7 @@
   </section>
  }
 </main></div>
-<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261226.7" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
+<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261226.8" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
  <script src="/js/manpower-work-events.js?v=20261226.4" defer></script>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<script src="/js/manpower-inventory.js?v=20261202.2" defer></script>}
 @if(tab=="worker-rates"){<script src="/js/manpower-worker-rates.js?v=20261203.1" defer></script>}

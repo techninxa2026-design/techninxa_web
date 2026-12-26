@@ -3,6 +3,47 @@
    Server-side group permissions and Work Permit verification stay authoritative. */
 (() => {
   'use strict';
+  const recordFilters = document.querySelector('details.mm-ar-filters');
+  if (recordFilters) {
+    const smallScreen = window.matchMedia('(max-width: 820px)');
+    recordFilters.open = !smallScreen.matches;
+    smallScreen.addEventListener('change', event => { recordFilters.open = !event.matches; });
+  }
+
+  const deleteReport = document.getElementById('mm-delete-report');
+  if (deleteReport) {
+    const deleteForm = deleteReport.querySelector('form');
+    const confirmDelete = deleteForm.querySelector('[name="confirmation"]');
+    const cancelDelete = deleteForm.querySelector('button[type="button"]');
+    const label = deleteReport.querySelector('#mm-delete-label');
+    for (const button of document.querySelectorAll('[data-mm-delete-report]')) {
+      button.addEventListener('click', () => {
+        label.textContent = button.dataset.reportLabel;
+        deleteForm.action = button.dataset.mmDeleteReport;
+        confirmDelete.value = button.value;
+        deleteReport.showModal();
+      });
+    }
+    cancelDelete.addEventListener('click', () => deleteReport.close());
+    deleteForm.addEventListener('submit', event => {
+      if (event.submitter !== confirmDelete || deleteForm.dataset.pending) {
+        event.preventDefault();
+        return;
+      }
+      // Keep the submitter enabled so the matching report ID is posted.
+      deleteForm.dataset.pending = 'true';
+      confirmDelete.textContent = 'Deleting…';
+      confirmDelete.setAttribute('aria-disabled', 'true');
+      cancelDelete.disabled = true;
+    });
+    deleteReport.addEventListener('cancel', event => {
+      if (deleteForm.dataset.pending) event.preventDefault();
+    });
+    window.addEventListener('pageshow', event => {
+      if (event.persisted && deleteForm.dataset.pending) window.location.reload();
+    });
+  }
+
   for (const filters of document.querySelectorAll('[data-mm-report-filter]')) {
     const start = filters.elements.namedItem('fromDate');
     const end = filters.elements.namedItem('toDate');
