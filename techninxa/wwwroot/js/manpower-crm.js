@@ -235,7 +235,18 @@
   let detected = '';
   let typed = '';
   let previewUrl = '';
-  const scanned = () => !pendingScan && date.value && date.checkValidity() &&
+  const dayError = form.querySelector('#mm-attendance-date-message');
+  const submitError = form.querySelector('#mm-attendance-submit-message');
+  let publishing = false, checkingDay = null, duplicateDay = false;
+  const showDuplicate = alreadyPublished => {
+    duplicateDay = alreadyPublished;
+    dayError.hidden = !alreadyPublished;
+    dayError.textContent = alreadyPublished
+      ? 'Attendance has already been published for this group on ' + date.value + '. Choose another work date.'
+      : '';
+    date.setAttribute('aria-invalid', String(alreadyPublished));
+  };
+  const scanned = () => !publishing && !checkingDay && !duplicateDay && !pendingScan && date.value && date.checkValidity() &&
     /^[0-9]{5}$/.test(code.value) && (!file.files.length || detected === code.value);
   const crew = () => {
     let present = 0, overtime = 0, valid = rows.length > 0;
@@ -361,7 +372,34 @@
     sync();
   }
   form.querySelector('[name="workplace"]')?.addEventListener('input',()=>{reviewer.checked=false;updateGates();});
-  date?.addEventListener('change', () => { reviewer.checked = false; updateGates(); });
+  const checkDay = async () => {
+    checkingDay?.abort();
+    checkingDay = null;
+    reviewer.checked = false;
+    submitError.hidden = true;
+    showDuplicate(false);
+    if (!date.value || !date.checkValidity()) { updateGates(); return; }
+    const request = new AbortController();
+    checkingDay = request;
+    updateGates();
+    const params = new URLSearchParams({workDate:date.value,groupId:form.elements.namedItem('groupId').value});
+    const team = form.elements.namedItem('teamId')?.value;
+    if (team) params.set('teamId', team);
+    try {
+      const result = await fetch('/manpower/attendance/published?' + params, {
+        cache:'no-store',signal:request.signal
+      });
+      if (result.ok) {
+        const data = await result.json();
+        if (checkingDay === request) showDuplicate(data.published === true);
+      }
+    } catch {
+      // A failed preview must not stop a valid report. The POST checks under a lock.
+    } finally {
+      if (checkingDay === request) { checkingDay = null; updateGates(); }
+    }
+  };
+  date.addEventListener('change', checkDay);
 
   for(const select of [company,engineer])select?.addEventListener('change',()=>{reviewer.checked=false;updateGates();});
 
@@ -456,8 +494,10 @@
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
     go(0);
+    checkDay();
   };
   const close = () => {
+    if (publishing) return;
     if (typeof dialog.close === 'function') dialog.close();
     else dialog.removeAttribute('open');
   };
@@ -468,14 +508,48 @@
   dialog.addEventListener('click', event => { if (event.target === dialog) close(); });
   dialog.addEventListener('close', () => document.querySelector('[data-mm-open-attendance]')?.focus());
 
-  form.addEventListener('submit', event => {
-    if (currentStep !== 2 || !scanned() || !crew().valid || !reviewer.checked) {
-      event.preventDefault();
+  dialog.addEventListener('cancel', event => { if (publishing) event.preventDefault(); });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (publishing || currentStep !== 2 || !scanned() || !crew().valid || !reviewer.checked) {
       updateGates();
       return;
     }
-    finalButton.disabled = true;
+    const body = new FormData(form);
+    const label = finalButton.textContent;
+    publishing = true;
+    submitError.hidden = true;
+    steps[2].disabled = true;
     finalButton.textContent = 'Publishing attendance…';
+    try {
+      const result = await fetch(form.action, {
+        method:'POST',body,headers:{'X-Requested-With':'XMLHttpRequest'}
+      });
+      if (result.redirected) { location.assign(result.url); return; }
+      if (result.status === 409) {
+        reviewer.checked = false;
+        showDuplicate(true);
+        go(0);
+        date.focus();
+        return;
+      }
+      if (result.ok) {
+        const data = await result.json();
+        if (data.redirect) { location.assign(data.redirect); return; }
+      }
+      const plain = result.headers.get('content-type')?.includes('text/plain');
+      submitError.textContent = plain && result.status < 500 ? await result.text()
+        : 'Unable to publish attendance. Check your details and try again.';
+      submitError.hidden = false;
+    } catch {
+      submitError.textContent = 'Could not confirm publication. Check the attendance list before trying again.';
+      submitError.hidden = false;
+    } finally {
+      publishing = false;
+      steps[2].disabled = false;
+      finalButton.textContent = label;
+      updateGates();
+    }
   });
   updateGates();
 })();

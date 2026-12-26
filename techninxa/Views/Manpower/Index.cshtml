@@ -625,7 +625,9 @@
           <fieldset class="mm-wizard-step" data-mm-wizard-step="0">
            <legend>Step 1 · Verify the Work Permit</legend>
            <p class="mm-step-help">Enter the five-digit permit number or upload a clear photo showing the number.</p>
-           <label>Work date<input name="workDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" required/></label>
+           <label>Work date<input name="workDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" aria-describedby="mm-attendance-date-message" required/></label>
+           <p class="mm-step-help">Only one attendance report can be published per group each day.</p>
+           <div id="mm-attendance-date-message" role="alert" class="mm-alert error" hidden></div>
                                                 <fieldset>
                                                     <legend>Worked under (optional)</legend>
           @if(Model.Admin){<label>Workplace<input name="workplace" maxlength="250" placeholder="Site, building or work area"/></label>}
@@ -700,6 +702,7 @@
            <legend>Step 3 · Review before publishing</legend>
                                                 <p class="mm-step-help">Review the permit, working days and overtime before publishing attendance.</p>
            <div class="mm-review-grid" id="mm-review-summary" aria-live="polite"></div>
+           <div id="mm-attendance-submit-message" role="alert" class="mm-alert error" hidden></div>
            <label class="mm-review-confirm"><input type="checkbox" id="mm-review-confirm" required/> I have checked the Work Permit, date, attendance status and hours above.</label>
            <div class="mm-dialog-actions"><button class="mm-button secondary" type="button" data-mm-wizard-back>← Edit hours</button><button class="mm-button" type="submit" id="mm-publish-button" disabled>Publish attendance</button></div>
           </fieldset>
@@ -982,7 +985,7 @@
   </section>
  }
 </main></div>
-<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261226.5" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
+<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261226.6" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
  <script src="/js/manpower-work-events.js?v=20261226.4" defer></script>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<script src="/js/manpower-inventory.js?v=20261202.2" defer></script>}
 @if(tab=="worker-rates"){<script src="/js/manpower-worker-rates.js?v=20261203.1" defer></script>}

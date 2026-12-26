@@ -827,6 +827,15 @@ public sealed partial class ManpowerController : Controller
         finally{if(scan!=null)reader.Remove(scan.PrivateFileName);}
     }
 
+    [HttpGet("attendance/published")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> AttendancePublished(Guid groupId, Guid? teamId, DateTime workDate, CancellationToken ct)
+    {
+        if (!TeamSupervisor(groupId, teamId)) return Denied();
+        if (workDate == default || workDate.Date > DateTime.Today.AddDays(14)) return BadRequest("Invalid work date.");
+        return Json(new { published = await ManpowerAttendancePublication.ExistsAsync(db, groupId, workDate, ct) });
+    }
+
     [HttpPost("attendance/publish")]
     [RequestSizeLimit(22 * 1024 * 1024)]
     public async Task<IActionResult> Publish(
@@ -861,6 +870,9 @@ public sealed partial class ManpowerController : Controller
 
         if(!Admin && !string.IsNullOrWhiteSpace(workplace))return Denied();
         if(workplace?.Length>250)return BadRequest("Workplace must be at most 250 characters.");
+        if (await ManpowerAttendancePublication.ExistsAsync(db, groupId, workDate, cancellationToken))
+            return Conflict(ManpowerAttendancePublication.DuplicateMessage(workDate));
+
         bool hasPhoto = permit != null && permit.Length > 0;
         bool hasCode = !string.IsNullOrWhiteSpace(confirmedCode);
 
@@ -936,6 +948,9 @@ public sealed partial class ManpowerController : Controller
                     IsolationLevel.Serializable,
                     cancellationToken);
 
+            if (await ManpowerAttendancePublication.ExistsAsync(db, groupId, workDate, cancellationToken, lockForPublish: true))
+                return Conflict(ManpowerAttendancePublication.DuplicateMessage(workDate));
+
             // Company and engineer are independently optional.
 
             var options =
@@ -969,19 +984,6 @@ public sealed partial class ManpowerController : Controller
                     "Choose an active Work Event in this Team " +
                     "on the attendance date.");
             }
-
-            // Preserve previous attendance history.
-
-            var previous = await db.Attendance
-                .Where(a =>
-                    a.GroupId == groupId &&
-                    a.TeamId == teamId &&
-                    a.WorkDate == workDate.Date &&
-                    !a.IsSuperseded)
-                .ToListAsync(cancellationToken);
-
-            foreach (var old in previous)
-                old.IsSuperseded = true;
 
             var policy = await db.Settings.FindAsync(
                 [1],
@@ -1123,6 +1125,9 @@ public sealed partial class ManpowerController : Controller
 
                 : "Attendance successfully published under Cytech.";
 
+            if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                return Json(new { redirect = Url.Action(nameof(Index), new { tab = "groups", groupId, teamId }) + "#mm-attendance" });
+
             return Back("groups", groupId, teamId);
         }
         catch (Exception ex) when (
@@ -1134,6 +1139,8 @@ public sealed partial class ManpowerController : Controller
                 ex,
                 "Manpower attendance publication failed");
 
+            if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                return BadRequest("Attendance could not be saved. Check the permit and group, then try again.");
             TempData["Error"] = ex.Message;
 
             return Back("groups", groupId, teamId);

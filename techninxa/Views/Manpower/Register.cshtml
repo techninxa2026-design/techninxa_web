@@ -42,7 +42,10 @@
     <p class="mm-auth-description">Enter your details, choose a role and request access to your team workspace.</p>
     <form action="/manpower/register" method="post" class="mm-auth-form" data-mm-auth-form>
      @Html.AntiForgeryToken()
-     <div asp-validation-summary="All" class="mm-error" role="alert"></div>
+     @if (!ViewData.ModelState.IsValid)
+     {
+      <div asp-validation-summary="All" class="mm-error" role="alert"></div>
+     }
      <div class="mm-auth-grid">
       <div class="mm-form-field">
        <label for="mm-register-name">Full name <span class="mm-required" aria-hidden="true">*</span></label>

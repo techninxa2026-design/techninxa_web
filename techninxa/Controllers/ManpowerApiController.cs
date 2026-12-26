@@ -1063,6 +1063,18 @@ public sealed partial class ManpowerApiController : ControllerBase
         if(!TeamSupervisor(actor,groupId,teamId))return Forbid();
         return Ok(await ManpowerAttendanceRouting.OptionsAsync(db,groupId,teamId,actor.Id,ct));
     }
+    [HttpGet("attendance/published")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> AttendancePublished(Guid groupId, Guid? teamId, DateTime workDate, CancellationToken ct)
+    {
+        var actor = await Current(ct);
+        if (actor == null) return Unauthorized();
+        if (!TeamSupervisor(actor, groupId, teamId)) return Forbid();
+        if (workDate == default || workDate.Date > DateTime.Today.AddDays(14))
+            return BadRequest(new { error = "Invalid work date." });
+        return Ok(new { published = await ManpowerAttendancePublication.ExistsAsync(db, groupId, workDate, ct) });
+    }
+
     [HttpPost("attendance/publish")]
     [EnableRateLimiting("public-write")]
     [RequestSizeLimit(22*1024*1024)]
@@ -1077,6 +1089,9 @@ public sealed partial class ManpowerApiController : ControllerBase
             return BadRequest(new{error="Invalid work date."});
         if(!actor.IsManpowerAdmin && !string.IsNullOrWhiteSpace(workplace))return Forbid();
         if(workplace?.Length>250)return BadRequest(new{error="Workplace must be at most 250 characters."});
+        if (await ManpowerAttendancePublication.ExistsAsync(db, groupId, workDate, ct))
+            return Conflict(new { error = ManpowerAttendancePublication.DuplicateMessage(workDate) });
+
         if (string.IsNullOrWhiteSpace(linesJson))
         {
             return BadRequest(new
@@ -1134,6 +1149,8 @@ public sealed partial class ManpowerApiController : ControllerBase
                 scan=new ManpowerPermitReader.Scan(code!,"",DateTime.UtcNow);
             }
             await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
+            if (await ManpowerAttendancePublication.ExistsAsync(db, groupId, workDate, ct, lockForPublish: true))
+                return Conflict(new { error = ManpowerAttendancePublication.DuplicateMessage(workDate) });
             var options=await ManpowerAttendanceRouting.OptionsAsync(db,groupId,teamId,actor.Id,ct);
             if(!options.WorkerIds.ToHashSet().SetEquals(personIds))
                 return BadRequest(new{error="The team changed. Refresh attendance and try again."});
@@ -1144,9 +1161,6 @@ public sealed partial class ManpowerApiController : ControllerBase
             if(workEventId is Guid eventId&&!await workEventService.IsValidAttendanceEventAsync(eventId,groupId,teamId,workDate,ct)){
                 return BadRequest(new{error="Choose an active Work Event in this Team on the attendance date."});
             }
-            var previous=await db.Attendance.Where(a=>a.GroupId==groupId&&a.TeamId==teamId&&a.WorkDate==workDate.Date&&!a.IsSuperseded)
-                .ToListAsync(ct);
-            foreach(var old in previous)old.IsSuperseded=true;
             var setting=await db.Settings.FindAsync([1],ct);
             var record=new MmAttendance{GroupId=groupId,TeamId=teamId,WorkEventId=workEventId,Workplace=workplace?.Trim(),AutoCreditWorkEvents=!workEventId.HasValue,WorkedUnderCompany=route.Value.Company,ReviewEngineerId=route.Value.Engineer?.Id,ReviewEngineerName=route.Value.Engineer?.Name??"Cytech",GroupName=group.Name,PublishedById=actor.Id,
                 PublisherName=actor.Name,WorkDate=workDate.Date,PermitCode=scan.Code,
