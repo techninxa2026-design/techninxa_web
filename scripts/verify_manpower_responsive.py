@@ -446,14 +446,24 @@ with sync_playwright() as pw:
 
         worker = browser.new_context(extra_http_headers={"X-Forwarded-Proto": "https"})
         page = worker.new_page()
-        response = page.goto(BASE + "/manpower/register")
-        assert response is not None and response.status == 200
         username = "ux_" + uuid4().hex[:12]
-        page.locator('input[name="name"]').fill("Responsive QA Worker")
-        page.locator('input[name="username"]').fill(username)
-        page.locator('input[name="password"]').fill("ResponsiveTest!2026")
-        page.locator('button[type="submit"]').click()
-        page.wait_for_url("**/manpower")
+        for attempt in range(2):
+            response = page.goto(BASE + "/manpower/register")
+            assert response is not None and response.status == 200
+            page.locator('input[name="name"]').fill("Responsive QA Worker")
+            page.locator('input[name="username"]').fill(username)
+            page.locator('input[name="password"]').fill("ResponsiveTest!2026")
+            with page.expect_response(lambda r: r.request.method=="POST" and r.url.endswith("/manpower/register")) as registration:
+                page.locator('button[type="submit"]').click()
+            status=registration.value.status
+            if status==429 and attempt==0:
+                # The API and browser suites share one IP and a one-minute write window.
+                print("Waiting for the CI registration rate limit window",flush=True)
+                page.wait_for_timeout(65000)
+                continue
+            assert status==302,("worker registration",status)
+            page.wait_for_url("**/manpower")
+            break
         verify(page, "worker", WORKER_TABS)
         worker.close()
 

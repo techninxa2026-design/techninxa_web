@@ -722,9 +722,13 @@ def api_multipart(path,fields,token_,expected=200,photo=True):
     req=urllib.request.Request(BASE+"/api/v1/manpower"+path,data=buf,
         headers={"Authorization":"Bearer "+token_,
             "Content-Type":"multipart/form-data; boundary="+boundary},method="POST")
-    try: res=urllib.request.urlopen(req,timeout=60)
-    except urllib.error.HTTPError as e: res=e
-    with res: body=res.read()
+    for attempt in range(2):
+        try: res=urllib.request.urlopen(req,timeout=60)
+        except urllib.error.HTTPError as e: res=e
+        with res: body=res.read()
+        if res.status!=429 or attempt: break
+        print("CI waiting for public write rate limit window",flush=True)
+        time.sleep(65)
     assert res.status==expected,(path,res.status,expected,body[:300])
     return json.loads(body) if body else {}
 
