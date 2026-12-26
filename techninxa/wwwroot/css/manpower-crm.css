@@ -349,9 +349,37 @@
 
 
 /* Explicit attendance choices and separate regular/overtime fields. */
-#mm-attendance-form .mm-hour-row{grid-template-columns:minmax(95px,1fr) minmax(105px,1fr) minmax(85px,1fr) minmax(85px,1fr);align-items:start}
+#mm-attendance-form .mm-hour-row{display:grid;grid-template-columns:minmax(0,1fr) 83px 116px;gap:14px;align-items:center}
 #mm-attendance-form .mm-hour-row label{min-width:0;grid-column:auto}
-#mm-attendance-form .mm-hour-row input,#mm-attendance-form .mm-hour-row select{width:100%;max-width:none;min-width:0}
-#mm-attendance-form .mm-hour-row input[readonly]{background:#edf2f6;color:#65788a}
-@media(max-width:700px){#mm-attendance-form .mm-hour-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:360px){#mm-attendance-form .mm-hour-row{grid-template-columns:minmax(0,1fr)}}
+#mm-attendance-form .mm-hour-row .mm-worker-check{display:flex;align-items:center;gap:12px;cursor:pointer;min-height:48px;margin:0}
+#mm-attendance-form .mm-worker-check input[type=checkbox]{width:23px;height:23px;min-height:23px;flex:none;accent-color:#11664f;cursor:pointer;margin:0}
+#mm-attendance-form .mm-worker-check span,.mm-worker-shift{display:grid;gap:4px;overflow-wrap:anywhere}
+#mm-attendance-form .mm-worker-check b{font-size:14px;line-height:1.35}
+#mm-attendance-form .mm-worker-check small,#mm-attendance-form .mm-worker-shift span{font-size:11px;color:#455f70}
+#mm-attendance-form .mm-hour-row:not(.is-absent){background:#f1faf6;border-color:#b4dfcc}
+#mm-attendance-form .mm-worker-shift strong{font-size:13px;color:#13654c}
+#mm-attendance-form .mm-hour-row.is-absent{opacity:1}
+#mm-attendance-form .is-absent .mm-worker-shift strong{color:#775443}
+#mm-attendance-form .mm-hour-row input[type=number]{max-width:none;min-width:0}
+#mm-attendance-form .mm-hour-row input:disabled{color:#65788a;background:#edf2f6}
+#mm-attendance-form [data-mm-remove-photo][hidden]{display:none!important}
+#mm-attendance-form .mm-scanner{grid-template-columns:minmax(0,1fr)}
+#mm-attendance-form #mm-confirmed-code[readonly]{background:#e8f7f0;color:#154e3d;font-weight:850}
+.mm-report-filter{display:grid;gap:14px;min-width:0}
+.mm-report-filter h3,.mm-report-filter p{margin:0}
+.mm-report-filter p,.mm-report-filter output{color:#465f73;font-size:13px;line-height:1.5}
+.mm-report-filter output:empty{display:none}
+.mm-report-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:12px}
+.mm-report-fields label{display:grid;gap:7px;min-width:0;color:#26445b;font-size:12px;font-weight:750}
+.mm-report-fields input,.mm-report-fields select{box-sizing:border-box;width:100%;min-height:44px;min-width:0;max-width:100%;padding:9px 10px;background:#fff;border:1px solid #bfcfdb;border-radius:10px;font:inherit;color:#18354a}
+.mm-report-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.mm-report-actions .mm-button{min-height:44px;width:auto}
+.mm-report-actions a{padding:10px;color:#17634e;font-weight:700}
+@media(max-width:540px){
+ #mm-attendance-form .mm-hour-row{grid-template-columns:minmax(0,1fr) 98px;gap:6px 12px}
+ #mm-attendance-form .mm-hour-row .mm-worker-check{grid-column:1/-1}
+ #mm-attendance-form .mm-hour-row .mm-worker-shift{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ #mm-attendance-form .is-absent>label:last-child{display:none}
+ .mm-report-actions .mm-button{flex:1 1 130px}
+}
+

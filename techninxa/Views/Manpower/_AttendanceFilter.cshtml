@@ -1,0 +1,39 @@
+@using Techninxa.Manpower
+@model ManpowerPage
+@{
+    var room = Model.Tab=="groups";
+    var groupId = Model.SelectedGroupId??(room?Model.Groups.FirstOrDefault()?.Id:null);
+    var reset = room ? $"/manpower?tab=groups&groupId={groupId}&teamId={Model.SelectedTeamId}#mm-attendance"
+                     : $"/manpower?tab={Model.Tab}";
+}
+<form class="mm-report-filter mm-card" data-mm-report-filter method="get" action="@(room?"/manpower#mm-attendance":"/manpower")">
+ <input type="hidden" name="tab" value="@Model.Tab" />
+ <div><h3>Attendance report</h3>
+  <p>Choose one work date or add an end date to include both dates and all days between. Downloads include current reports only.</p>
+ </div>
+ <div class="mm-report-fields">
+  @if(room){
+   <input type="hidden" name="groupId" value="@groupId"/>
+   <input type="hidden" name="teamId" value="@Model.SelectedTeamId"/>
+  }else{
+   <label>Group<select name="groupId">
+    <option value="">All groups</option>
+    @foreach(var g in Model.Groups.Where(g=>Model.Admin||Model.CanReviewGroup(g.Id))){
+     <option value="@g.Id" selected="@(groupId==g.Id)">@g.Name</option>
+    }
+   </select></label>
+   @if(Model.Admin){
+    <label>Search<input type="search" name="q" value="@Model.Search" placeholder="Permit, worker, site or team"/></label>
+   }
+  }
+  <label>Day or start date<input type="date" name="fromDate" value="@(Model.ReportFrom?.ToString("yyyy-MM-dd"))" required/></label>
+  <label>End date (optional)<input type="date" name="toDate" value="@(Model.ReportTo?.ToString("yyyy-MM-dd"))"/></label>
+ </div>
+ <div class="mm-report-actions">
+  <button class="mm-button secondary" type="submit" formnovalidate>Filter</button>
+  <button class="mm-button" type="submit" formaction="/manpower/attendance/download" name="format" value="csv">Download CSV</button>
+  <button class="mm-button secondary" type="submit" formaction="/manpower/attendance/download" name="format" value="print" formtarget="_blank">Print / Save PDF</button>
+  <a href="@reset">Reset</a>
+ </div>
+ <output role="status" aria-live="polite" data-mm-export-status></output>
+</form>

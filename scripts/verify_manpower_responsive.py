@@ -133,8 +133,7 @@ def verify_auth(page):
 
 
 def sample_permit_photo():
-    # Generate a valid large PNG in pure Python. The simulated OCR response
-    # isolates the browser's file-upload state machine from server-side ML/OCR.
+    # An unreadable image for testing the error and manual-entry fallback.
     width, height = 1024, 800
     row = bytes([0]) + (bytes([242, 238, 231]) * width)
     compressed = zlib.compress(row * height)
@@ -234,15 +233,17 @@ def verify_admin_journeys(page):
         next_step=panel.locator('#mm-attendance-next-0')
         code=panel.locator('#mm-confirmed-code')
         assert next_step.is_disabled()
-        file_input.set_input_files({
-            "name":"site-work-permit.png","mimeType":"image/png",
-            "buffer":sample_permit_photo()
-        })
+        with page.expect_response(lambda r:r.url.endswith('/attendance/scan'),timeout=90000) as ocr:
+            file_input.set_input_files("/tmp/cy-permit-qa.jpg")
+        assert ocr.value.status==200,ocr.value.text()
+        page.wait_for_function("document.querySelector('#mm-confirmed-code').value==='16385'")
+        assert code.get_attribute('readonly') is not None
         panel.locator('#mm-photo-preview').wait_for(state="visible")
         assert next_step.is_enabled()
-        assert panel.evaluate("(dialog) => new FormData(dialog.querySelector('form')).get('permit').name")=="site-work-permit.png"
-        file_input.set_input_files([])
-        assert next_step.is_disabled()
+        assert panel.evaluate("(dialog) => new FormData(dialog.querySelector('form')).get('permit').name")=="cy-permit-qa.jpg"
+        panel.locator('[data-mm-remove-photo]').click()
+        assert next_step.is_disabled() and code.input_value()==''
+        assert code.is_editable()
         code.fill('163')
         assert next_step.is_disabled()
         code.fill('16385')
@@ -258,16 +259,24 @@ def verify_admin_journeys(page):
         attendance_rows=panel.locator('[data-mm-attendance-row]')
         for i in range(attendance_rows.count()):
             row=attendance_rows.nth(i)
-            assert row.locator('[data-mm-status]').input_value()==('present' if row.get_attribute('data-mm-permanent')=='true' else '')
+            box=row.locator('[data-mm-status]')
+            assert box.get_attribute('type')=='checkbox'
+            assert box.is_checked()==(row.get_attribute('data-mm-permanent')=='true')
+            assert 'ADMIN' not in row.locator('.mm-worker-check small').inner_text().upper()
+            box.uncheck()
+        assert not panel.locator('select[data-mm-status]').count()
         panel.locator('[data-mm-wizard-step="1"] [data-mm-wizard-next]').click()
-        assert panel.locator('[data-mm-wizard-step="1"]').is_visible()
-        panel.locator('[data-mm-mark-absent]').click()
-        assert not panel.locator('[data-mm-mark-absent]').is_visible()
-        assert all(attendance_rows.nth(i).locator('[data-mm-status]').input_value()=='absent'
-                   for i in range(attendance_rows.count()))
-        attendance_rows.first.locator('[data-mm-status]').select_option('present')
-        attendance_rows.first.locator('[data-mm-overtime]').fill('1')
-        assert attendance_rows.first.locator('[data-mm-day]').input_value()=='1 day'
+        assert panel.locator('[data-mm-wizard-step="2"]').is_visible()
+        panel.locator('[data-mm-wizard-step="2"] [data-mm-wizard-back]').click()
+        first=attendance_rows.first
+        first.locator('[data-mm-status]').check()
+        first.locator('[data-mm-overtime]').fill('2')
+        first.locator('[data-mm-status]').uncheck()
+        assert first.locator('[data-mm-overtime]').is_disabled()
+        assert first.locator('[data-mm-overtime]').input_value()=='0'
+        first.locator('[data-mm-status]').check()
+        first.locator('[data-mm-overtime]').fill('1')
+        assert first.locator('[data-mm-day]').inner_text()=='1 day'
         assert '1h overtime' in panel.locator('#mm-crew-live-summary').inner_text()
         panel.locator('[data-mm-wizard-step="1"] [data-mm-wizard-next]').click()
         assert panel.locator('[data-mm-wizard-step="2"]').is_visible()
@@ -278,15 +287,30 @@ def verify_admin_journeys(page):
         summary=panel.locator('#mm-review-summary').inner_text()
         assert 'Cytech' in summary and 'Plant B' in summary
         # Changing evidence always requires fresh confirmation.
-        file_input.set_input_files({
-            "name":"replacement-permit.png","mimeType":"image/png",
-            "buffer":sample_permit_photo()
-        })
+        with page.expect_response(lambda r:r.url.endswith('/attendance/scan'),timeout=90000):
+            file_input.set_input_files({
+                "name":"replacement-permit.png","mimeType":"image/png",
+                "buffer":sample_permit_photo()
+            })
+        panel.locator('#mm-permit-status.mm-red-text').wait_for(state='attached')
         assert publish.is_disabled()
         assert not panel.locator('#mm-review-confirm').is_checked()
-        assert code.input_value()=='16385'
+        assert code.input_value()=='' and next_step.is_disabled()
         panel.locator('[data-mm-close-attendance]').first.click()
         assert not panel.is_visible()
+        response=page.goto(BASE+"/manpower?tab=records")
+        filters=page.locator('[data-mm-report-filter]')
+        filters.locator('[name=groupId]').select_option(group)
+        filters.locator('[name=fromDate]').fill(fixture['workDate'])
+        filters.locator('[name=toDate]').fill(fixture['workDate'])
+        filters.locator('button[formnovalidate]').click()
+        assert page.locator('[data-mm-report-filter] [name=fromDate]').input_value()==fixture['workDate']
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+        with page.expect_download() as download:
+            page.locator('[data-mm-report-filter] button[value=csv]').click()
+        assert download.value.suggested_filename=='Cytech_Attendance_'+fixture['workDate']+'.csv'
+        contents=Path(download.value.path()).read_text(encoding='utf-8-sig')
+        assert '16385' in contents and '01234' not in contents and '12345' not in contents
 
         # Admin creates users in either Users or Accounts with an explicit
         # requested role, not an involuntary Member fallback.

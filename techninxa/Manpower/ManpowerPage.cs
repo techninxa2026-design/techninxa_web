@@ -12,6 +12,10 @@ public sealed class ManpowerPage {
     public Guid? SelectedTeamId { get; set; }
     public DateTime Date { get; set; } = DateTime.Today;
     public DateTime Month { get; set; } = DateTime.Today;
+    public DateTime? ReportFrom { get; set; }
+    public DateTime? ReportTo { get; set; }
+    public bool InReportWindow(MmAttendance report) => ReportFrom is not DateTime start ||
+        (!report.IsSuperseded && report.WorkDate.Date>=start.Date && report.WorkDate.Date<=(ReportTo??start).Date);
     public string Search { get; set; } = "";
     public MmSettings Policy { get; set; } = new();
     public List<MmPerson> People { get; set; } = [];
@@ -37,7 +41,7 @@ public sealed class ManpowerPage {
                 .DistinctBy(p=>p.Id)
             : Enumerable.Empty<MmPerson>();
     public string RoomRole(Guid groupId,Guid? teamId,Guid? personId) {
-        if(Admin)return "admin";
+        if(Admin&&personId==UserId)return "admin";
         if(personId is not Guid id)return "";
         if(teamId is Guid target){
             var link=GroupTeams.FirstOrDefault(x=>x.GroupId==groupId&&x.TeamId==target);
@@ -183,7 +187,7 @@ public sealed class ManpowerPage {
         !UsesTeamRooms(groupId)?teamId is null:
         SelectedTeamId is Guid selected && teamId==selected;
     public IEnumerable<MmAttendance> GroupReports(Guid id)=>Attendance
-        .Where(a=>a.GroupId==id&&RoomRecord(id,a.TeamId))
+        .Where(a=>a.GroupId==id&&RoomRecord(id,a.TeamId)&&InReportWindow(a))
         .OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc);
     public IEnumerable<MmEvent> GroupEvents(Guid id)=>Events
         .Where(a=>a.GroupId==id&&RoomRecord(id,a.TeamId))
@@ -203,15 +207,17 @@ public sealed class ManpowerPage {
             .OrderBy(a=>a.Role).ThenBy(a=>Name(a.PersonId));
     }
     public IEnumerable<MmPerson> AllTeamWorkers=>People.Where(p=>!Admin||TeamMembers.Any(t=>t.PersonId==p.Id));
-    public IEnumerable<MmAttendance> DailyReports=>Attendance.Where(a=>!a.IsSuperseded&&a.WorkDate==Date.Date&&
+    public IEnumerable<MmAttendance> DailyReports=>Attendance.Where(a=>!a.IsSuperseded&&
+        (ReportFrom.HasValue?InReportWindow(a):a.WorkDate==Date.Date)&&
         (SelectedGroupId==null||a.GroupId==SelectedGroupId));
     public IEnumerable<MmAttendance> Records {
         get{
             var q=Search.Trim();
-            return Attendance.Where(a=>
+            return Attendance.Where(a=>InReportWindow(a)&&
                 (SelectedGroupId==null||a.GroupId==SelectedGroupId)&&
                 (string.IsNullOrWhiteSpace(q)||a.PermitCode.Contains(q,StringComparison.OrdinalIgnoreCase)||
                 a.GroupName.Contains(q,StringComparison.OrdinalIgnoreCase)||
+                ReportTeam(a.TeamId).Contains(q,StringComparison.OrdinalIgnoreCase)||
                 a.WorkDate.ToString("yyyy-MM-dd").Contains(q,StringComparison.OrdinalIgnoreCase)||
                 a.PublisherName.Contains(q,StringComparison.OrdinalIgnoreCase)||
                 a.WorkedUnderCompany.Contains(q,StringComparison.OrdinalIgnoreCase)||

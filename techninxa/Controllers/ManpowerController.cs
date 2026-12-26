@@ -149,7 +149,8 @@ public sealed partial class ManpowerController : Controller
     public async Task<IActionResult> Index(string tab="home",Guid? groupId=null,DateTime? date=null,
         string? q=null,string? month=null,bool archived=false,Guid? editItem=null,string? inventorySearch=null,
         Guid? supplierId=null,string? supplierSearch=null,string? supplierStockFilter=null,
-        string? supplierProductSearch=null,string? supplierProductFilter=null,Guid? teamId=null) {
+        string? supplierProductSearch=null,string? supplierProductFilter=null,Guid? teamId=null,
+        DateTime? fromDate=null,DateTime? toDate=null) {
         if(!SignedIn)return RedirectToAction("Login");
         if(string.Equals(tab,"approvals",StringComparison.OrdinalIgnoreCase)&&!Admin&&
             !db.Assignments.Any(a=>a.PersonId==UserId&&a.Role=="engineer"&&db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived)))return Denied();
@@ -158,8 +159,13 @@ public sealed partial class ManpowerController : Controller
         if(((tab??"").StartsWith("inventory",StringComparison.OrdinalIgnoreCase)||
             string.Equals(tab,"suppliers",StringComparison.OrdinalIgnoreCase)||
             string.Equals(tab,"worker-rates",StringComparison.OrdinalIgnoreCase))&&!Admin)return Denied();
-        var page=await LoadPage(tab,groupId,date,q,month,archived,editItem,inventorySearch,
+        if(!ModelState.IsValid&&(Request.Query.ContainsKey("fromDate")||Request.Query.ContainsKey("toDate")) ||
+           toDate.HasValue&&(!fromDate.HasValue||toDate.Value.Date<fromDate.Value.Date))
+            return BadRequest("Choose a start date and an end date on or after it.");
+        var page=await LoadPage(tab??"home",groupId,date,q,month,archived,editItem,inventorySearch,
             supplierId,supplierSearch,supplierStockFilter,supplierProductSearch,supplierProductFilter,teamId);
+        page.ReportFrom=fromDate?.Date;
+        page.ReportTo=toDate?.Date;
         return View("Index",page);
     }
     private async Task<ManpowerPage> LoadPage(string tab,Guid? groupId,DateTime? date,string? query,string? month,
@@ -877,8 +883,11 @@ public sealed partial class ManpowerController : Controller
         {
             var key = personId.ToString("N");
 
-            var status =
-                Request.Form["attendance_" + key].ToString();
+            // A checkbox is followed by a hidden fallback so an unchecked
+            // worker is explicitly absent. A missing row still fails validation.
+            var values = Request.Form["attendance_" + key];
+            var status = values.Count==2 && values[0]=="present" && values[1]=="absent"
+                ? "present" : values.ToString();
 
             if (status == "absent")
             {
@@ -1202,6 +1211,20 @@ public sealed partial class ManpowerController : Controller
         var names=await db.People.Where(p=>authorIds.Contains(p.Id)).ToDictionaryAsync(p=>p.Id,p=>p.Name);
         return Json(result.Select(e=>new{e.Id,e.Kind,e.Text,e.ReferenceId,e.CreatedAtUtc,TeamId=e.TeamId,AuthorId=e.AuthorId?.ToString(),
             Author=e.AuthorId!=null&&names.TryGetValue(e.AuthorId.Value,out var name)?name:"Cytech Admin"}));
+    }
+
+    [HttpGet("attendance/download")]
+    public async Task<IActionResult> AttendanceDownload(DateTime? fromDate,DateTime? toDate,
+        Guid? groupId,Guid? teamId,string? q,string? format,string? tab,CancellationToken ct)
+    {
+        if(!SignedIn)return Denied();
+        if(!ModelState.IsValid||fromDate is not DateTime start||toDate?.Date<start.Date)
+            return BadRequest("Choose a work date or a valid date range.");
+        var page=await ManpowerAttendanceReports.LoadAsync(db,Admin,UserId,start,toDate,groupId,teamId,q,ct,tab=="approvals");
+        if(format=="print")return View("DailyPrint",page);
+        if(page.Attendance.Count==0)return NotFound("No current reports match these filters.");
+        return File(ManpowerAttendanceReports.Csv(page),"text/csv; charset=utf-8",
+            ManpowerAttendanceReports.Filename(start,toDate));
     }
 
     [HttpGet("print/daily")]
