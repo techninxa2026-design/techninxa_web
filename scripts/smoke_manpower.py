@@ -539,8 +539,7 @@ assert any(u["username"]==outsider[2] and u["requestedRole"]=="member" for u in 
 assert any(g["id"]==group_id for g in api("GET","/bootstrap",bearer=admin_token)["groups"])
 # API write coverage: every operation persists in the same SQL database as MVC.
 api_team=api("POST","/teams",{"name":"API integration crew","description":"API test",
-    "memberIds":[sup_id,eng_id],"leaderId":sup_id,"leaderProvided":True},bearer=admin_token)["id"]
-assert next(t for t in api("GET","/bootstrap",bearer=admin_token)["teams"] if t["id"]==api_team)["leaderId"]==sup_id
+    "memberIds":[sup_id,eng_id]},bearer=admin_token)["id"]
 api_group=api("POST","/groups",{"name":"API test deployment","description":"Android/web shared"},
     bearer=admin_token)["id"]
 api("PUT",f"/groups/{api_group}/assignments",{"members":[
@@ -732,13 +731,17 @@ api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"work
     "confirmedCode":"16385","workedUnderCompany":"API Work Ltd","reviewEngineerId":eng_id,"linesJson":json.dumps(missing_status)},sup_token,expected=400)
 route_options=api("GET",f"/groups/{api_group}/attendance-routing?teamId={api_team}",bearer=sup_token)
 assert "API Work Ltd" in route_options["companies"] and any(e["id"]==eng_id for e in route_options["engineers"])
+second_po=api_multipart(event_path,{"title":"Second matching PO","startDate":DATE,
+    "memberIdsJson":json.dumps([sup_id,eng_id])},admin_token,photo=False)["id"]
 # A company by itself goes to Cytech, with no photo and no pending approval.
 single=[members[0],dict(members[1],present=False,regularHours=0,overtimeHours=0,hours=0)]
+api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
+    "confirmedCode":"01234","workplace":"Plant B","linesJson":json.dumps(single)},sup_token,expected=403,photo=False)
 direct=api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
     "confirmedCode":"01234","workedUnderCompany":"API Work Ltd","workplace":"Plant B",
-    "linesJson":json.dumps(single)},sup_token,photo=False)
+    "linesJson":json.dumps(single)},admin_token,photo=False)
 assert direct["approvalStatus"]=="published" and direct["permitCode"]=="01234"
-saved=next(a for a in api("GET","/bootstrap",bearer=sup_token)["attendance"] if a["id"]==direct["id"])
+saved=next(a for a in api("GET","/bootstrap",bearer=admin_token)["attendance"] if a["id"]==direct["id"])
 assert saved["workplace"]=="Plant B" and saved["reviewEngineerName"]=="Cytech" and not saved["permit"]["imagePath"]
 api("POST",f"/attendance/{direct['id']}/approve",bearer=eng_token,expected=403)
 assert next(e for e in api("GET",event_path,bearer=eng_token)["workEvents"] if e["id"]==event_id)["completedWorkerCount"]==1
@@ -757,6 +760,8 @@ approval=api("POST",f"/attendance/{published['id']}/approve",bearer=eng_token)
 assert approval["engineerName"]=="QA Engineer"
 finished=next(e for e in api("GET",event_path,bearer=eng_token)["workEvents"] if e["id"]==event_id)
 assert finished["completedWorkerCount"]==2 and finished["endedAt"],finished
+overlap=next(e for e in api("GET",event_path,bearer=eng_token)["workEvents"] if e["id"]==second_po)
+assert overlap["completedWorkerCount"]==2 and overlap["endedAt"],overlap
 api("DELETE",f"/groups/{api_group}/teams/{api_team}/activity/workevent/{event_id}",
     bearer=sup_token,expected=403)
 api("DELETE",f"/groups/{api_group}/teams/{api_team}/activity/workevent/{event_id}",

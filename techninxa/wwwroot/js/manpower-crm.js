@@ -165,17 +165,6 @@
     });
   }
 
-  for (const leader of document.querySelectorAll('[data-team-leader]')) {
-    const members = [...leader.form.querySelectorAll('[name="members"]')];
-    const sync = () => {
-      const selected = new Set(members.filter(m=>m.checked).map(m=>m.value));
-      for(const option of leader.options) option.hidden = !!option.value && !selected.has(option.value);
-      if(!selected.has(leader.value)) leader.value='';
-    };
-    leader.form.addEventListener('change',sync);
-    sync();
-  }
-
   const dialog = document.getElementById('mm-attendance-dialog');
   const form = document.getElementById('mm-attendance-form');
   if (!dialog || !form) return;

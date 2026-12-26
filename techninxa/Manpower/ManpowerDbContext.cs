@@ -34,7 +34,6 @@ public sealed class MmTeam {
 }
 [Table("MmTeamMembers")]
 public sealed class MmTeamMember {
-    public bool IsTeamLeader { get; set; }
     [Key] public Guid Id { get; set; } = Guid.NewGuid();
     public Guid TeamId { get; set; }
     public Guid PersonId { get; set; }
@@ -80,6 +79,7 @@ public sealed class MmEvent {
 }
 [Table("MmAttendance")]
 public sealed class MmAttendance {
+    public bool AutoCreditWorkEvents { get; set; }
     [MaxLength(250)] public string? Workplace { get; set; }
     [Key] public Guid Id { get; set; } = Guid.NewGuid();
     public Guid GroupId { get; set; }
@@ -101,7 +101,6 @@ public sealed class MmAttendance {
 }
 [Table("MmAttendanceLines")]
 public sealed class MmAttendanceLine {
-    public Guid? CreditedWorkEventId { get; set; }
     [Key] public Guid Id { get; set; } = Guid.NewGuid();
     public Guid AttendanceId { get; set; }
     public Guid PersonId { get; set; }

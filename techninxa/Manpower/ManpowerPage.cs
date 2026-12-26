@@ -42,7 +42,6 @@ public sealed class ManpowerPage {
         if(teamId is Guid target){
             var link=GroupTeams.FirstOrDefault(x=>x.GroupId==groupId&&x.TeamId==target);
             if(link is null||!TeamMembers.Any(m=>m.TeamId==target&&m.PersonId==id))return "";
-            if(TeamMembers.Any(m=>m.TeamId==target&&m.PersonId==id&&m.IsTeamLeader))return "supervisor";
             if(link.Role!="auto")return link.Role;
             var requested=People.FirstOrDefault(p=>p.Id==id)?.RequestedRole;
             return ManpowerRoles.IsWorkerRole(requested)?requested!.ToLowerInvariant():"member";

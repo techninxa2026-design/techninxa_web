@@ -161,11 +161,20 @@ public sealed class ManpowerWorkEventService(
         await db.WorkEvents.AnyAsync(e=>e.Id==id&&e.GroupId==groupId&&e.TeamId==teamId&&
             e.RequiredWorkerCount!=null&&e.EndedAtUtc==null&&e.StartDate<=date.Date&&date.Date<=TodayInBangladesh,ct);
 
-    private IQueryable<MmWorkEventMember> CompletedWorkers(Guid[] eventIds) =>
-        db.WorkEventMembers.Where(m=>eventIds.Contains(m.WorkEventId)&&
-            db.AttendanceLines.Any(line=>line.PersonId==m.PersonId&&line.Present&&line.Hours>0&&
-                db.Attendance.Any(a=>a.Id==line.AttendanceId&&(a.WorkEventId==m.WorkEventId||line.CreditedWorkEventId==m.WorkEventId)&&
-                    !a.IsSuperseded&&((a.ReviewEngineerId==null&&a.ReviewEngineerName=="Cytech")||db.Approvals.Any(ap=>ap.AttendanceId==a.Id)))));
+    // Count memberships, not shifts. Overlapping POs each get one credit per worker.
+    private IQueryable<MmWorkEventMember> CompletedWorkers(Guid[] eventIds) {
+        var today=TodayInBangladesh;
+        return from member in db.WorkEventMembers
+               join po in db.WorkEvents on member.WorkEventId equals po.Id
+               where eventIds.Contains(po.Id) &&
+                   db.AttendanceLines.Any(line=>line.PersonId==member.PersonId&&line.Present&&line.Hours>0&&
+                       db.Attendance.Any(a=>a.Id==line.AttendanceId&&!a.IsSuperseded&&
+                           a.GroupId==po.GroupId&&a.TeamId==po.TeamId&&a.WorkDate>=po.StartDate&&a.WorkDate<=today&&
+                           (a.WorkEventId==po.Id||(a.AutoCreditWorkEvents&&a.PublishedAtUtc>=po.CreatedAtUtc))&&
+                           ((a.ReviewEngineerId==null&&a.ReviewEngineerName=="Cytech")||
+                               db.Approvals.Any(ap=>ap.AttendanceId==a.Id))))
+               select member;
+    }
 
     public async Task LoadProgressAsync(IEnumerable<MmWorkEvent> items,CancellationToken ct=default) {
         var active=items.Where(e=>e.RequiredWorkerCount.HasValue&&e.EndedAtUtc==null).ToArray();
@@ -173,7 +182,7 @@ public sealed class ManpowerWorkEventService(
         var ids=active.Select(e=>e.Id).ToArray();
         var counts=await CompletedWorkers(ids).GroupBy(m=>m.WorkEventId)
             .Select(g=>new {Id=g.Key,Count=g.Count()}).ToDictionaryAsync(g=>g.Id,g=>g.Count,ct);
-        foreach(var item in active)item.CompletedWorkerCount=counts.GetValueOrDefault(item.Id);
+        foreach(var item in active)item.CompletedWorkerCount=Math.Min(item.RequiredWorkerCount!.Value,counts.GetValueOrDefault(item.Id));
     }
 
     // Run inside the approval or publication transaction, after saving attendance.
@@ -184,21 +193,6 @@ public sealed class ManpowerWorkEventService(
             (report.WorkEventId==null||e.Id==report.WorkEventId))
             .OrderBy(e=>e.StartDate).ThenBy(e=>e.CreatedAtUtc).ThenBy(e=>e.Id).ToListAsync(ct);
         if(open.Count==0)return;
-        var ids=open.Select(e=>e.Id).ToArray();
-        if(!report.WorkEventId.HasValue){
-            var lines=await db.AttendanceLines.Where(l=>l.AttendanceId==report.Id&&l.Present&&
-                l.Hours>0&&l.CreditedWorkEventId==null).OrderBy(l=>l.PersonId).ToListAsync(ct);
-            var assigned=await db.WorkEventMembers.AsNoTracking().Where(m=>ids.Contains(m.WorkEventId)).ToListAsync(ct);
-            var done=await CompletedWorkers(ids).AsNoTracking().ToListAsync(ct);
-            foreach(var item in open){
-                var remaining=item.RequiredWorkerCount!.Value-done.Count(m=>m.WorkEventId==item.Id);
-                var eligible=assigned.Where(m=>m.WorkEventId==item.Id).Select(m=>m.PersonId)
-                    .Except(done.Where(m=>m.WorkEventId==item.Id).Select(m=>m.PersonId)).ToHashSet();
-                foreach(var line in lines.Where(l=>l.CreditedWorkEventId==null&&eligible.Contains(l.PersonId)).Take(remaining))
-                    line.CreditedWorkEventId=item.Id;
-            }
-            await db.SaveChangesAsync(ct);
-        }
         await LoadProgressAsync(open,ct);
         foreach(var item in open.Where(e=>e.CompletedWorkerCount>=e.RequiredWorkerCount!.Value))
             await CompleteAsync(item,actorId,actorName,ct);

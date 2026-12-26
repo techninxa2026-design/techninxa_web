@@ -311,7 +311,6 @@ public sealed partial class ManpowerApiController : ControllerBase
             overtimeMultiplier=(double)(wagePolicy==0?1:wagePolicy),
             people=people.Select(p=>PublicPerson(p,admin)).ToList(),
             teams=teams.Select(t=>new{id=t.Id.ToString(),t.Name,t.Description,
-                leaderId=tm.FirstOrDefault(x=>x.TeamId==t.Id&&x.IsTeamLeader)?.PersonId.ToString(),
                 memberIds=tm.Where(x=>x.TeamId==t.Id).Select(x=>x.PersonId.ToString()).ToList(),
                 permanentMemberIds=teamPermanent.Where(p=>p.TeamId==t.Id).Select(p=>p.WorkerId.ToString()).ToList(),
                 permanentEngineerId=teamPermanent.Where(p=>p.TeamId==t.Id)
@@ -343,7 +342,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         });
     }
     public sealed record TeamInput(Guid? Id,string Name,string? Description,List<Guid>? MemberIds,
-        List<Guid>? PermanentMemberIds=null,Guid? PermanentEngineerId=null,Guid? LeaderId=null,bool LeaderProvided=false);
+        List<Guid>? PermanentMemberIds=null,Guid? PermanentEngineerId=null);
     public sealed record GroupInput(Guid? Id,string Name,string? Description);
     public sealed record AssignmentInput(Guid GroupId,List<Guid> PersonIds,string Role,DateTime AssignedOn);
     public sealed record MessageInput(string Text,Guid? TeamId=null);
@@ -371,16 +370,11 @@ public sealed partial class ManpowerApiController : ControllerBase
         if(team==null){team=new MmTeam();db.Teams.Add(team);}
         team.Name=input.Name.Trim();team.Description=(input.Description??"").Trim();
         var previous=await db.TeamMembers.Where(m=>m.TeamId==team.Id).ToListAsync(ct);
-        if(input.LeaderProvided){
-            if(input.LeaderId is Guid lead && (!members.Contains(lead)||!await db.People.AnyAsync(p=>p.Id==lead&&p.IsActive&&!p.IsManpowerAdmin&&p.DeletedAtUtc==null,ct)))
-                return BadRequest(new{error="Select an active team member as team leader."});
-            foreach(var m in previous)m.IsTeamLeader=m.PersonId==input.LeaderId;
-        }
         var removedIds=previous.Where(m=>!members.Contains(m.PersonId)).Select(m=>m.PersonId).Distinct().ToArray();
         var addedIds=members.Where(id=>previous.All(m=>m.PersonId!=id)).ToArray();
         db.TeamMembers.RemoveRange(previous.Where(m=>!members.Contains(m.PersonId)));
         foreach(var member in addedIds)
-            db.TeamMembers.Add(new MmTeamMember{TeamId=team.Id,PersonId=member,IsTeamLeader=input.LeaderProvided&&member==input.LeaderId});
+            db.TeamMembers.Add(new MmTeamMember{TeamId=team.Id,PersonId=member});
         try {
             await teamPermanence.SyncAsync(team.Id,members,input.PermanentMemberIds,
                 input.PermanentEngineerId,actor.Id,ct);
@@ -1049,6 +1043,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         if(!TeamSupervisor(actor,groupId,teamId))return Forbid();
         if(workDate==default||workDate.Date>DateTime.Today.AddDays(14))
             return BadRequest(new{error="Invalid work date."});
+        if(!actor.IsManpowerAdmin && !string.IsNullOrWhiteSpace(workplace))return Forbid();
         if(workplace?.Length>250)return BadRequest(new{error="Workplace must be at most 250 characters."});
         if (string.IsNullOrWhiteSpace(linesJson))
         {
@@ -1118,7 +1113,7 @@ public sealed partial class ManpowerApiController : ControllerBase
                 .ToListAsync(ct);
             foreach(var old in previous)old.IsSuperseded=true;
             var setting=await db.Settings.FindAsync([1],ct);
-            var record=new MmAttendance{GroupId=groupId,TeamId=teamId,WorkEventId=workEventId,Workplace=workplace?.Trim(),WorkedUnderCompany=route.Value.Company,ReviewEngineerId=route.Value.Engineer?.Id,ReviewEngineerName=route.Value.Engineer?.Name??"Cytech",GroupName=group.Name,PublishedById=actor.Id,
+            var record=new MmAttendance{GroupId=groupId,TeamId=teamId,WorkEventId=workEventId,Workplace=workplace?.Trim(),AutoCreditWorkEvents=!workEventId.HasValue,WorkedUnderCompany=route.Value.Company,ReviewEngineerId=route.Value.Engineer?.Id,ReviewEngineerName=route.Value.Engineer?.Name??"Cytech",GroupName=group.Name,PublishedById=actor.Id,
                 PublisherName=actor.Name,WorkDate=workDate.Date,PermitCode=scan.Code,
                 PermitPhotoPath=scan.PrivateFileName,ScannedAtUtc=scan.ScannedAtUtc,
                 OvertimeMultiplier=setting?.OvertimeMultiplier??1m};

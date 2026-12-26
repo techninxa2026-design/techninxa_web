@@ -612,7 +612,7 @@
            <label>Work date<input name="workDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" required/></label>
                                                 <fieldset>
                                                     <legend>Worked under (optional)</legend>
-          <label>Workplace<input name="workplace" maxlength="250" placeholder="Site, building or work area"/></label>
+          @if(Model.Admin){<label>Workplace<input name="workplace" maxlength="250" placeholder="Site, building or work area"/></label>}
 
                                                     <label>
                                                         Company
@@ -755,17 +755,7 @@
         </div>
        }
       </div>
-      <input type="hidden" name="leaderProvided" value="true"/>
-        <label>Supervisor or team leader
-         <select name="leaderId" data-team-leader>
-          <option value="">Use existing roles</option>
-          @foreach(var candidate in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin)){
-           <option value="@candidate.Id" >@candidate.Name</option>
-          }
-         </select>
-         <small>Choose a selected worker to give them supervisor access in this team.</small>
-        </label>
-       <label class="mm-team-owner">Responsible Engineer (needed for permanent workers)
+      <label class="mm-team-owner">Responsible Engineer (needed for permanent workers)
        <select name="permanentEngineerId" data-mm-permanent-engineer>
         <option value="">Choose an Engineer who is selected for this team</option>
         @foreach(var eng in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin&&(p.RequestedRole=="engineer"||Model.Assignments.Any(a=>a.PersonId==p.Id&&a.Role=="engineer")))){
@@ -782,7 +772,7 @@
   <div class="mm-grid">
    @foreach(var team in Model.Teams){
     <article class="mm-card"><div class="mm-row"><h3>@team.Name</h3><span class="mm-pill">@Model.TeamMembers.Count(m=>m.TeamId==team.Id) members</span></div><p>@team.Description</p>
-     <div class="mm-pills">@foreach(var member in Model.TeamMembers.Where(m=>m.TeamId==team.Id)){<span class="mm-pill">@Model.Name(member.PersonId) @(member.IsTeamLeader?"· Team leader":"")</span>}</div>
+     <div class="mm-pills">@foreach(var member in Model.TeamMembers.Where(m=>m.TeamId==team.Id)){<span class="mm-pill">@Model.Name(member.PersonId)</span>}</div>
      @if(Model.Admin){
       <details><summary>Edit team and assignments</summary>
        <form action="/manpower/teams/save" method="post" class="mm-form">@Html.AntiForgeryToken()
@@ -798,16 +788,6 @@
           @if(Model.PermanentWorkers.Any(w=>w.WorkerId==person.Id&&w.TeamId!=team.Id)){<small class="mm-permanent-badge">Owned by another team</small>}
          </div>
         }</div>
-        <input type="hidden" name="leaderProvided" value="true"/>
-        <label>Supervisor or team leader
-         <select name="leaderId" data-team-leader>
-          <option value="">Use existing roles</option>
-          @foreach(var candidate in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin)){
-           <option value="@candidate.Id" selected="@Model.TeamMembers.Any(m=>m.TeamId==team.Id&&m.PersonId==candidate.Id&&m.IsTeamLeader)">@candidate.Name</option>
-          }
-         </select>
-         <small>Choose a selected worker to give them supervisor access in this team.</small>
-        </label>
         <label class="mm-team-owner">Responsible Engineer (required for permanent workers)
          <select name="permanentEngineerId" data-mm-permanent-engineer>
           <option value="">Choose an Engineer who is selected for this team</option>
