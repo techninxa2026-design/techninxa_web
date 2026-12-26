@@ -535,7 +535,13 @@
       }
       if (result.ok) {
         const data = await result.json();
-        if (data.redirect) { location.assign(data.redirect); return; }
+        if (data.redirect) {
+          // The team URL can already point at the attendance tab. A fragment-only
+          // navigation would leave the old form open and the saved report missing.
+          history.replaceState(null, '', data.redirect);
+          location.reload();
+          return;
+        }
       }
       const plain = result.headers.get('content-type')?.includes('text/plain');
       submitError.textContent = plain && result.status < 500 ? await result.text()

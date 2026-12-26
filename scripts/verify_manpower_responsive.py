@@ -321,7 +321,10 @@ def verify_admin_journeys(page):
             with page.expect_response(lambda r:r.url.endswith('/attendance/publish')) as saved:
                 publish.click()
             assert saved.value.status==200
-            page.wait_for_url('**#mm-attendance')
+            saved_card=page.locator('#mm-attendance .mm-attendance-card').filter(has_text='63849')
+            saved_card.wait_for(state='visible')
+            assert saved_card.count()==1 and fixture['openDate'] in saved_card.inner_text()
+            assert page.url.endswith('#mm-attendance') and not panel.is_visible()
             page.locator('[data-mm-open-attendance]').first.click()
             work_date.fill(fixture['openDate'])
             date_alert.wait_for(state='visible')
