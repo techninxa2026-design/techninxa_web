@@ -41,48 +41,10 @@ public static class ManpowerAttendanceRouting
         string? company,
         Guid? selectedPersonId)
     {
-        var companyName = "";
-
-        if (!string.IsNullOrWhiteSpace(company))
-        {
-            var match = options.Companies.FirstOrDefault(c =>
-                string.Equals(
-                    c,
-                    company.Trim(),
-                    StringComparison.OrdinalIgnoreCase));
-
-            if (match == null)
-                return null;
-
-            companyName = match;
-        }
-
-        if (selectedPersonId.HasValue)
-        {
-            var engineer = options.Engineers.FirstOrDefault(
-                e => e.Id == selectedPersonId.Value);
-
-            if (engineer != null)
-            {
-                return new ReportRoute(
-                    companyName,
-                    engineer.Id,
-                    engineer.Name,
-                    true
-                );
-            }
-
-            // Unknown or non-engineer IDs must be validated
-            // against authorized people in the database first.
-            return null;
-        }
-
-        return new ReportRoute(
-            companyName,
-            null,
-            "Admin",
-            false
-        );
+        var route = Resolve(options, company, selectedPersonId);
+        if (route is not { } value) return null;
+        return new ReportRoute(value.Company, value.Engineer?.Id,
+            value.Engineer?.Name ?? "Cytech", value.Engineer != null);
     }
 
     public static (string Company, AttendanceEngineerOption? Engineer)?
@@ -119,12 +81,17 @@ public static class ManpowerAttendanceRouting
         }
 
         return (companyName, engineer);
-    }// Existing unrouted reports retain historical access. New full reports are
+    }
+
+    public static bool IsCytech(MmAttendance report) =>
+        report.ReviewEngineerId == null && report.ReviewEngineerName == "Cytech";
+
+    // Existing unrouted reports retain historical access. New full reports are
     // available only to administrator, submitting supervisor and selected active engineer.
     public static bool CanRead(MmAttendance report, bool admin, Guid? actorId, bool engineerInGroup, bool legacyTeamAccess) =>
         admin || (report.ReviewEngineerId is Guid assigned
             ? actorId == report.PublishedById || actorId == assigned && engineerInGroup
-            : engineerInGroup || legacyTeamAccess);
+            : IsCytech(report) ? actorId.HasValue && actorId == report.PublishedById : engineerInGroup || legacyTeamAccess);
 
     public static bool CanReview(
         MmAttendance report,
@@ -136,8 +103,7 @@ public static class ManpowerAttendanceRouting
 
         // Cytech reports do not require engineer approval.
 
-        if (report.ReviewEngineerId == null &&
-            report.ReviewEngineerName == "Cytech")
+        if (IsCytech(report))
         {
             return false;
         }

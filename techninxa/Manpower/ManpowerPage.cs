@@ -170,7 +170,7 @@ public sealed class ManpowerPage {
         Groups.Any(g=>g.Id==a.GroupId));
     public bool CanApprove(MmAttendance a)=>!Admin&&!a.IsSuperseded&&a.PublishedById!=UserId&&
         Groups.Any(g=>g.Id==a.GroupId)&&
-        CanReviewGroup(a.GroupId)&&(a.ReviewEngineerId==null||a.ReviewEngineerId==UserId)&&
+        ManpowerAttendanceRouting.CanReview(a,UserId,CanReviewGroup(a.GroupId))&&
         !Approvals.Any(x=>x.AttendanceId==a.Id&&x.EngineerId==UserId);
     public IEnumerable<MmAttendance> Pending=>Attendance.Where(CanApprove)
         .OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc);

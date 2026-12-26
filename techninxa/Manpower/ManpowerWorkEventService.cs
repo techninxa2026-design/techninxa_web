@@ -166,7 +166,7 @@ public sealed class ManpowerWorkEventService(
         db.WorkEventMembers.Where(m=>eventIds.Contains(m.WorkEventId)&&
             db.AttendanceLines.Any(line=>line.PersonId==m.PersonId&&line.Present&&line.Hours>0&&
                 db.Attendance.Any(a=>a.Id==line.AttendanceId&&a.WorkEventId==m.WorkEventId&&
-                    !a.IsSuperseded&&db.Approvals.Any(ap=>ap.AttendanceId==a.Id))));
+                    !a.IsSuperseded&&((a.ReviewEngineerId==null&&a.ReviewEngineerName=="Cytech")||db.Approvals.Any(ap=>ap.AttendanceId==a.Id)))));
 
     public async Task LoadProgressAsync(IEnumerable<MmWorkEvent> items,CancellationToken ct=default) {
         var active=items.Where(e=>e.RequiredWorkerCount.HasValue&&e.EndedAtUtc==null).ToArray();

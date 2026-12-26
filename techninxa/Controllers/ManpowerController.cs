@@ -959,42 +959,12 @@ public sealed partial class ManpowerController : Controller
                     UserId,
                     cancellationToken);
 
-            string companyName = "Cytech";
-
-            if (!string.IsNullOrWhiteSpace(workedUnderCompany))
-            {
-                var selectedCompany =
-                    options.Companies.FirstOrDefault(c =>
-                        string.Equals(
-                            c,
-                            workedUnderCompany.Trim(),
-                            StringComparison.OrdinalIgnoreCase));
-
-                if (selectedCompany == null)
-                    return BadRequest(
-                        "The selected company is no longer available.");
-
-                companyName = selectedCompany;
-            }
-
-            AttendanceEngineerOption? selectedEngineer = null;
-
-            if (reviewEngineerId.HasValue)
-            {
-                selectedEngineer =
-                    options.Engineers.FirstOrDefault(e =>
-                        e.Id == reviewEngineerId.Value);
-
-                if (selectedEngineer == null)
-                    return BadRequest(
-                        "The selected engineer is no longer available.");
-            }
-
-            bool requiresEngineerApproval =
-                selectedEngineer != null;
-
-            string reportOwner =
-                selectedEngineer?.Name ?? "Cytech";
+            var route = ManpowerAttendanceRouting.Resolve(options, workedUnderCompany, reviewEngineerId);
+            if (route == null)
+                return BadRequest("The selected company or engineer is no longer available.");
+            var (companyName, selectedEngineer) = route.Value;
+            bool requiresEngineerApproval = selectedEngineer != null;
+            string reportOwner = selectedEngineer?.Name ?? "Cytech";
 
             // Work Event remains optional.
 
@@ -1152,6 +1122,8 @@ public sealed partial class ManpowerController : Controller
                 teamId);
 
             await db.SaveChangesAsync(cancellationToken);
+            if (!requiresEngineerApproval && workEventId.HasValue)
+                await workEventService.TryAutoCompleteAsync(report, UserId, ActorName, cancellationToken);
 
             await transaction.CommitAsync(cancellationToken);
 

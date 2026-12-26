@@ -104,8 +104,8 @@
   @if(!Model.Attendance.Any(a=>!a.IsSuperseded)){<div class="mm-empty-state">No attendance records yet. New verified reports will appear here after publication.</div>}
    <div class="mm-grid">@foreach(var a in Model.Attendance.Where(a=>!a.IsSuperseded).Take(6)){
    <article class="mm-card"><div class="mm-row"><b>@a.GroupName</b><span class="mm-pill">@a.WorkDate.ToString("dd MMM yyyy")</span></div>
-    <p>PTW <b>@a.PermitCode</b> · @Model.Members(a).Count(l=>l.Present) present · @Model.Members(a).Sum(l=>l.Hours)h worked</p>
-    @if(Model.Engineers(a).Any()){<span class="mm-pill green">ENGINEER APPROVED — @string.Join(", ",Model.Engineers(a).Select(x=>x.EngineerName))</span>}
+    <p>PTW <b>@a.PermitCode</b> · @Model.Members(a).Count(l=>l.Present) present · @Model.Members(a).Sum(l=>l.OvertimeHours)h OT</p>
+    @if(ManpowerAttendanceRouting.IsCytech(a)){<span class="mm-pill green">Cytech · Published</span>}else if(Model.Engineers(a).Any()){<span class="mm-pill green">ENGINEER APPROVED — @string.Join(", ",Model.Engineers(a).Select(x=>x.EngineerName))</span>}
     else{<span class="mm-pill red">NOT YET APPROVED</span>}
    </article>
   }</div>
@@ -373,11 +373,11 @@
          <input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="teamId" value="@activeTeamId"/>
          <div class="mm-work-event-form-grid">
           <label>Work title<input name="title" required minlength="3" maxlength="160" placeholder="e.g. Main panel installation"/></label>
-          <label>PO manpower required<input name="requiredWorkerCount" required type="number" min="1" step="1" aria-describedby="mm-work-event-date-hint"/></label>
+          <label>Worker target (optional)<input name="requiredWorkerCount" type="number" min="1" step="1" aria-describedby="mm-work-event-date-hint"/></label>
           <label>Starting date<input type="date" name="startDate" required value="@ManpowerWorkEventService.TodayInBangladesh.ToString("yyyy-MM-dd")"/></label>
           <label>Ending date (optional)<input type="date" name="endDate" aria-describedby="mm-work-event-date-hint"/></label>
          </div>
-         <p id="mm-work-event-date-hint" class="mm-muted">Leave the ending date empty for ongoing work. The PO count must not exceed selected workers. Link attendance to this event; each assigned worker with approved positive hours counts once.</p>
+         <p id="mm-work-event-date-hint" class="mm-muted">Leave the target blank to use all selected workers. Leave the end date blank for ongoing work.</p>
          <fieldset class="mm-work-event-workers"><legend>Who is working on this event?</legend>
           <div class="mm-work-event-worker-grid">
           @foreach(var worker in Model.RoomWorkers(selected.Id,activeTeamId)){
@@ -472,15 +472,15 @@
      @foreach(var a in Model.GroupReports(selected.Id).Take(25)){
       <article class="mm-attendance-card">
        <div class="mm-row"><div><p class="mm-eyebrow">OFFICIAL ATTENDANCE NOTICE</p><h3>@a.WorkDate.ToString("yyyy-MM-dd")</h3></div><span class="mm-pill @(a.IsSuperseded?"red":"green")">@(a.IsSuperseded?"Superseded":"Current")</span></div>
-       <div class="mm-metrics-inline"><span><b>@Model.Members(a).Count(l=>l.Present)</b> Present</span><span><b>@Model.Members(a).Count(l=>!l.Present)</b> Absent</span><span><b>@Model.Members(a).Sum(l=>l.Hours)</b> Hours</span><span><b>@Model.Members(a).Sum(l=>Math.Max(0,l.Hours-8))</b> OT</span></div>
-       <p><b>Work Permit:</b> @a.PermitCode · <a target="_blank" rel="noopener" href="/manpower/attendance/@a.Id/permit">View full scan</a></p>
+       <div class="mm-metrics-inline"><span><b>@Model.Members(a).Count(l=>l.Present)</b> Present</span><span><b>@Model.Members(a).Count(l=>!l.Present)</b> Absent</span><span><b>@Model.Members(a).Count(l=>l.Hours>=8)</b> Days</span><span><b>@Model.Members(a).Sum(l=>Math.Max(0,l.Hours-8))</b> OT</span></div>
+       <p><b>Work Permit:</b> @a.PermitCode · @if(!string.IsNullOrWhiteSpace(a.PermitPhotoPath)){ <a target="_blank" rel="noopener" href="/manpower/attendance/@a.Id/permit">View full scan</a> }</p>
        <p class="mm-muted">Published by @a.PublisherName at @a.PublishedAtUtc.ToString("dd MMM yyyy HH:mm") UTC</p>
-       @if(a.ReviewEngineerId.HasValue){<p><b>Worked under:</b> @a.WorkedUnderCompany · @a.ReviewEngineerName</p>}
-       @if(Model.Engineers(a).Any()){<div class="mm-approval green"><b>✓ ENGINEER APPROVED</b><span>@string.Join(", ",Model.Engineers(a).Select(x=>x.EngineerName+" ("+x.ApprovedAtUtc.ToString("dd MMM HH:mm")+" UTC)"))</span></div>}
+       @if(a.ReviewEngineerId.HasValue || ManpowerAttendanceRouting.IsCytech(a)){<p><b>Worked under:</b> @a.WorkedUnderCompany · @a.ReviewEngineerName</p>}
+       @if(ManpowerAttendanceRouting.IsCytech(a)){<span class="mm-pill green">Cytech · Published</span>}else if(Model.Engineers(a).Any()){<div class="mm-approval green"><b>✓ ENGINEER APPROVED</b><span>@string.Join(", ",Model.Engineers(a).Select(x=>x.EngineerName+" ("+x.ApprovedAtUtc.ToString("dd MMM HH:mm")+" UTC)"))</span></div>}
        else{<div class="mm-approval red"><b>⚠ NOT YET APPROVED</b><span>Waiting for assigned engineer review</span></div>}
        <details><summary>View member-wise attendance</summary>
-        <div class="mm-table-scroll"><table><thead><tr><th>Member</th><th>Status</th><th>Hours</th><th>Regular</th><th>OT</th></tr></thead><tbody>
-         @foreach(var l in Model.Members(a)){<tr><td>@l.PersonName</td><td>@(l.Present?"Present":"Absent")</td><td>@l.Hours</td><td>@l.RegularHours</td><td>@l.OvertimeHours</td></tr>}
+        <div class="mm-table-scroll"><table><thead><tr><th>Member</th><th>Status</th><th>Work</th><th>OT (h)</th></tr></thead><tbody>
+         @foreach(var l in Model.Members(a)){<tr><td>@l.PersonName</td><td>@(l.Present?"Present":"Absent")</td><td>@(l.Hours>=8?"1 day":l.Present?$"{l.Hours:0.##} h":"—")</td><td>@l.OvertimeHours</td></tr>}
         </tbody></table></div>
        </details>
        @if(Model.Admin&&Model.SelectedTeamId is Guid){
@@ -602,12 +602,12 @@
          <div><p class="mm-eyebrow">VERIFIED ATTENDANCE</p><h2 id="mm-attendance-dialog-title">Publish attendance</h2><p id="mm-attendance-dialog-subtitle">Complete each step to create an official group record.</p></div>
          <button class="mm-dialog-close" type="button" data-mm-close-attendance aria-label="Close attendance editor">×</button>
         </div>
-        <ol class="mm-wizard-progress" aria-label="Attendance publication progress"><li class="is-current" data-mm-progress-step="0"><span>1</span> Work Permit</li><li data-mm-progress-step="1"><span>2</span> Crew hours</li><li data-mm-progress-step="2"><span>3</span> Review</li></ol>
+        <ol class="mm-wizard-progress" aria-label="Attendance publication progress"><li class="is-current" data-mm-progress-step="0"><span>1</span> Work Permit</li><li data-mm-progress-step="1"><span>2</span> Attendance</li><li data-mm-progress-step="2"><span>3</span> Review</li></ol>
         <form action="/manpower/attendance/publish" method="post" enctype="multipart/form-data" id="mm-attendance-form" class="mm-form mm-attendance-wizard">
           @Html.AntiForgeryToken()<input type="hidden" name="groupId" value="@selected.Id"/><input type="hidden" name="teamId" value="@Model.SelectedTeamId"/>
           <fieldset class="mm-wizard-step" data-mm-wizard-step="0">
            <legend>Step 1 · Verify the Work Permit</legend>
-           <p class="mm-step-help">Enter the Work Permit number or upload a photo. At least one is required.</p>
+           <p class="mm-step-help">Enter the five-digit permit number or upload a clear photo showing the number.</p>
            <label>Work date<input name="workDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" required/></label>
                                                 <fieldset>
                                                     <legend>Worked Under (Optional)</legend>
@@ -615,7 +615,7 @@
                                                     <label>
                                                         Company
                                                         <select name="workedUnderCompany">
-                                                            <option value="">No company selected</option>
+                                                            <option value="">Cytech (default)</option>
                                                             @foreach (var company in Model.AttendanceRouting.Companies)
                                                             {
                                                                 <option value="@company">@company</option>
@@ -626,7 +626,7 @@
                                                     <label>
                                                         Engineer
                                                         <select name="reviewEngineerId">
-                                                            <option value="">No engineer selected</option>
+                                                            <option value="">Cytech · no approval needed</option>
                                                             @foreach (var engineer in Model.AttendanceRouting.Engineers)
                                                             {
                                                                 <option value="@engineer.Id">
@@ -637,8 +637,7 @@
                                                     </label>
 
                                                     <small>
-                                                        Select an engineer if this attendance requires
-                                                        engineer approval.
+                                                        The company identifies the job. Choose an engineer only when their approval is needed.
                                                     </small>
                                                 </fieldset>
                                                 <div class="mm-scanner">
@@ -648,7 +647,7 @@
                                                         <input type="text"
                                                                name="confirmedCode"
                                                                id="mm-confirmed-code"
-                                                               placeholder="Enter permit number"
+                                                               placeholder="5 digits, e.g. 01234" inputmode="numeric" pattern="[0-9]{5}" maxlength="5"
                                                                autocomplete="off" />
                                                     </label>
 
@@ -673,7 +672,7 @@
                                                     </small>
 
                                                 </div>
-           <div class="mm-dialog-actions"><button class="mm-button secondary" type="button" data-mm-close-attendance>Cancel</button><button class="mm-button" type="button" id="mm-attendance-next-0" data-mm-wizard-next disabled>Continue to crew hours →</button></div>
+           <div class="mm-dialog-actions"><button class="mm-button secondary" type="button" data-mm-close-attendance>Cancel</button><button class="mm-button" type="button" id="mm-attendance-next-0" data-mm-wizard-next disabled>Continue to attendance →</button></div>
           </fieldset>
           <fieldset class="mm-wizard-step" data-mm-wizard-step="1" hidden>
            <legend>Step 2 · Confirm crew attendance</legend>
@@ -713,7 +712,7 @@
                                                 <p class="mm-step-help">Review the permit, working days and overtime before publishing attendance.</p>
            <div class="mm-review-grid" id="mm-review-summary" aria-live="polite"></div>
            <label class="mm-review-confirm"><input type="checkbox" id="mm-review-confirm" required/> I have checked the Work Permit, date, attendance status and hours above.</label>
-           <div class="mm-dialog-actions"><button class="mm-button secondary" type="button" data-mm-wizard-back>← Edit hours</button><button class="mm-button" type="submit" id="mm-publish-button" disabled>Publish verified attendance</button></div>
+           <div class="mm-dialog-actions"><button class="mm-button secondary" type="button" data-mm-wizard-back>← Edit hours</button><button class="mm-button" type="submit" id="mm-publish-button" disabled>Publish attendance</button></div>
           </fieldset>
         </form>
       </dialog>
@@ -872,11 +871,11 @@
   @foreach(var a in Model.Attendance.Where(a=>Model.CanReviewGroup(a.GroupId)&&(Model.SelectedGroupId==null||a.GroupId==Model.SelectedGroupId)).OrderBy(a=>a.IsSuperseded).ThenByDescending(a=>a.WorkDate).Take(250)){
     <article class="mm-card @(Model.CanApprove(a)?"mm-pending":"")"><div class="mm-row"><h3>@a.GroupName · @Model.ReportTeam(a.TeamId)</h3><span class="mm-pill @(a.IsSuperseded?"red":Model.CanApprove(a)?"red":"green")">@(a.IsSuperseded?"Superseded":Model.CanApprove(a)?"ACTION REQUIRED":Model.Engineers(a).Any()?"ENGINEER APPROVED":"Current")</span></div>
      <p>@a.WorkDate.ToString("dd MMM yyyy") · PTW @a.PermitCode · Published by @a.PublisherName
-     @if(a.ReviewEngineerId.HasValue){<span> · Worked under @a.WorkedUnderCompany / @a.ReviewEngineerName</span>}</p>
-     <div class="mm-pills"><span class="mm-pill">@Model.Members(a).Count(l=>l.Present) present</span><span class="mm-pill">@Model.Members(a).Count(l=>!l.Present) absent</span><span class="mm-pill">@Model.Members(a).Sum(l=>l.RegularHours)h regular</span><span class="mm-pill">@Model.Members(a).Sum(l=>l.OvertimeHours)h overtime</span></div>
+     @if(a.ReviewEngineerId.HasValue || ManpowerAttendanceRouting.IsCytech(a)){<span> · Worked under @a.WorkedUnderCompany / @a.ReviewEngineerName</span>}</p>
+     <div class="mm-pills"><span class="mm-pill">@Model.Members(a).Count(l=>l.Present) present</span><span class="mm-pill">@Model.Members(a).Count(l=>!l.Present) absent</span><span class="mm-pill">@Model.Members(a).Count(l=>l.Hours>=8) days</span><span class="mm-pill">@Model.Members(a).Sum(l=>l.OvertimeHours)h overtime</span></div>
      @if(a.WorkEventId.HasValue){<p class="mm-muted">PO-linked attendance · approval contributes to automatic Work Event completion.</p>}
-     <a href="/manpower/attendance/@a.Id/permit" target="_blank" rel="noopener">View Work Permit ↗</a>
-     <details><summary>Member-wise attendance</summary><div class="mm-table-scroll"><table><thead><tr><th>Member</th><th>Status</th><th>Regular</th><th>OT</th><th>Total</th></tr></thead><tbody>@foreach(var line in Model.Members(a)){<tr><td>@line.PersonName</td><td>@(line.Present?"Present":"Absent")</td><td>@line.RegularHours</td><td>@line.OvertimeHours</td><td>@line.Hours</td></tr>}</tbody></table></div></details>
+     @if(!string.IsNullOrWhiteSpace(a.PermitPhotoPath)){ <a href="/manpower/attendance/@a.Id/permit" target="_blank" rel="noopener">View Work Permit ↗</a> }
+     <details><summary>Member-wise attendance</summary><div class="mm-table-scroll"><table><thead><tr><th>Member</th><th>Status</th><th>Work</th><th>OT (h)</th></tr></thead><tbody>@foreach(var line in Model.Members(a)){<tr><td>@line.PersonName</td><td>@(line.Present?"Present":"Absent")</td><td>@(line.Hours>=8?"1 day":line.Present?$"{line.Hours:0.##} h":"—")</td><td>@line.OvertimeHours</td></tr>}</tbody></table></div></details>
      @foreach(var appr in Model.Engineers(a)){<p class="mm-muted">Approved by @appr.EngineerName · @appr.ApprovedAtUtc.ToString("dd MMM yyyy HH:mm") UTC</p>}
      @if(Model.CanApprove(a)){<form action="/manpower/attendance/approve" method="post" onsubmit="return confirm('Confirm you reviewed the Work Permit and all attendance entries?')">@Html.AntiForgeryToken()<input name="reportId" type="hidden" value="@a.Id"/><button class="mm-button">Approve</button></form>}
     </article>
@@ -914,12 +913,12 @@
   @if(!Model.Records.Any()){<div class="mm-empty-state mm-empty-help"><b>No matching attendance records</b><p>Try another permit code, worker name, date or group.</p></div>}
   @foreach(var a in Model.Records.Take(250)){
    <article class="mm-card"><div class="mm-row"><h3>@a.WorkDate.ToString("dd MMM yyyy") — @a.GroupName</h3><span class="mm-pill @(a.IsSuperseded?"red":"green")">@(a.IsSuperseded?"Superseded":"Current")</span></div>
-    <p>PTW <b>@a.PermitCode</b> · Published by @a.PublisherName · <a href="/manpower/attendance/@a.Id/permit" target="_blank" rel="noopener">View photo</a></p>
-    @if(a.ReviewEngineerId.HasValue){<p><b>Worked under:</b> @a.WorkedUnderCompany · @a.ReviewEngineerName</p>}
-    <div class="mm-pills"><span class="mm-pill">@Model.Members(a).Count(x=>x.Present) present</span><span class="mm-pill">@Model.Members(a).Count(x=>!x.Present) absent</span><span class="mm-pill">@Model.Members(a).Sum(x=>x.Hours)h worked</span><span class="mm-pill">@Model.Members(a).Sum(x=>x.OvertimeHours)h OT</span></div>
-    @if(Model.Engineers(a).Any()){<div class="mm-approval green">✓ ENGINEER APPROVED — @string.Join(", ",Model.Engineers(a).Select(x=>x.EngineerName))</div>}
+    <p>PTW <b>@a.PermitCode</b> · Published by @a.PublisherName · @if(!string.IsNullOrWhiteSpace(a.PermitPhotoPath)){ <a href="/manpower/attendance/@a.Id/permit" target="_blank" rel="noopener">View photo</a> }</p>
+    @if(a.ReviewEngineerId.HasValue || ManpowerAttendanceRouting.IsCytech(a)){<p><b>Worked under:</b> @a.WorkedUnderCompany · @a.ReviewEngineerName</p>}
+    <div class="mm-pills"><span class="mm-pill">@Model.Members(a).Count(x=>x.Present) present</span><span class="mm-pill">@Model.Members(a).Count(x=>!x.Present) absent</span><span class="mm-pill">@Model.Members(a).Count(x=>x.Hours>=8) days</span><span class="mm-pill">@Model.Members(a).Sum(x=>x.OvertimeHours)h OT</span></div>
+    @if(ManpowerAttendanceRouting.IsCytech(a)){<span class="mm-pill green">Cytech · Published</span>}else if(Model.Engineers(a).Any()){<div class="mm-approval green">✓ ENGINEER APPROVED — @string.Join(", ",Model.Engineers(a).Select(x=>x.EngineerName))</div>}
     else{<div class="mm-approval red">NOT YET APPROVED</div>}
-    <details><summary>View individual attendance</summary><div class="mm-table-scroll"><table><thead><tr><th>Member</th><th>Status</th><th>Regular</th><th>OT</th></tr></thead><tbody>@foreach(var l in Model.Members(a)){<tr><td>@l.PersonName</td><td>@(l.Present?"Present":"Absent")</td><td>@l.RegularHours</td><td>@l.OvertimeHours</td></tr>}</tbody></table></details>
+    <details><summary>View individual attendance</summary><div class="mm-table-scroll"><table><thead><tr><th>Member</th><th>Status</th><th>Work</th><th>OT (h)</th></tr></thead><tbody>@foreach(var l in Model.Members(a)){<tr><td>@l.PersonName</td><td>@(l.Present?"Present":"Absent")</td><td>@(l.Hours>=8?"1 day":l.Present?$"{l.Hours:0.##} h":"—")</td><td>@l.OvertimeHours</td></tr>}</tbody></table></details>
    </article>
   }
  }
@@ -1003,8 +1002,8 @@
   </section>
  }
 </main></div>
-<script src="/js/manpower.js?v=20261202.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261202.1" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
- <script src="/js/manpower-work-events.js?v=20261214.2" defer></script>
+<script src="/js/manpower.js?v=20261202.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261226.1" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
+ <script src="/js/manpower-work-events.js?v=20261226.1" defer></script>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<script src="/js/manpower-inventory.js?v=20261202.2" defer></script>}
 @if(tab=="worker-rates"){<script src="/js/manpower-worker-rates.js?v=20261203.1" defer></script>}
 </body></html>
