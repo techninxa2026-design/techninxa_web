@@ -220,6 +220,25 @@ response,payload=request(sup[3],"/manpower/attendance/scan",(200,),[
 assert json.loads(payload)["code"]=="16385",payload
 assert 'name="attendance_'+eng_id.replace("-","")+'"' not in s
 assert s.count('data-mm-attendance-row')==2
+def allow_late_fixture(site,team,day):
+    # CI may run before or after the Bangladesh cutoff. Use the real workflow.
+    fields={"groupId":site,"workDate":day}
+    if team: fields["teamId"]=team
+    url="/manpower/attendance/published?"+urllib.parse.urlencode(fields)
+    gate=json.loads(get(sup[3],url))
+    if gate["status"]=="open": return
+    assert gate["status"]=="locked",gate
+    _,pending=request(sup[3],"/manpower/attendance/late-requests",(200,),
+                      {**fields,TOKEN:token(get(sup[3],"/manpower"))})
+    assert json.loads(pending)["status"]=="pending"
+    overview=get(admin,"/manpower")
+    request_ids=re.findall('data-mm-request="([^"]+)"',overview)
+    assert len(request_ids)==1,request_ids
+    request(admin,f"/manpower/attendance/late-requests/{request_ids[0]}/decide",(302,),
+            {"decision":"approve",TOKEN:token(overview)})
+    assert json.loads(get(sup[3],url))["canPublish"]
+
+allow_late_fixture(group_id,home_team_id,DATE)
 response,_=request(sup[3],"/manpower/attendance/publish",(302,),[
     ("groupId",group_id),("teamId",home_team_id),("workDate",DATE),("confirmedCode","16385"),("workedUnderCompany","QA Testing Ltd"),("reviewEngineerId",eng_id),
     ("attendance_"+sup_id.replace("-",""),"present"),("attendance_"+sup_id.replace("-",""),"absent"),("overtime_"+sup_id.replace("-",""),"1"),
@@ -246,8 +265,8 @@ assert "APPROVED" in monthly
 request(outsider[3],"/manpower/attendance/"+report_id.group(1)+"/permit",(403,))
 # A repeated submission must preserve the original report, review and payroll.
 latest_page=get(sup[3],room_url)
-duplicate_message=f"Attendance has already been published for this group on {DATE}."
-assert json.loads(get(sup[3],f"/manpower/attendance/published?groupId={group_id}&teamId={home_team_id}&workDate={DATE}"))=={"published":True}
+duplicate_message=f"Attendance has already been published for this group and team on {DATE}."
+assert json.loads(get(sup[3],f"/manpower/attendance/published?groupId={group_id}&teamId={home_team_id}&workDate={DATE}"))["published"] is True
 _,error=request(sup[3],"/manpower/attendance/publish",(409,),[
     ("groupId",group_id),("teamId",home_team_id),("workDate",DATE),("confirmedCode","55555"),
     ("attendance_"+sup_id.replace("-",""),"absent"),("attendance_"+member_id.replace("-",""),"present"),
@@ -565,6 +584,7 @@ api("PUT",f"/groups/{api_group}/assignments",{"members":[
 # An admin may delete exactly one report, even in a group without Team rooms.
 # Use the same work date, scan and publisher as the existing approved team report.
 legacy_room="/manpower?tab=groups&groupId="+api_group
+allow_late_fixture(api_group,None,DATE)
 request(sup[3],"/manpower/attendance/publish",(302,),[
     ("groupId",api_group),("workDate",DATE),("confirmedCode","16385"),("reviewEngineerId",eng_id),
     ("attendance_"+sup_id.replace("-",""),"present"),(TOKEN,token(get(sup[3],legacy_room)))],
@@ -596,7 +616,7 @@ request(admin,report_url,(404,))
 request(admin,f"/manpower/attendance/{legacy_id}/permit",(404,))
 request(admin,"/manpower/attendance/"+report_id.group(1)+"/permit")
 assert not any(e.get("referenceId")==legacy_id for e in json.loads(get(admin,f"/manpower/groups/{api_group}/events")))
-assert json.loads(get(admin,f"/manpower/attendance/published?groupId={api_group}&workDate={DATE}"))=={"published":False}
+assert json.loads(get(admin,f"/manpower/attendance/published?groupId={api_group}&workDate={DATE}"))["published"] is False
 assert "ENGINEER APPROVED" in get(admin,"/manpower?tab=records&reportId="+report_id.group(1))
 print("PASS confirmed admin-only report deletion, related data, filters and freed group date",flush=True)
 
@@ -798,6 +818,7 @@ members=[
     {"personId":paid_id,"present":True,"hours":9,"regularHours":8,"overtimeHours":1}
 ]
 invalid=[dict(members[0],regularHours=7,overtimeHours=1),members[1]]
+allow_late_fixture(api_group,api_team,DATE)
 api_multipart("/attendance/publish",{"groupId":api_group,"teamId":api_team,"workDate":DATE,
     "confirmedCode":"16385","workedUnderCompany":"API Work Ltd","reviewEngineerId":eng_id,"linesJson":json.dumps(invalid)},sup_token,expected=400)
 missing_status=[{k:v for k,v in members[0].items() if k!="present"},members[1]]
@@ -809,8 +830,54 @@ assert set(route_options["workerIds"])=={sup_id,paid_id}
 all_absent=[{"personId":sup_id,"present":False},{"personId":paid_id,"present":False,"hours":9,"overtimeHours":1}]
 absent_post={"groupId":api_group,"teamId":api_team,"workDate":ABSENT_DAY,"confirmedCode":"12345",
     "linesJson":json.dumps(all_absent)}
+# Backdated shifts are locked regardless of the runner's local time. The two
+# clients share one queue and only the requester can use this permission.
+late_fields={"groupId":api_group,"teamId":api_team,"workDate":ABSENT_DAY}
+late_url="/attendance/late-requests"
+late_gate="/attendance/published?"+urllib.parse.urlencode(late_fields)
+def late_status(bearer):return api("GET",late_gate,bearer=bearer)["status"]
+def late_queue(bearer):return api("GET","/bootstrap",bearer=bearer)["lateAttendanceRequests"]
+assert late_status(sup_token)=="locked" and late_status(admin_token)=="open"
+assert "10:30 PM" in api_multipart("/attendance/publish",absent_post,sup_token,expected=423,photo=False)["error"]
+web_fields={**late_fields,TOKEN:token(get(sup[3],event_url))}
+request(sup[3],"/manpower/attendance/publish",(423,),{**web_fields,"confirmedCode":"12345",
+    "attendance_"+sup_id.replace("-",""):"absent","attendance_"+paid_id.replace("-",""):"absent"})
+api("POST",late_url,late_fields,bearer=eng_token,expected=403)
+api("POST",late_url,late_fields,bearer=admin_token,expected=403)
+request(sup[3],"/manpower"+late_url,(400,),late_fields)
+request(sup[3],"/manpower"+late_url,(200,),web_fields)
+assert api("POST",late_url,late_fields,bearer=sup_token)["status"]=="pending"
+pending=late_queue(admin_token)
+assert len(pending)==1 and pending[0]["requesterName"]=="QA Supervisor"
+assert pending[0]["teamName"]=="API integration crew" and pending[0]["workDate"].startswith(ABSENT_DAY)
+assert not late_queue(sup_token) and not late_queue(eng_token)
+assert late_status(sup_token)=="pending"
+request(sup[3],"/manpower"+late_url,(403,))
+decision_url=late_url+"/"+pending[0]["id"]+"/decide"
+api("POST",decision_url,{"decision":"approve"},bearer=sup_token,expected=403)
+api("POST",decision_url,{"decision":"approve"},bearer=eng_token,expected=403)
+overview=get(admin,"/manpower")
+assert pending[0]["id"] in overview and "Late attendance requests" in overview
+request(admin,"/manpower"+decision_url,(302,),{"decision":"decline",TOKEN:token(overview)})
+assert late_status(sup_token)=="declined"
+assert api("POST",late_url,late_fields,bearer=sup_token)["status"]=="pending"
+api("POST",decision_url,{"decision":"approve"},bearer=admin_token,expected=409)
+retry=late_queue(admin_token)
+assert len(retry)==1 and retry[0]["id"]!=pending[0]["id"]
+decision_url=late_url+"/"+retry[0]["id"]+"/decide"
+api("POST",decision_url,{"decision":"approve"},bearer=admin_token)
+api("POST",decision_url,{"decision":"approve"},bearer=admin_token,expected=409)
+assert late_status(sup_token)=="approved" and not late_queue(admin_token)
+assert json.loads(get(sup[3],"/manpower"+late_gate))["canPublish"]
+assert api("GET",late_gate.replace(ABSENT_DAY,EARLY),bearer=sup_token)["status"]=="locked"
+other_scope=f"/attendance/published?groupId={group_id}&teamId={home_team_id}&workDate={ABSENT_DAY}"
+assert api("GET",other_scope,bearer=sup_token)["status"]=="locked"
 api_multipart("/attendance/publish",dict(absent_post,linesJson=json.dumps(all_absent+[{"personId":eng_id,"present":True}])),sup_token,expected=400,photo=False)
+assert late_status(sup_token)=="approved", "Rejected data must not consume an approval"
 absent_report=api_multipart("/attendance/publish",absent_post,sup_token,photo=False)
+assert late_status(sup_token)=="published"
+assert api("POST",late_url,late_fields,bearer=sup_token)["published"] is True
+print("PASS late attendance gate, per-date scope, web/mobile requests, admin decisions and retry",flush=True)
 empty=next(a for a in api("GET","/bootstrap",bearer=sup_token)["attendance"] if a["id"]==absent_report["id"])
 assert empty["hours"]=={sup_id:0,paid_id:0} and not any(empty["present"].values())
 second_po=api_multipart(event_path,{"title":"Second matching PO","startDate":DATE,
@@ -838,8 +905,8 @@ published=api_multipart("/attendance/publish",{
 assert next(e for e in api("GET",event_path,bearer=eng_token)["workEvents"] if e["id"]==event_id)["completedWorkerCount"]==1
 assert published["permitCode"]=="16385"
 check_day=f"/attendance/published?groupId={api_group}&teamId={api_team}&workDate="
-assert api("GET",check_day+DATE,bearer=sup_token)=={"published":True}
-assert api("GET",check_day+DAY2,bearer=sup_token)=={"published":False}
+assert api("GET",check_day+DATE,bearer=sup_token)["published"] is True
+assert api("GET",check_day+DAY2,bearer=sup_token)["published"] is False
 api("GET",check_day+DATE,bearer=outsider_token,expected=403)
 # The pending report reserves the day, including attempts by another publisher.
 rejected=api_multipart("/attendance/publish",dict(absent_post,workDate=DATE),admin_token,expected=409,photo=False)
@@ -903,6 +970,7 @@ with urllib.request.urlopen(mobile_request,timeout=30) as response:
     assert list(csv.DictReader(io.StringIO(response.read().decode("utf-8-sig"))))==exported
 # Race a web form and the mobile API on one unused date. Exactly one can succeed.
 race_day=DAY9
+allow_late_fixture(api_group,api_team,race_day)
 race_token=token(get(admin,event_url))
 with ThreadPoolExecutor(max_workers=2) as pool:
     mobile=pool.submit(api_multipart,"/attendance/publish",dict(absent_post,workDate=race_day),sup_token,(200,409),False)
@@ -1041,13 +1109,16 @@ assert "QA Browser Engineer" in get(admin,"/manpower?tab=groups&groupId="+api_gr
 # Team isolation: a Supervisor from a different linked Team must not read
 # or publish private chat and issue activity in the Browser crew's workspace.
 other_team=browser_team_match.group(1)
-# A second team in the same group must not be able to bypass the group-wide limit.
+# A second Team can publish on the same date. Repeating it in that Team is blocked.
 other_room=f"/manpower?tab=groups&groupId={api_group}&teamId={other_team}"
-_,error=request(admin,"/manpower/attendance/publish",(409,),[
-    ("groupId",api_group),("teamId",other_team),("workDate",DATE),("confirmedCode","63849"),
-    ("attendance_"+browser_member_id.replace("-",""),"present"),(TOKEN,token(get(admin,other_room)))])
+other_post=[("groupId",api_group),("teamId",other_team),("workDate",DATE),("confirmedCode","83641"),
+    ("attendance_"+browser_member_id.replace("-",""),"present"),(TOKEN,token(get(admin,other_room)))]
+request(admin,"/manpower/attendance/publish",(302,),other_post)
+_,error=request(admin,"/manpower/attendance/publish",(409,),other_post)
 assert duplicate_message in error
-print("PASS duplicate attendance is blocked across teams in one group",flush=True)
+both=get(admin,f"/manpower?tab=records&groupId={api_group}&fromDate={DATE}")
+assert "83641" in both and "16385" in both
+print("PASS one report per group, team and day",flush=True)
 # Account cleanup deliberately revokes earlier bearer sessions. Reauthenticate
 # active Team members before checking cross-Team authorization.
 fresh_supervisor=api("POST","/auth/login",{
@@ -1083,7 +1154,7 @@ assert cross_public["memberIds"]==[] and cross_public["documentName"] is None
 
 
 Path("/tmp/cy-manpower-browser-personas.json").write_text(json.dumps({
-    "groupId":api_group,"workDate":DATE,"openDate":DAY2,
+    "groupId":api_group,"workDate":DATE,"openDate":DAY2,"lateDate":(date.today()-timedelta(days=7)).isoformat(),
     "teamsByRole":{"supervisor":api_team,
                    "engineer":other_team,"member":other_team},
     "accounts":[

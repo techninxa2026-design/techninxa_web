@@ -22,6 +22,7 @@ jobs:
       - run: python scripts/verify_catalogue_media.py
       - run: python scripts/verify_it_iot_media.py
       - run: bash -n scripts/deploy-manpower-kali.sh scripts/publish-manpower-android-kali.sh scripts/publish-manpower-desktop-kali.sh
+      - run: dotnet run --project scripts/AttendanceDeadlineChecks -c Release
       - run: dotnet restore techninxa.sln
       - run: dotnet build techninxa.sln -c Release --no-restore
       - run: dotnet publish techninxa/techninxa.csproj -c Release --no-restore -o /tmp/publish

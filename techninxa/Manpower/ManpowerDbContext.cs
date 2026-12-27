@@ -384,6 +384,7 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
     public DbSet<MmAssignment> Assignments => Set<MmAssignment>();
     public DbSet<MmGroupTeam> GroupTeams => Set<MmGroupTeam>();
     public DbSet<MmEvent> Events => Set<MmEvent>();
+    public DbSet<MmLateAttendanceRequest> LateAttendanceRequests => Set<MmLateAttendanceRequest>();
     public DbSet<MmAttendance> Attendance => Set<MmAttendance>();
     public DbSet<MmAttendanceLine> AttendanceLines => Set<MmAttendanceLine>();
     public DbSet<MmApproval> Approvals => Set<MmApproval>();
@@ -406,6 +407,15 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
     public DbSet<MmInventorySupplier> InventorySuppliers => Set<MmInventorySupplier>();
     public DbSet<MmInventoryMovement> InventoryMovements => Set<MmInventoryMovement>();
     protected override void OnModelCreating(ModelBuilder b) {
+        // Unlock permissions are scoped to an existing workspace and account.
+        var late=b.Entity<MmLateAttendanceRequest>();
+        late.HasOne<MmGroup>().WithMany().HasForeignKey(x=>x.GroupId).OnDelete(DeleteBehavior.Cascade);
+        late.HasOne<MmTeam>().WithMany().HasForeignKey(x=>x.TeamId).OnDelete(DeleteBehavior.Cascade);
+        late.HasOne<MmPerson>().WithMany().HasForeignKey(x=>x.RequesterId).OnDelete(DeleteBehavior.Cascade);
+        late.HasIndex(x=>new{x.GroupId,x.TeamId,x.WorkDate,x.RequesterId})
+            .HasDatabaseName("UX_MmLateAttendance_Active").IsUnique().HasFilter("[ClosedAtUtc] IS NULL");
+        late.HasIndex(x=>new{x.State,x.RequestedAtUtc})
+            .HasDatabaseName("IX_MmLateAttendance_Queue").HasFilter("[ClosedAtUtc] IS NULL");
         // Explicit relationships ensure EF inserts parents before their children.
         // All deletes are restricted: historical payroll and permit evidence are never cascaded.
         b.Entity<MmTeamMember>().HasOne<MmTeam>().WithMany().HasForeignKey(x=>x.TeamId)

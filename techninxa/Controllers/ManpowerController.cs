@@ -23,6 +23,7 @@ public sealed partial class ManpowerController : Controller
     private readonly ManpowerInventoryService inventory;
     private readonly ManpowerInventoryFiles inventoryFiles;
     private readonly ManpowerNotificationService notifications;
+    private readonly ManpowerLateAttendanceService lateAttendance;
     private readonly ManpowerSchedulingService scheduling;
     private readonly ManpowerPermanentWorkService permanentWork;
     private readonly ManpowerTeamPermanenceService teamPermanence;
@@ -34,6 +35,7 @@ public sealed partial class ManpowerController : Controller
     public ManpowerController(ManpowerDbContext db, ManpowerPermitReader reader,
         ManpowerInventoryService inventory, ManpowerInventoryFiles inventoryFiles,
         ManpowerNotificationService notifications,
+        ManpowerLateAttendanceService lateAttendance,
         ManpowerSchedulingService scheduling,
         ManpowerPermanentWorkService permanentWork,
         ManpowerTeamPermanenceService teamPermanence,
@@ -47,6 +49,7 @@ public sealed partial class ManpowerController : Controller
         this.inventory = inventory;
         this.inventoryFiles = inventoryFiles;
         this.notifications = notifications;
+        this.lateAttendance = lateAttendance;
         this.scheduling = scheduling;
         this.permanentWork = permanentWork;
         this.teamPermanence = teamPermanence;
@@ -166,6 +169,8 @@ public sealed partial class ManpowerController : Controller
         var page=await LoadPage(tab??"home",groupId,date,q,month,archived,editItem,inventorySearch,
             supplierId,supplierSearch,supplierStockFilter,supplierProductSearch,supplierProductFilter,teamId,reportId);
         page.ReportFrom=fromDate?.Date;
+        if(page.Tab=="home" && page.Admin)
+            page.LateAttendanceRequests=await lateAttendance.PendingAsync(HttpContext.RequestAborted);
         page.ReportTo=toDate?.Date;
         if(page.Tab=="records"){
             page.RecordsPage=recordsPage;
@@ -837,13 +842,45 @@ public sealed partial class ManpowerController : Controller
         finally{if(scan!=null)reader.Remove(scan.PrivateFileName);}
     }
 
+    [HttpGet("attendance/late-requests")]
+    public async Task<IActionResult> LateAttendanceQueue(CancellationToken ct)
+    {
+        if(!Admin)return Denied();
+        return PartialView("_LateAttendanceRequests", await lateAttendance.PendingAsync(ct));
+    }
+
+    [HttpPost("attendance/late-requests")]
+    [EnableRateLimiting("appeal-write")]
+    public async Task<IActionResult> RequestLateAttendance([FromForm] Guid groupId,
+        [FromForm] Guid? teamId, [FromForm] DateTime workDate, CancellationToken ct)
+    {
+        if (Admin || UserId is not Guid publisher || !TeamSupervisor(groupId,teamId)) return Denied();
+        if (!ModelState.IsValid || !ManpowerAttendanceDeadline.Valid(workDate)) return BadRequest("Invalid work date.");
+        var gate = await lateAttendance.RequestAsync(groupId,teamId,workDate,publisher,ActorName,ct);
+        if (gate.Status == "forbidden") return Denied();
+        return Json(gate);
+    }
+
+    [HttpPost("attendance/late-requests/{id:guid}/decide")]
+    public async Task<IActionResult> DecideLateAttendance([FromRoute] Guid id,
+        [FromForm] string? decision, CancellationToken ct)
+    {
+        if (!Admin) return Denied();
+        if (decision is not ("approve" or "decline")) return BadRequest("Choose Approve or Decline.");
+        var approve = decision == "approve";
+        if (await lateAttendance.DecideAsync(id,approve,UserId,ActorName,ct))
+            TempData["Success"] = approve ? "Approved. The requester can now publish once." : "Request declined. The requester has been notified.";
+        else TempData["Error"] = "This request is no longer pending or the supervisor no longer has access.";
+        return Back();
+    }
+
     [HttpGet("attendance/published")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> AttendancePublished(Guid groupId, Guid? teamId, DateTime workDate, CancellationToken ct)
     {
         if (!TeamSupervisor(groupId, teamId)) return Denied();
-        if (workDate == default || workDate.Date > DateTime.Today.AddDays(14)) return BadRequest("Invalid work date.");
-        return Json(new { published = await ManpowerAttendancePublication.ExistsAsync(db, groupId, workDate, ct) });
+        if (!ModelState.IsValid || !ManpowerAttendanceDeadline.Valid(workDate)) return BadRequest("Invalid work date.");
+        return Json(await lateAttendance.CheckAsync(groupId, teamId, workDate, UserId, Admin, ct));
     }
 
     [HttpPost("attendance/publish")]
@@ -863,8 +900,7 @@ public sealed partial class ManpowerController : Controller
         if (!TeamSupervisor(groupId, teamId))
             return Denied();
 
-        if (workDate == default ||
-            workDate.Date > DateTime.Today.AddDays(14))
+        if (!ManpowerAttendanceDeadline.Valid(workDate))
             return BadRequest("Invalid work date.");
 
         var group = await db.Groups.SingleOrDefaultAsync(
@@ -880,8 +916,9 @@ public sealed partial class ManpowerController : Controller
 
         if(!Admin && !string.IsNullOrWhiteSpace(workplace))return Denied();
         if(workplace?.Length>250)return BadRequest("Workplace must be at most 250 characters.");
-        if (await ManpowerAttendancePublication.ExistsAsync(db, groupId, workDate, cancellationToken))
-            return Conflict(ManpowerAttendancePublication.DuplicateMessage(workDate));
+        var gate = await lateAttendance.CheckAsync(groupId,teamId,workDate,UserId,Admin,cancellationToken);
+        if (gate.Published) return Conflict(ManpowerAttendancePublication.DuplicateMessage(workDate));
+        if (!gate.CanPublish) return StatusCode(423, ManpowerLateAttendanceService.LockedMessage);
 
         bool hasPhoto = permit != null && permit.Length > 0;
         bool hasCode = !string.IsNullOrWhiteSpace(confirmedCode);
@@ -958,7 +995,7 @@ public sealed partial class ManpowerController : Controller
                     IsolationLevel.Serializable,
                     cancellationToken);
 
-            if (await ManpowerAttendancePublication.ExistsAsync(db, groupId, workDate, cancellationToken, lockForPublish: true))
+            if (await ManpowerAttendancePublication.ExistsAsync(db, groupId, teamId, workDate, cancellationToken, lockForPublish: true))
                 return Conflict(ManpowerAttendancePublication.DuplicateMessage(workDate));
 
             // Company and engineer are independently optional.
@@ -1120,6 +1157,8 @@ public sealed partial class ManpowerController : Controller
                 cancellationToken,
                 teamId);
 
+            if (!await lateAttendance.AuthorizePublicationAsync(groupId,teamId,workDate,UserId,Admin,cancellationToken))
+                return StatusCode(423, ManpowerLateAttendanceService.LockedMessage);
             await db.SaveChangesAsync(cancellationToken);
             if (!requiresEngineerApproval)
                 await workEventService.TryAutoCompleteAsync(report, UserId, ActorName, cancellationToken);

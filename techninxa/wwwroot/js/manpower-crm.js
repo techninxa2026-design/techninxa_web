@@ -250,6 +250,28 @@
     });
   }
 
+  // A supervisor can request approval while the admin is already on Overview.
+  const requests = document.getElementById('mm-late-requests');
+  if (requests) {
+    let busy = false;
+    const ids = root => Array.from(root.querySelectorAll('[data-mm-request]'), row => row.dataset.mmRequest).join(',');
+    const refreshRequests = async () => {
+      if (busy || document.hidden || requests.contains(document.activeElement)) return;
+      busy = true;
+      try {
+        const response = await fetch('/manpower/attendance/late-requests', {cache:'no-store'});
+        if (!response.ok || response.redirected) return;
+        const next = new DOMParser().parseFromString(await response.text(), 'text/html');
+        if (ids(requests) !== ids(next) && !requests.contains(document.activeElement))
+          requests.replaceChildren(...next.body.children);
+      } catch {
+        // Keep existing actionable rows when the connection drops.
+      } finally { busy = false; }
+    };
+    setInterval(refreshRequests, 20000);
+    document.addEventListener('visibilitychange', refreshRequests);
+  }
+
   const dialog = document.getElementById('mm-attendance-dialog');
   const form = document.getElementById('mm-attendance-form');
   if (!dialog || !form) return;
@@ -278,16 +300,19 @@
   let previewUrl = '';
   const dayError = form.querySelector('#mm-attendance-date-message');
   const submitError = form.querySelector('#mm-attendance-submit-message');
-  let publishing = false, checkingDay = null, duplicateDay = false;
+  const latePanel = form.querySelector('#mm-late-panel');
+  const lateAction = latePanel.querySelector('[data-mm-late-action]');
+  let publishing = false, checkingDay = null, duplicateDay = false, blocked = true;
+  let dayTimer;
   const showDuplicate = alreadyPublished => {
     duplicateDay = alreadyPublished;
     dayError.hidden = !alreadyPublished;
     dayError.textContent = alreadyPublished
-      ? 'Attendance has already been published for this group on ' + date.value + '. Choose another work date.'
+      ? 'Attendance has already been published for this group and team on ' + date.value + '. Choose another work date.'
       : '';
     date.setAttribute('aria-invalid', String(alreadyPublished));
   };
-  const scanned = () => !publishing && !checkingDay && !duplicateDay && !pendingScan && date.value && date.checkValidity() &&
+  const scanned = () => !publishing && !checkingDay && !duplicateDay && !blocked && !pendingScan && date.value && date.checkValidity() &&
     /^[0-9]{5}$/.test(code.value) && (!file.files.length || detected === code.value);
   const crew = () => {
     let present = 0, overtime = 0, valid = rows.length > 0;
@@ -413,34 +438,79 @@
     sync();
   }
   form.querySelector('[name="workplace"]')?.addEventListener('input',()=>{reviewer.checked=false;updateGates();});
-  const checkDay = async () => {
+  function showGate(status) {
+    const messages = {
+      locked: ['Publishing locked', 'Ask an admin to unlock this team and date. Your entries will stay here.', 'Request approval'],
+      pending: ['Waiting for admin approval', 'We’ll check automatically. Your entries will stay here.', 'Check status'],
+      declined: ['Request declined', 'Check the team and work date before asking again.', 'Request again'],
+      approved: ['Approved for this work date', 'You can publish once for this team.', ''],
+      unavailable: ['Unable to check this date', 'Check your connection and the work date, then retry.', 'Retry']
+    };
+    const copy = messages[status];
+    blocked = !['open','approved'].includes(status);
+    showDuplicate(status === 'published');
+    latePanel.dataset.status = status;
+    latePanel.hidden = !copy;
+    if (copy) {
+      latePanel.querySelector('[data-mm-late-title]').textContent = copy[0];
+      latePanel.querySelector('[data-mm-late-hint]').textContent = copy[1];
+      lateAction.textContent = copy[2];
+      lateAction.hidden = !copy[2];
+      lateAction.classList.toggle('secondary', status === 'pending');
+    }
+    if (blocked && currentStep !== 0) go(0);
+  }
+  const checkDay = async (ask = false) => {
+    if (publishing || !dialog.open) return;
+    clearTimeout(dayTimer);
     checkingDay?.abort();
     checkingDay = null;
     reviewer.checked = false;
     submitError.hidden = true;
     showDuplicate(false);
-    if (!date.value || !date.checkValidity()) { updateGates(); return; }
+    blocked = true;
+    if (!date.value || !date.checkValidity()) { latePanel.hidden = true; updateGates(); return; }
     const request = new AbortController();
     checkingDay = request;
+    lateAction.disabled = true;
+    if (ask) lateAction.textContent = 'Sending…';
     updateGates();
     const params = new URLSearchParams({workDate:date.value,groupId:form.elements.namedItem('groupId').value});
     const team = form.elements.namedItem('teamId')?.value;
     if (team) params.set('teamId', team);
     try {
-      const result = await fetch('/manpower/attendance/published?' + params, {
-        cache:'no-store',signal:request.signal
-      });
-      if (result.ok) {
-        const data = await result.json();
-        if (checkingDay === request) showDuplicate(data.published === true);
+      const options = {cache:'no-store',signal:request.signal};
+      if (ask) {
+        params.set('__RequestVerificationToken', form.elements.namedItem('__RequestVerificationToken').value);
+        options.method = 'POST';
+        options.body = params;
       }
+      const result = await fetch(ask ? '/manpower/attendance/late-requests'
+        : '/manpower/attendance/published?' + params, options);
+      if (!result.ok || result.redirected) throw new Error('Check failed');
+      const data = await result.json();
+      if (checkingDay !== request) return;
+      const status = data.published ? 'published' : data.status;
+      showGate(status || 'unavailable');
+      const delay = status === 'pending' ? 15 : data.recheckAfterSeconds;
+      if (delay > 0) dayTimer = setTimeout(() => checkDay(), delay * 1000);
     } catch {
-      // A failed preview must not stop a valid report. The POST checks under a lock.
+      if (checkingDay === request) showGate('unavailable');
     } finally {
-      if (checkingDay === request) { checkingDay = null; updateGates(); }
+      if (checkingDay === request) {
+        checkingDay = null;
+        lateAction.disabled = false;
+        updateGates();
+      }
     }
   };
-  date.addEventListener('change', checkDay);
+  lateAction.addEventListener('click', () => checkDay(['locked','declined'].includes(latePanel.dataset.status)));
+  date.addEventListener('change', () => { latePanel.hidden = true; checkDay(); });
+  dialog.addEventListener('close', () => {
+    clearTimeout(dayTimer);
+    checkingDay?.abort();
+    checkingDay = null;
+  });
 
   for(const select of [company,engineer])select?.addEventListener('change',()=>{reviewer.checked=false;updateGates();});
 
@@ -567,6 +637,12 @@
         method:'POST',body,headers:{'X-Requested-With':'XMLHttpRequest'}
       });
       if (result.redirected) { location.assign(result.url); return; }
+      if (result.status === 423) {
+        reviewer.checked = false;
+        showGate('locked');
+        date.focus();
+        return;
+      }
       if (result.status === 409) {
         reviewer.checked = false;
         showDuplicate(true);

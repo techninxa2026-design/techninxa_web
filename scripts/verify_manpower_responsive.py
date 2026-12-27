@@ -474,7 +474,7 @@ def verify_admin_journeys(page):
         print("PASS admin end-user journeys",width,flush=True)
 
 
-def verify_role_journeys(browser):
+def verify_role_journeys(browser,admin_page):
     fixture_path=Path("/tmp/cy-manpower-browser-personas.json")
     fixture=json.loads(fixture_path.read_text(encoding="utf-8"))
     group=fixture["groupId"]
@@ -510,6 +510,32 @@ def verify_role_journeys(browser):
             can_complain=page.locator('form[action="/manpower/groups/complaint"]').count()>0
             if role=="supervisor":
                 assert can_publish and not can_complain, "Supervisor actions missing or misassigned"
+                page.locator("#mm-tab-attendance").click()
+                page.locator("#mm-attendance [data-mm-open-attendance]").click()
+                editor=page.locator("#mm-attendance-dialog")
+                editor.locator("[name=workDate]").fill(fixture["lateDate"])
+                gate=editor.locator("#mm-late-panel")
+                editor.locator('#mm-late-panel[data-status="locked"]').wait_for(state="visible")
+                code=editor.locator('#mm-confirmed-code')
+                code.fill("60428")
+                assert editor.locator('#mm-attendance-next-0').is_disabled()
+                page.screenshot(path=str(OUT/"manpower-late-locked.png"))
+                gate.locator("button").click()
+                editor.locator('#mm-late-panel[data-status="pending"]').wait_for(state="visible")
+                admin_page.goto(BASE+"/manpower")
+                queue=admin_page.locator('#mm-late-requests')
+                assert "QA Supervisor" in queue.inner_text() and "API integration crew" in queue.inner_text()
+                assert queue.locator('.mm-late-row').count()==1
+                admin_page.screenshot(path=str(OUT/"manpower-late-overview.png"))
+                queue.locator('button[value="approve"]').click()
+                admin_page.locator('.mm-alert.success').wait_for(state='visible')
+                assert admin_page.locator('.mm-late-row').count()==0
+                if gate.get_attribute("data-status")=="pending":
+                    gate.locator("button").click()
+                editor.locator('#mm-late-panel[data-status="approved"]').wait_for(state="visible")
+                assert code.input_value()=="60428" and editor.locator('#mm-attendance-next-0').is_enabled()
+                editor.locator('[data-mm-close-attendance]').first.click()
+                print("PASS mobile browser late request, admin Overview approval and preserved draft",flush=True)
             elif role=="engineer":
                 assert can_complain and not can_publish, "Engineer actions missing or misassigned"
                 assert page.locator('nav.mm-menu a[href*="tab=approvals"]').count()==1
@@ -591,9 +617,8 @@ with sync_playwright() as pw:
         page.wait_for_url("**/Dashboard")
         verify(page, "admin", ADMIN_TABS)
         verify_admin_journeys(page)
+        verify_role_journeys(browser,page)
         admin.close()
-
-        verify_role_journeys(browser)
     finally:
         browser.close()
 

@@ -1,0 +1,32 @@
+@using Techninxa.Manpower
+@using System.Globalization
+@model IReadOnlyList<LateAttendanceItem>
+@if (Model.Count > 0)
+{
+    <section class="mm-card mm-late-queue" aria-labelledby="mm-late-heading">
+        <div class="mm-late-head">
+            <h2 id="mm-late-heading">Late attendance requests</h2>
+            <span>@Model.Count pending</span>
+        </div>
+        <p>Approval lets the requester publish once for the team and work date shown.</p>
+        @foreach (var request in Model)
+        {
+            var date = request.WorkDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
+            var team = request.TeamName ?? "Group";
+            <form class="mm-late-row" method="post" data-mm-request="@request.Id"
+                  action="/manpower/attendance/late-requests/@request.Id/decide"
+                  aria-label="@request.RequesterName, @request.GroupName, @team, @date">
+                @Html.AntiForgeryToken()
+                <div>
+                    <strong>@request.RequesterName</strong>
+                    <p>@request.GroupName · @team</p>
+                    <p>Work date <b>@date</b></p>
+                </div>
+                <div class="mm-late-actions">
+                    <button type="submit" class="mm-button secondary" name="decision" value="decline">Decline</button>
+                    <button type="submit" class="mm-button" name="decision" value="approve">Approve</button>
+                </div>
+            </form>
+        }
+    </section>
+}

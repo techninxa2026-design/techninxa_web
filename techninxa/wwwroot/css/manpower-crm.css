@@ -478,3 +478,26 @@
   .mm-ar-members .mm-ar-badge::before{display:none}
   #mm-delete-report form{padding:18px}
 }
+
+/* Late publishing is a separate decision from the engineer's review. */
+.mm-late-queue{border-inline-start:4px solid #d66a13;margin:0 0 18px}
+.mm-late-head,.mm-late-row,.mm-late-actions,#mm-late-panel{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px
+}
+.mm-late-head h2{margin:0;font-size:19px;color:#11354f;letter-spacing:-.02em}
+.mm-late-head span{background:#fff0d7;color:#814400;padding:5px 10px;border-radius:16px;font-size:12px;font-weight:800}
+.mm-late-queue p,#mm-late-panel p{margin:4px 0 0;font-size:13px;line-height:1.5;color:#405d71}
+.mm-late-row{margin-top:14px;padding-top:14px;border-top:1px solid #d8e4ed}
+.mm-late-row>div:first-of-type,#mm-late-panel>div{flex:1 1 225px;min-width:0;overflow-wrap:anywhere}
+.mm-late-row strong,#mm-late-panel strong{font-size:15px;line-height:1.4;color:#123650}
+.mm-late-actions{gap:8px}
+.mm-late-actions .mm-button,#mm-late-panel .mm-button{width:auto;min-height:44px}
+#mm-late-panel{margin:0 0 18px;padding:15px;border:1px solid #ecc585;background:#fff8e9;border-radius:14px}
+#mm-late-panel strong{color:#7d4205}
+#mm-late-panel[data-status="approved"]{background:#eaf9f2;border-color:#a5d6c4}
+#mm-late-panel[data-status="approved"] strong{color:#096047}
+#mm-late-panel[hidden],#mm-late-panel [hidden]{display:none!important}
+@media(max-width:580px){
+  .mm-late-actions{width:100%}
+  .mm-late-actions .mm-button,#mm-late-panel .mm-button{flex:1 1 auto}
+}
