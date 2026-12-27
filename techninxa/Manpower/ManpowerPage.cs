@@ -70,6 +70,7 @@ public sealed class ManpowerPage {
         WorkEventMembers.Where(m=>m.WorkEventId==eventId)
             .Select(m=>People.FirstOrDefault(p=>p.Id==m.PersonId)).OfType<MmPerson>();
     public List<MmEvent> Events { get; set; } = [];
+    public List<LateAttendanceItem> LateAttendanceRequests { get; set; } = [];
     public List<MmAttendance> Attendance { get; set; } = [];
     public List<MmAttendanceLine> Lines { get; set; } = [];
     public List<MmApproval> Approvals { get; set; } = [];

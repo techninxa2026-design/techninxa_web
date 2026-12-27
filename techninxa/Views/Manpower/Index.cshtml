@@ -19,7 +19,7 @@
 <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="theme-color" content="#081B2F"/><title>Cytech Manpower · Workforce Operations</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet"/>
-<link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/><link rel="stylesheet" href="/css/manpower-design.css"/><link rel="stylesheet" href="/css/manpower-ux.css?v=20261202.2"/><link rel="stylesheet" href="/css/manpower-crm.css?v=20261226.8"/><link rel="stylesheet" href="/css/manpower-modern.css?v=20261202.1"/>
+<link rel="stylesheet" href="/css/manpower.css"/><link rel="stylesheet" href="/css/manpower-refinement.css"/><link rel="stylesheet" href="/css/manpower-workspace.css"/><link rel="stylesheet" href="/css/manpower-users.css"/><link rel="stylesheet" href="/css/manpower-design.css"/><link rel="stylesheet" href="/css/manpower-ux.css?v=20261202.2"/><link rel="stylesheet" href="/css/manpower-crm.css?v=20261227.1"/><link rel="stylesheet" href="/css/manpower-modern.css?v=20261202.1"/>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<link rel="stylesheet" href="/css/manpower-inventory.css?v=20261202.2"/>}
 @if(tab=="notifications"){<link rel="stylesheet" href="/css/manpower-notifications.css?v=20261202.1"/>}
 <link rel="stylesheet" href="/css/manpower-scrollbars.css?v=20261203.1"/>
@@ -75,6 +75,11 @@
  @if(TempData["Success"] is string ok){<div role="status" class="mm-alert success">@ok</div>}
 
  @if(tab=="home"){
+  @if(Model.Admin){
+   <div id="mm-late-requests" aria-live="polite">
+    @await Html.PartialAsync("_LateAttendanceRequests",Model.LateAttendanceRequests)
+   </div>
+  }
   <section class="mm-hero"><p class="mm-eyebrow">HELLO, @username.ToUpperInvariant()</p><h2>People in sync.<br/>Work in motion.</h2><p>Teams, field conversations, site records and work permits in one connected workspace.</p></section>
   <div class="mm-metrics">
     <div class="mm-stat"><span class="mm-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5"/></svg></span><b>@Model.Teams.Count</b><small>My teams</small></div>
@@ -625,9 +630,16 @@
           <fieldset class="mm-wizard-step" data-mm-wizard-step="0">
            <legend>Step 1 · Verify the Work Permit</legend>
            <p class="mm-step-help">Enter the five-digit permit number or upload a clear photo showing the number.</p>
-           <label>Work date<input name="workDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" aria-describedby="mm-attendance-date-message" required/></label>
-           <p class="mm-step-help">Only one attendance report can be published per group each day.</p>
+           <label>Work date<input name="workDate" type="date" value="@ManpowerAttendanceDeadline.Today.ToString("yyyy-MM-dd")" aria-describedby="mm-attendance-date-message mm-cutoff-help" required/></label>
+           <p id="mm-cutoff-help" class="mm-step-help">One report per team each day. Supervisors need admin approval from 10:30 PM Bangladesh time and for past dates.</p>
            <div id="mm-attendance-date-message" role="alert" class="mm-alert error" hidden></div>
+           <section id="mm-late-panel" aria-live="polite" hidden>
+            <div>
+             <strong data-mm-late-title></strong>
+             <p data-mm-late-hint></p>
+            </div>
+            <button type="button" class="mm-button" data-mm-late-action></button>
+           </section>
                                                 <fieldset>
                                                     <legend>Worked under (optional)</legend>
           @if(Model.Admin){<label>Workplace<input name="workplace" maxlength="250" placeholder="Site, building or work area"/></label>}
@@ -972,7 +984,7 @@
   </section>
  }
 </main></div>
-<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261226.8" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
+<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261227.1" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
  <script src="/js/manpower-work-events.js?v=20261226.4" defer></script>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<script src="/js/manpower-inventory.js?v=20261202.2" defer></script>}
 @if(tab=="worker-rates"){<script src="/js/manpower-worker-rates.js?v=20261203.1" defer></script>}

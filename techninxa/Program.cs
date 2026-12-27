@@ -48,6 +48,7 @@ builder.Services.AddScoped<ManpowerPermitReader>();
 builder.Services.AddScoped<ManpowerInventoryFiles>();
 builder.Services.AddScoped<ManpowerInventoryService>();
 builder.Services.AddScoped<ManpowerNotificationService>();
+builder.Services.AddScoped<ManpowerLateAttendanceService>();
 builder.Services.AddScoped<ManpowerWorkEventService>();
 builder.Services.AddScoped<ManpowerHardDeleteService>();
 builder.Services.AddScoped<ManpowerSchedulingService>();
