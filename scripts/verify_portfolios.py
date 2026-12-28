@@ -15,6 +15,38 @@ def check(condition, *details):
         print("Layout issue", *details, flush=True)
 
 
+def verify_gallery_rows(page, width):
+    """Verify each row at normal viewing size, including lazy-loaded artwork."""
+    images = page.locator(".billal-project-image img")
+    rows = images.evaluate_all("""els => {
+        const result = [];
+        els.forEach((el, i) => {
+            const top = Math.round(el.getBoundingClientRect().top);
+            if (!result.length || result.at(-1).top !== top) result.push({top, indexes: []});
+            result.at(-1).indexes.push(i);
+        });
+        return result;
+    }""")
+    check(rows, "empty design gallery", width)
+    for i, row in enumerate(rows, 1):
+        images.nth(row["indexes"][0]).evaluate(
+            "el => el.scrollIntoView({block:'center', behavior:'instant'})")
+        visible = images.evaluate_all("""async (els, indexes) => {
+            const current = indexes.map(i => els[i]);
+            await Promise.all(current.map(el => el.decode()));
+            await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+            return current.every(el => {
+                const r = el.getBoundingClientRect();
+                const hit = document.elementFromPoint(r.left+r.width/2, r.top+r.height/2);
+                return r.width >= 160 && r.height >= 160 &&
+                    hit?.closest('.billal-project-image') === el.parentElement;
+            });
+        }""", row["indexes"])
+        check(visible, width, i, "gallery row hidden")
+        page.screenshot(path=str(OUT / f"gallery-{width}-row-{i:02d}.png"), animations="disabled")
+    print("Checked design gallery", width, len(rows), "rows", images.count(), "images", flush=True)
+
+
 def verify_page(page, name):
     check(page.locator("main").count() == 1, name, "main landmark")
     check(page.locator("main h1").first.is_visible(), name, "missing heading")
@@ -50,6 +82,8 @@ def verify_page(page, name):
         check(not issues, name, width, issues)
         if width in (390, 1440):
             page.screenshot(path=str(OUT / f"portfolio-{name}-{width}.png"), full_page=True, animations="disabled")
+            if name == "billal":
+                verify_gallery_rows(page, width)
         if page.locator(".mh-sidebar").count():
             page.evaluate("window.scrollTo(0,document.body.scrollHeight)")
             check(page.evaluate("""() => document.querySelector('.mh-sidebar').getBoundingClientRect().bottom

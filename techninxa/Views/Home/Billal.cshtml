@@ -332,7 +332,7 @@
         flex-direction: column;
         overflow: hidden;
         min-width: 0;
-        animation: billalFade .35s ease both;
+        animation: billalFade .35s ease backwards;
     }
 
     .billal-project[hidden] {
@@ -377,7 +377,6 @@
         object-fit: contain;
         object-position: center;
         image-rendering: auto;
-        backface-visibility: hidden;
         transition: transform .45s ease;
     }
 
@@ -778,6 +777,7 @@
         .billal-page .billal-project-grid:not(.cy-card-slides) { --columns: 1; row-gap: 18px; }
     }
     @@media (prefers-reduced-motion: reduce) {
+        .billal-project { animation: none; }
         .billal-page *,
         .billal-page *::before,
         .billal-page *::after {
