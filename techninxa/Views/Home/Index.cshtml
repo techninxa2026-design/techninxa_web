@@ -2409,7 +2409,7 @@
                     </div>
                     <label class="home-team-search">
                         <span class="home-search-icon" aria-hidden="true"><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#search"></use></svg></span>
-                        <input type="search" data-team-search placeholder="Search name, role or department" aria-label="Search team members" autocomplete="off">
+                        <input type="search" data-team-search placeholder="Name, role or department" aria-label="Search team members" autocomplete="off">
                     </label>
                 </div>
                 <div class="home-team-filters" data-team-filters role="group" aria-label="Filter team members by department"></div>
@@ -2435,7 +2435,7 @@
                                 <div class="home-team-portrait">
                                     <img src="@Url.Content(portrait.Url)"
                                          alt="@portrait.Alt"
-                                         loading="lazy" decoding="async"
+                                         loading="@(teamIndex <= 5 ? "eager" : "lazy")" decoding="async"
                                          width="420" height="420"
                                          class="it-media-team-avatar"
                                          data-it-avatar data-it-fallback="@Url.Content(portrait.FallbackUrl)">

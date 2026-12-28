@@ -57,6 +57,7 @@ jobs:
           python -m pip -q install Pillow==12.0.0
           python scripts/smoke_manpower.py
       - name: Check responsive public layouts
+        id: public_layouts
         run: |
           python -m venv /tmp/cy-layout
           /tmp/cy-layout/bin/pip -q install playwright==1.55.0
@@ -116,6 +117,7 @@ jobs:
       - name: Verify team directory and member portfolios
         run: /tmp/cy-layout/bin/python scripts/verify_portfolios.py
       - name: Validate Manpower responsive layouts for worker and admin
+        if: "!cancelled() && steps.public_layouts.outcome == 'success'"
         run: /tmp/cy-layout/bin/python scripts/verify_manpower_responsive.py
       - uses: actions/upload-artifact@v4
         if: success() || failure()

@@ -76,6 +76,12 @@ def verify(page, role, tabs):
                 assert page.evaluate(
                     "document.documentElement.scrollWidth <= window.innerWidth + 1"
                 ), ("admin", "users", width, "overflow after panels")
+            if role == "admin" and tab == "accounts":
+                assert page.locator(".mm-payroll-table").evaluate("""el =>
+                    el.querySelector('th').offsetWidth >= 150 &&
+                    el.getBoundingClientRect().right <= innerWidth+1 &&
+                    (el.scrollWidth <= el.clientWidth || getComputedStyle(el).overflowX === 'auto')
+                """), (width, "payroll table spacing")
             if tab == "groups":
                 assert page.locator(".mm-groups-overview").is_visible()
                 if role == "admin":
@@ -83,6 +89,10 @@ def verify(page, role, tabs):
                     assert creator.count() == 1
                     creator.evaluate("el => el.open = true")
                     assert page.locator(".mm-create-form input[name='name']").is_visible()
+                    names = page.locator(".mm-group-team-option:visible > span:last-child")
+                    assert names.count() and names.evaluate_all(
+                        "els => els.every(el => el.offsetWidth >= 100 && el.scrollWidth <= el.clientWidth + 1)"
+                    ), (width, "team names compressed")
                     if width == 1440:
                         assert creator.evaluate(
                             "el => el.getBoundingClientRect().width < "
@@ -174,7 +184,9 @@ def verify_admin_journeys(page):
         assert assign.locator("select[multiple]").count() == 0
         options = picker.locator("input[name=teamIds]")
         assert options.count() > 0, "No created Teams available"
+        assert "team" in picker.locator("[data-mm-picker-feedback]").inner_text().lower()
         options.first.check()
+        assert "1 team selected" in picker.locator("[data-mm-picker-feedback]").inner_text()
         assert "1 selected" in picker.locator("[data-mm-picker-count]").inner_text()
         query = picker.locator("[data-mm-picker-search]")
         query.fill("no-such-team-ever")

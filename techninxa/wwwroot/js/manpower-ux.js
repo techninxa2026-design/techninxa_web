@@ -20,6 +20,9 @@
     const search = picker.querySelector('[data-mm-picker-search]');
     const count = picker.querySelector('[data-mm-picker-count]');
     const feedback = picker.querySelector('[data-mm-picker-feedback]');
+    const isTeamList = !!picker.querySelector('.mm-group-team-options');
+    const item = isTeamList ? 'team' : 'worker';
+    const initialPrompt = feedback?.textContent;
     const selectVisible = picker.querySelector('[data-mm-select-visible]');
     const clearSelection = picker.querySelector('[data-mm-clear-selection]');
     const rows = [...picker.querySelectorAll('.mm-picker-option')];
@@ -42,8 +45,9 @@
       if (count) count.textContent = selected === 1 ? '1 selected' : selected + ' selected';
       if (feedback) {
         feedback.classList.remove('mm-picker-error');
-        if (selected > 0) feedback.textContent = selected + (selected === 1 ? ' worker selected.' : ' workers selected.');
-        else feedback.textContent = rows.length ? 'Choose workers by tapping the cards.' : 'No eligible team workers yet. Add a team member first.';
+        if (selected > 0) feedback.textContent = selected + ' ' + item + (selected === 1 ? ' selected.' : 's selected.');
+        else if (rows.length) feedback.textContent = initialPrompt;
+        else feedback.textContent = isTeamList ? '' : 'No eligible team workers yet. Add a team member first.';
       }
     };
     for (const box of boxes) box.addEventListener('change', update);
@@ -82,7 +86,7 @@
       event.preventDefault();
       if (feedback) {
         feedback.classList.add('mm-picker-error');
-        feedback.textContent = 'Choose at least one worker before continuing.';
+        feedback.textContent = 'Choose at least one ' + item + ' before continuing.';
       }
       if (search) search.focus();
       else picker.scrollIntoView({block:'center',behavior:'auto'});

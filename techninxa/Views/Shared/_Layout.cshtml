@@ -87,6 +87,7 @@
         <link rel="stylesheet" href="~/css/it-iot-media.css" asp-append-version="true">
     }
     <partial name="_CardMotionAssets" />
+    <link rel="stylesheet" href="~/css/cytech-spacing.css" asp-append-version="true">
 </head>
 <body class="@(showItRail ? "has-it-rail" : "")">
 
@@ -291,7 +292,7 @@
         </div>
 
         <div class="container footer-bottom">
-            <span>© <span id="year"></span> Cytech Engineering. All rights reserved.</span>
+            <span>© <span id="year">@DateTime.UtcNow.Year</span> Cytech Engineering. All rights reserved.</span>
             <span>Designed &amp; built with intention.</span>
         </div>
     </footer>

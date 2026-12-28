@@ -26,6 +26,7 @@
 <link rel="stylesheet" href="/css/manpower-team-workspaces.css?v=20261214.1"/>
 <link rel="stylesheet" href="/css/manpower-work-events.css?v=20261226.4"/><link rel="stylesheet" href="/css/manpower-scheduling.css?v=20261213.5"/>
 @if(tab=="worker-rates"){<link rel="stylesheet" href="/css/manpower-worker-rates.css?v=20261203.1"/>}
+<link rel="stylesheet" href="~/css/manpower-spacing.css" asp-append-version="true"/>
 </head>
 <body>
 <div class="mm-shell">
@@ -950,7 +951,7 @@
    <span><b>@Model.Payroll.Sum(p=>p.RegularHours)</b> Regular hours</span>
    <span><b>@Model.Payroll.Sum(p=>p.OvertimeHours)</b> OT hours</span></div>
   <a class="mm-button mm-inline" href="/manpower/print/monthly?month=@Model.MonthKey@(Model.SelectedGroupId==null?"":"&groupId="+Model.SelectedGroupId)">Print / Save monthly payroll PDF ↗</a>
-  <div class="mm-table-scroll mm-card" role="region" aria-label="Monthly payroll table" tabindex="0"><table><thead><tr><th>Worker</th><th>Hourly rate</th><th>Regular hours</th><th>OT hours</th><th>Regular pay</th><th>Overtime pay</th><th>Gross</th></tr></thead><tbody>
+  <div class="mm-table-scroll mm-card mm-payroll-table" role="region" aria-label="Monthly payroll table" tabindex="0"><table><thead><tr><th>Worker</th><th>Hourly rate</th><th>Regular hours</th><th>OT hours</th><th>Regular pay</th><th>Overtime pay</th><th>Gross</th></tr></thead><tbody>
    @foreach(var w in Model.Payroll){<tr><td><b>@w.Person.Name</b><small>@(w.AccountDeleted?"Account permanently deleted":w.Person.Username)</small>@if(w.MissingRate){<strong class="mm-red-text">MISSING RATE</strong>}</td>
     <td>@if(w.AccountDeleted){<span>See historical snapshots</span>}else{@(w.Person.HourlyRate?.ToString("N2")??"Not set")}</td><td>@w.RegularHours</td><td>@w.OvertimeHours</td><td>@money(w.RegularPay)</td><td>@money(w.OvertimePay)</td><td><b>@money(w.Gross)</b></td></tr>}
    </tbody></table></div>
@@ -984,7 +985,7 @@
   </section>
  }
 </main></div>
-<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261227.1" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
+<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="~/js/manpower-ux.js" asp-append-version="true" defer></script><script src="/js/manpower-crm.js?v=20261227.1" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
  <script src="/js/manpower-work-events.js?v=20261226.4" defer></script>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<script src="/js/manpower-inventory.js?v=20261202.2" defer></script>}
 @if(tab=="worker-rates"){<script src="/js/manpower-worker-rates.js?v=20261203.1" defer></script>}

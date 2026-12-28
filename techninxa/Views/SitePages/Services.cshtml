@@ -18,7 +18,7 @@
                 <div class="cy-pro-services-mast-keyline"><span>FIVE SERVICES</span><span>INDUSTRIAL ENGINEERING</span><span>DHAKA, BANGLADESH</span></div>
             </div>
             <div class="cy-pro-services-mast-image">
-                <img src="@CytechVisuals.IntegrationDetail" alt="Industrial control cabinet and equipment; illustrative photography, not a Cytech project photo" width="1100" height="1050" fetchpriority="high" decoding="async">
+                <img src="@CytechVisuals.IntegrationDetail" data-cy-catalogue-photo data-fallback-src="/assets/home-services/electrical.webp" alt="Industrial control cabinet and equipment; illustrative photography, not a Cytech project photo" width="1100" height="1050" fetchpriority="high" decoding="async">
                 <div class="cy-pro-mast-image-overlay" aria-hidden="true"></div>
                 <span class="cy-pro-services-mast-image-tag">SYSTEMS / CONTROL / INTEGRATION</span>
             </div>
@@ -46,7 +46,7 @@
                     var service = CytechCatalogue.Services[i];
                     <article class="cy-pro-services-tile @(i == 0 ? "cy-pro-services-tile-featured" : "")" id="@service.Slug">
                         <div class="cy-pro-services-tile-photo">
-                            <img src="@CytechVisuals.ServiceImage(service.Slug)" alt="@CytechVisuals.ServiceAlt(service.Slug)" loading="lazy" decoding="async" width="1100" height="680">
+                            <img src="@CytechVisuals.ServiceImage(service.Slug)" data-cy-catalogue-photo data-fallback-src="/assets/home-services/@(service.Slug).webp" alt="@CytechVisuals.ServiceAlt(service.Slug)" loading="lazy" decoding="async" width="1100" height="680">
                             <span class="cy-pro-services-tile-photo-index">@((i + 1).ToString("D2")) / 05</span>
                         </div>
                         <div class="cy-pro-services-tile-body">
@@ -65,7 +65,7 @@
     <section class="cy-pro-industrial-detail">
         <div class="cy-real-shell cy-pro-industrial-detail-layout">
             <div class="cy-pro-industrial-detail-photo">
-                <img src="@CytechVisuals.WiringDetail" alt="Industrial wiring, control breakers and electrical panels; illustrative photograph" loading="lazy" decoding="async" width="950" height="780">
+                <img src="@CytechVisuals.WiringDetail" data-cy-catalogue-photo data-fallback-src="/assets/home-services/system-integration.webp" alt="Industrial wiring, control breakers and electrical panels; illustrative photograph" loading="lazy" decoding="async" width="950" height="780">
                 <span>POWER / CONTROL / CONNECTIONS</span>
             </div>
             <div class="cy-pro-industrial-detail-copy">
