@@ -7,8 +7,6 @@
     var memberBio = ViewBag.MemberBio as string ??
         "I build responsive web experiences and full-stack applications with React, Next.js, Node.js, and modern database technologies.";
 
-    var email = "sumaiyaamrin6@gmail.com";
-    var phone = "+8801873920873";
 }
 
 <link rel="stylesheet"
@@ -86,13 +84,12 @@
     }
 
     .sumaiya-portfolio .sum-hero {
-        min-height: 690px;
+        min-height: 0;
         display: grid;
         grid-template-columns: 1.15fr .85fr;
         align-items: center;
         gap: 70px;
-        padding-top: 90px;
-        padding-bottom: 100px;
+        padding-block: clamp(36px, 4.5vw, 64px);
         position: relative;
     }
 
@@ -113,9 +110,9 @@
     }
 
     .sumaiya-portfolio .sum-hero h1 {
-        font-size: clamp(58px, 7.4vw, 104px);
-        line-height: .92;
-        letter-spacing: -.085em;
+        font-size: clamp(50px, 6.5vw, 92px);
+        line-height: 1.05;
+        letter-spacing: -.045em;
         margin: 0;
         font-weight: 760;
     }
@@ -299,8 +296,7 @@
     }
 
     .sumaiya-portfolio .sum-section {
-        padding-top: 105px;
-        padding-bottom: 105px;
+        padding-block: var(--pp-section-space);
         border-top: 1px solid var(--sum-border);
     }
 
@@ -317,7 +313,7 @@
     }
 
     .sumaiya-portfolio .sum-display {
-        font-size: clamp(40px, 5.5vw, 70px);
+        font-size: clamp(30px, 4.1vw, 58px);
         line-height: 1.02;
         letter-spacing: -.07em;
         margin: 0;
@@ -391,12 +387,18 @@
     .sumaiya-portfolio .sum-project-visual {
         display: block;
         position: relative;
-        min-height: 330px;
+        aspect-ratio: 4 / 3;
         overflow: hidden;
         background:
             radial-gradient(ellipse at 70% 25%, rgba(183,255,101,.17), transparent 38%),
             linear-gradient(145deg, #1a221b, #101310);
         border: 1px solid var(--sum-border);
+    }
+
+    .sumaiya-portfolio .sum-project-visual img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
     }
 
     .sumaiya-portfolio .sum-project-visual::after {
@@ -693,7 +695,7 @@
     .sumaiya-portfolio .sum-contact {
         position: relative;
         overflow: hidden;
-        padding: 100px 24px;
+        padding: clamp(42px,5vw,72px) 24px;
         text-align: center;
         background:
             radial-gradient(ellipse at 50% 110%, rgba(183,255,101,.13), transparent 55%),
@@ -750,7 +752,7 @@
         font: 10px "DM Mono", monospace;
         color: #aab4ab;
     }
-    ```css
+
     /* PROFILE IMAGE */
     .sumaiya-portfolio .sum-profile-image-wrap {
         position: relative;
@@ -841,7 +843,7 @@
         }
     }
 
-    ```
+
 
     .sumaiya-portfolio .sum-contact-details a:hover {
         color: var(--sum-accent);
@@ -872,7 +874,7 @@
         .sumaiya-portfolio .sum-hero {
             grid-template-columns: 1fr;
             gap: 40px;
-            padding-top: 75px;
+            padding-top: var(--pp-section-space);
         }
 
         .sumaiya-portfolio .sum-hero-visual {
@@ -909,12 +911,12 @@
 
         .sumaiya-portfolio .sum-hero {
             min-height: auto;
-            padding-top: 70px;
-            padding-bottom: 75px;
+            padding-top: var(--pp-section-space);
+            padding-bottom: var(--pp-section-space);
         }
 
         .sumaiya-portfolio .sum-hero h1 {
-            font-size: clamp(57px, 15vw, 84px);
+            font-size: clamp(38px, 11.5vw, 64px);
         }
 
         .sumaiya-portfolio .sum-hero-visual {
@@ -935,8 +937,8 @@
         }
 
         .sumaiya-portfolio .sum-section {
-            padding-top: 75px;
-            padding-bottom: 75px;
+            padding-top: var(--pp-section-space);
+            padding-bottom: var(--pp-section-space);
         }
 
         .sumaiya-portfolio .sum-section-label {
@@ -962,7 +964,7 @@
         }
 
         .sumaiya-portfolio .sum-project-visual {
-            min-height: 300px;
+            min-height: 0;
         }
 
         .sumaiya-portfolio .sum-experience-item {
@@ -990,6 +992,21 @@
         }
     }
 
+    .sumaiya-portfolio .sum-hero-visual { min-height: 0; min-width: 0; }
+    .sumaiya-portfolio .sum-profile-image-wrap { width: min(100%, 380px); height: auto; aspect-ratio: 4 / 5; }
+    .sumaiya-portfolio .sum-project-index { background: #101310; padding: 5px 9px; }
+    .sumaiya-portfolio .sum-hero h1 { word-spacing: .04em; }
+    .sumaiya-portfolio :is(.sum-display, .sum-contact h2) { line-height: 1.1; letter-spacing: -.04em; }
+    .sumaiya-portfolio :is(.sum-topline, .sum-footer) { align-items: center; flex-wrap: wrap; gap:12px; }
+    .sumaiya-portfolio :is(.sum-topline, .sum-footer) a { display:inline-flex; align-items:center; min-height:44px; }
+    .sumaiya-portfolio :is(.sum-education-grid, .sum-hero, .sum-skill-grid) > * { min-width: 0; }
+    @@media (max-width: 760px) {
+        .sumaiya-portfolio .sum-project-grid { grid-template-columns: minmax(0, 1fr); }
+        .sumaiya-portfolio .sum-work-heading { flex-direction: column; align-items: start; gap: 16px; }
+        .sumaiya-portfolio .sum-contact h2 { font-size: clamp(34px, 10vw, 58px); }
+        .sumaiya-portfolio .sum-profile-image-wrap { width: min(94%, 325px); transform: none; }
+        .sumaiya-portfolio .sum-meta-row { margin-top: 24px; gap: 12px; }
+    }
     @@media (prefers-reduced-motion: reduce) {
         .sumaiya-portfolio *,
         .sumaiya-portfolio *::before,
@@ -1006,11 +1023,11 @@
     }
 </style>
 
-<main class="person-portfolio sumaiya-portfolio">
+<div class="person-portfolio sumaiya-portfolio" id="top">
 
     <!-- NAVIGATION -->
     <header class="sum-topline">
-        <a href="/" class="sum-brand">TECHNINXA<span>.</span></a>
+        <a href="/" class="sum-brand">CYTECH<span>.</span></a>
         <span class="sum-nav-label">DEVELOPMENT / PORTFOLIO</span>
         <a href="/it-iot-services#team" class="sum-back">BACK TO TEAM ↗</a>
     </header>
@@ -1162,7 +1179,7 @@
                 <span class="sum-project-index">PROJECT / 01</span>
 
                 <!-- Keep the existing project artwork -->
-                <img src="/images/ashik/jobfinder.png"/>
+                <img src="/images/ashik/jobfinder.png" alt="Job Portal dashboard" loading="lazy" />
 
                 <span class="sum-project-visit">
                     EXPLORE PROJECT ↗
@@ -1208,7 +1225,7 @@
                 <span class="sum-project-index">PROJECT / 02</span>
 
                 <!-- Keep the existing project artwork -->
-               <img src="/images/ashik/sms.png"/>
+               <img src="/images/ashik/sms.png" alt="School management dashboard" loading="lazy" />
 
                 <span class="sum-project-visit">
                     EXPLORE PROJECT ↗
@@ -1443,18 +1460,21 @@
             Let's build<br />
             something <span>useful</span>
         </h2>
+        <div class="sum-contact-actions">
+            <a class="sum-button" href="/contact">Contact Cytech <span aria-hidden="true">↗</span></a>
+        </div>
 
     </section>
 
     <footer class="sum-footer">
-        <a href="/" class="sum-brand">TECHNINXA<span>.</span></a>
+        <a href="/" class="sum-brand">CYTECH<span>.</span></a>
         <span>SUMAIYA AMRIN / DEVELOPER PORTFOLIO</span>
-        <a href="#top" onclick="window.scrollTo({top:0,behavior:'smooth'});return false;">
+        <a href="#top">
             BACK TO TOP ↑
         </a>
     </footer>
 
-</main>
+</div>
 
 <script>
     (() => {

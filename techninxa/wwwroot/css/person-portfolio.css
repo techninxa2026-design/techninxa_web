@@ -7,9 +7,11 @@
     --pp-ink: var(--deep, #ff4b0b);
     --pp-line: var(--line, #efdfd4);
     --pp-paper: #fffaf6;
-    --pp-muted: #777b83;
+    --pp-muted: #60656d;
     --pp-accent: #ff4b0b;
-    --pp-gutter: clamp(22px, 6vw, 92px);
+    --pp-gutter: max(20px, 6vw, (100% - 1240px) / 2);
+    --pp-section-space: clamp(32px, 4vw, 60px);
+    overflow-wrap: anywhere;
     background: var(--pp-paper);
     color: var(--pp-ink);
     overflow: clip;
@@ -70,13 +72,13 @@
 
 .pp-hero {
     position: relative;
-    min-height: min(790px, calc(100svh - 76px));
+    min-height: 0;
     display: grid;
-    grid-template-columns: 1.08fr .92fr;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
     align-items: center;
     gap: 5%;
-    padding-top: 76px;
-    padding-bottom: 115px;
+    padding-top: var(--pp-section-space);
+    padding-bottom: 84px;
 }
 
 .pp-hero-copy {
@@ -105,10 +107,10 @@
 
 .pp-headline {
     margin: 28px 0 22px;
-    font-size: clamp(48px, 7.1vw, 100px);
+    font-size: clamp(40px, 5.6vw, 78px);
     font-weight: 650;
     line-height: .99;
-    letter-spacing: -.075em;
+    letter-spacing: -.045em;
     overflow-wrap: anywhere;
 }
 
@@ -202,7 +204,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 12px 24px;
-    margin-top: 65px;
+    margin-top: clamp(26px, 3vw, 42px);
     color: var(--pp-muted);
     font-size: 11px;
 }
@@ -217,7 +219,7 @@
 
 .pp-hero-visual {
     position: relative;
-    min-height: 460px;
+    min-height: 0;
     display: grid;
     place-items: center;
     isolation: isolate;
@@ -331,8 +333,7 @@
 /* Shared sections */
 
 .pp-section {
-    padding-top: clamp(90px, 12vw, 165px);
-    padding-bottom: clamp(90px, 12vw, 165px);
+    padding-block: var(--pp-section-space);
 }
 
 .pp-section-label {
@@ -348,7 +349,7 @@
 
 .pp-display {
     margin: 0;
-    font-size: clamp(40px, 6.2vw, 82px);
+    font-size: clamp(31px, 4.6vw, 64px);
     line-height: 1.04;
     letter-spacing: -.065em;
     font-weight: 600;
@@ -365,7 +366,7 @@
     grid-template-columns: 1.1fr .7fr;
     gap: 9%;
     align-items: start;
-    padding-top: 65px;
+    padding-top: clamp(30px, 3vw, 42px);
 }
 
     .pp-about-grid .pp-display span {
@@ -399,7 +400,7 @@
     justify-content: space-between;
     align-items: end;
     gap: 32px;
-    padding: 65px 0 48px;
+    padding: clamp(28px, 3vw, 42px) 0 30px;
 }
 
     .pp-work-heading > p {
@@ -566,7 +567,7 @@
 .pp-contact {
     position: relative;
     overflow: hidden;
-    padding: clamp(80px, 12vw, 150px) var(--pp-gutter);
+    padding: clamp(48px, 6vw, 88px) var(--pp-gutter);
     background: #17191d;
     color: #fff;
     isolation: isolate;
@@ -713,17 +714,17 @@
 
     .pp-hero {
         grid-template-columns: 1fr;
-        padding-top: 65px;
-        padding-bottom: 95px;
+        padding-top: clamp(30px, 3vw, 42px);
+        padding-bottom: 76px;
         gap: 35px;
     }
 
     .pp-headline {
-        font-size: clamp(48px, 13vw, 78px);
+        font-size: clamp(36px, 10.3vw, 60px);
     }
 
     .pp-hero-visual {
-        min-height: 350px;
+        min-height: 0;
     }
 
     .pp-portrait-wrap {
@@ -752,8 +753,7 @@
     }
 
     .pp-section {
-        padding-top: 85px;
-        padding-bottom: 85px;
+        padding-block: var(--pp-section-space);
     }
 
     .pp-section-label {
@@ -876,8 +876,8 @@
 
     .anik-portfolio .pp-hero {
         position: relative;
-        min-height: 740px;
-        padding: 100px 10% 115px;
+        min-height: 0;
+        padding: var(--pp-section-space) var(--pp-gutter) 82px;
         display: grid;
         grid-template-columns: 1.05fr .95fr;
         align-items: center;
@@ -909,10 +909,10 @@
     .anik-portfolio .pp-headline {
         margin: 34px 0 22px;
         font-family: 'Manrope', sans-serif;
-        font-size: clamp(66px, 8.5vw, 124px);
-        line-height: .91;
+        font-size: clamp(50px, 6.8vw, 96px);
+        line-height: 1.02;
         font-weight: 800;
-        letter-spacing: -.085em;
+        letter-spacing: -.05em;
     }
 
     .anik-portfolio .pp-name {
@@ -1111,7 +1111,7 @@
     }
 
     .anik-portfolio .pp-section {
-        padding: 120px 10%;
+        padding: var(--pp-section-space) var(--pp-gutter);
     }
 
     .anik-portfolio .pp-section-label {
@@ -1134,15 +1134,15 @@
         display: grid;
         grid-template-columns: 1.1fr .9fr;
         gap: 10%;
-        padding-top: 75px;
+        padding-top: 36px;
     }
 
     .anik-portfolio .pp-display {
         margin: 0;
         font-family: 'Manrope', sans-serif;
-        font-size: clamp(38px, 5.5vw, 72px);
+        font-size: clamp(30px, 4.2vw, 64px);
         line-height: 1.08;
-        letter-spacing: -.075em;
+        letter-spacing: -.045em;
         font-weight: 700;
     }
 
@@ -1177,7 +1177,7 @@
         display: flex;
         flex-wrap: wrap;
         gap: 10px;
-        margin-top: 65px;
+        margin-top: clamp(26px, 3vw, 42px);
     }
 
         .anik-portfolio .anik-specialties span {
@@ -1371,7 +1371,7 @@
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 15px;
-        margin-top: 65px;
+        margin-top: clamp(26px, 3vw, 42px);
     }
 
     .anik-portfolio .anik-skill-card {
@@ -1417,7 +1417,7 @@
     .anik-portfolio .pp-contact {
         position: relative;
         overflow: hidden;
-        padding: 120px 10%;
+        padding: var(--pp-section-space) var(--pp-gutter);
         background: #171615;
         color: white;
     }
@@ -1482,7 +1482,7 @@
         display: flex;
         flex-wrap: wrap;
         gap: 25px;
-        margin-top: 65px;
+        margin-top: clamp(26px, 3vw, 42px);
         padding-top: 20px;
         border-top: 1px solid rgba(255, 255, 255, .15);
         color: #b6b2ad;
@@ -1517,12 +1517,12 @@
 @media (max-width: 900px) {
     .anik-portfolio .pp-hero {
         grid-template-columns: 1fr .8fr;
-        padding: 90px 7%;
+        padding: var(--pp-section-space) var(--pp-gutter);
         gap: 20px;
     }
 
     .anik-portfolio .pp-section {
-        padding: 90px 7%;
+        padding: var(--pp-section-space) var(--pp-gutter);
     }
 
     .anik-portfolio .pp-hero-visual {
@@ -1556,16 +1556,16 @@
         display: flex;
         flex-direction: column;
         align-items: stretch;
-        padding: 75px 6% 100px;
+        padding: 34px 6% 80px;
     }
 
     .anik-portfolio .pp-headline {
-        font-size: clamp(62px, 16vw, 95px);
+        font-size: clamp(45px, 13vw, 74px);
     }
 
     .anik-portfolio .pp-hero-visual {
         width: 85%;
-        margin: 45px auto 10px;
+        margin: 0 auto;
     }
 
     .anik-portfolio .anik-hero-frame img {
@@ -1581,7 +1581,7 @@
     }
 
     .anik-portfolio .pp-section {
-        padding: 75px 6%;
+        padding: var(--pp-section-space) 6%;
     }
 
     .anik-portfolio .pp-section-label {
@@ -1655,7 +1655,7 @@
         }
 
     .anik-portfolio .pp-contact {
-        padding: 85px 6%;
+        padding: 46px 6%;
     }
 
     .anik-portfolio .anik-contact-details {
@@ -1678,3 +1678,33 @@
 .person-portfolio {--pp-paper:#fffaf6;--pp-accent:#ff4b0b;--pp-line:#efdfd4;}
 .person-portfolio .pp-name,.person-portfolio .pp-slash {color:var(--pp-accent)}
 .person-portfolio a:focus-visible {outline:3px solid var(--pp-accent);outline-offset:4px}
+
+/* Keep the name, work samples and contact links readable at all widths. */
+.person-portfolio [id] { scroll-margin-top: 0; }
+.person-portfolio :is(.pp-headline, .pp-display, .pp-contact h2) {
+    text-wrap: balance;
+    line-height: 1.08;
+}
+.person-portfolio .pp-role-line { min-height: 3.2em; }
+.person-portfolio :is(.pp-hero, .pp-about-grid, .pp-work-heading, .pp-project-info, .anik-experience-heading) > * { min-width: 0; }
+.person-portfolio .pp-topline { gap: 12px; flex-wrap: wrap; padding-block: 10px; }
+.person-portfolio .pp-topline a { display: inline-flex; align-items: center; min-height: 44px; }
+.person-portfolio .pp-hero-visual { min-height: 0; }
+.person-portfolio .pp-project-info { flex-wrap: wrap; }
+.person-portfolio .pp-project-info h3 { line-height: 1.25; }
+.person-portfolio .pp-contact h2 { letter-spacing: -.045em; }
+.person-portfolio .pp-project-image:focus-visible .pp-project-open { opacity: 1; transform: none; }
+@media (max-width: 900px) {
+    .person-portfolio .pp-hero { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-bottom: 80px; }
+    .person-portfolio .pp-hero-visual { width: min(92%, 410px); margin-inline: auto; }
+    .person-portfolio .pp-about-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .person-portfolio .pp-vertical-label { display: none; }
+    .person-portfolio .pp-display { font-size: clamp(29px, 7.6vw, 48px); }
+}
+@media (max-width: 480px) {
+    .person-portfolio .pp-actions { gap: 12px 18px; }
+    .person-portfolio .pp-meta { gap: 8px 14px; }
+    .person-portfolio .pp-contact h2 { font-size: clamp(32px, 9.2vw, 44px); }
+    .anik-portfolio .anik-skill-grid { grid-template-columns: 1fr; }
+    .anik-portfolio .anik-skill-card { min-height: 0; }
+}

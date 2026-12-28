@@ -42,7 +42,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#09090d" />
     <meta name="description" content="@ViewData["Description"]" />
-    <link rel="canonical" href="https://techninxa.com/" />
+    <link rel="canonical" href="@($"{Context.Request.Scheme}://{Context.Request.Host}{Context.Request.Path}")" />
 
     <title>@ViewData["Title"]</title>
 
@@ -196,7 +196,7 @@
         }
 
         .hero {
-            padding: 108px 0 70px;
+            padding: clamp(40px, 5vw, 72px) 0 44px;
             position: relative;
         }
 
@@ -393,7 +393,7 @@
             font-size: 11px;
         }
 
-        section { padding: 100px 0; }
+        section { padding: clamp(36px, 4.6vw, 64px) 0; }
 
         .section-head {
             display: flex;
@@ -948,7 +948,7 @@
         }
 
         @@media (min-width: 1500px) {
-            .hero { padding-top: 130px; }
+            .hero { padding-top: 80px; }
         }
 
         @@media (max-width: 950px) {
@@ -975,7 +975,7 @@
             .nav-center { display: none; }
             .nav-cta { padding: 10px 13px; font-size: 11px; }
             .brand { font-size: 18px; }
-            .hero { padding: 70px 0 45px; }
+            .hero { padding: 36px 0; }
             .hero-grid { grid-template-columns: 1fr; gap: 35px; }
             h1 { font-size: clamp(45px, 13vw, 68px); }
             .hero-description { font-size: 14px; }
@@ -984,7 +984,7 @@
             .trust-row { grid-template-columns: 1fr 1fr; margin-top: 38px; }
             .trust-item:nth-child(2) { border-right: 0; }
             .trust-item:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
-            section { padding: 68px 0; }
+            section { padding: 36px 0; }
             .section-head { align-items: start; flex-direction: column; gap: 18px; margin-bottom: 28px; }
             .project-cover { padding: 15px; }
             .project-cover img { aspect-ratio: 4 / 3; }
@@ -1003,6 +1003,22 @@
             .cta-panel { padding: 55px 20px; }
         }
 
+        main { overflow-wrap: anywhere; }
+        main section[id] { scroll-margin-top: 0; }
+        .hero-grid > *, .split-grid > *, .project-info > * { min-width: 0; }
+        .hero-copy .eyebrow { min-height: 44px; }
+        .project-meta, .board-header { flex-wrap: wrap; }
+        @@media (max-width: 880px) {
+            .nav-center { display: none; }
+            .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+            .profile-card { width: min(100%, 420px); margin-inline: auto; }
+        }
+        @@media (max-width: 410px) {
+            .nav { gap: 8px; }
+            .nav-cta { padding-inline: 10px; }
+            .profile-card { padding: 16px; }
+            .hero h1 { font-size: clamp(36px, 10.5vw, 42px); }
+        }
         @@media (prefers-reduced-motion: reduce) {
             *, *::before, *::after {
                 scroll-behavior: auto !important;
@@ -1020,8 +1036,8 @@
     <header class="topbar">
         <div class="container nav">
             <a class="brand" href="/" aria-label="Cytech Engineering home">
-                <span class="brand-mark">T.</span>
-                <span>techninxa</span>
+                <span class="brand-mark">C.</span>
+                <span>Cytech</span>
             </a>
 
             <nav class="nav-center" aria-label="Main navigation">
@@ -1040,7 +1056,7 @@
             <div class="container">
                 <div class="hero-grid">
                     <div class="hero-copy reveal">
-                        <span class="eyebrow">Designer spotlight / 001</span>
+                        <a class="eyebrow" href="/it-iot-services#team">← Back to team</a>
 
                         <h1>
                             Designing digital products that
@@ -1445,8 +1461,8 @@
     <footer>
         <div class="container footer-inner">
             <a class="brand" href="/">
-                <span class="brand-mark">T.</span>
-                <span>techninxa</span>
+                <span class="brand-mark">C.</span>
+                <span>Cytech</span>
             </a>
 
             <p class="footer-note">
@@ -1456,7 +1472,7 @@
             <div class="footer-links">
                 <a class="footer-link" href="/">Home</a>
                 <a class="footer-link" href="/it-iot-services#team">Our team</a>
-                <a class="footer-link" href="/#contact">Contact</a>
+                <a class="footer-link" href="/contact">Contact</a>
             </div>
         </div>
     </footer>

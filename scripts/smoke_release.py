@@ -233,6 +233,21 @@ request(admin, f"/Team/Delete/{team_id}", (302,), {}, team_token)
 assert team["Name"] not in get(admin, "/Team")
 request(anon, team_portfolio, (404,))
 
+# Exercise a five-member directory in the disposable CI database, including
+# one member without a custom template. No uploaded production data is used.
+if os.environ.get("CYTECH_LAYOUT_FIXTURES") == "1":
+    assert "Database=TechninxaSmoke;" in os.environ["APP_CONNECTION_STRING"]
+    for index, (name, role, link) in enumerate((
+        ("Studio Lead", "Founder", "/ashik"),
+        ("QA Sales Specialist", "Chief Sales Officer (CSO)", ""),
+        ("Mehedi Hasan", "Laravel Developer", "/mehadi"),
+        ("Sumaiya Amrin", "MERN Stack Developer", "/amrin"),
+        ("Senior Engineering Specialist", "ASP.NET (MVC) Developer", "/labib"),
+    ), 1):
+        data = {"Name": name, "Department": "Sales & Marketing" if not link else "IT",
+                "Role": role, "DisplayOrder": str(index), "IsActive": "true", "PortfolioUrl": link}
+        request(admin, "/Team/Create", (302,), data, token_from(get(admin, "/Team/Create")))
+
 # Portfolio cover, gallery, text, visibility and deletion.
 project_form = get(admin, "/InsertProject")
 project = {"Title": "CI Portfolio Project", "Category": "Software", "Status": "published",

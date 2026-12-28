@@ -116,94 +116,164 @@
   outline-offset:4px;
   border-radius:20px;
 }
-/* Team / consistent avatar illustrations for every member without replacing
-   uploaded admin images or implying the illustration is the member's likeness. */
-.home-team-section .home-team-portrait{
-  height:305px;
-  min-height:305px;
-  background:radial-gradient(ellipse at 52% 18%,#eef8ff 2%,#d9e9f5 48%,#b9d4e8 100%);
+/* About and team directory. Let the gallery own layout in slide mode. */
+#about.about-section {
+  padding-block:clamp(38px,5vw,76px);
+  scroll-margin-top:0;
+  overflow:clip;
 }
-.home-team-section .home-team-portrait::after{
-  top:43px;
-  width:220px;
-  height:220px;
-  opacity:.45;
-  z-index:0;
-  border:1px solid rgba(246,91,35,.2);
-  box-shadow:0 0 0 26px rgba(255,255,255,.15),0 0 0 49px rgba(255,255,255,.1);
+#about .about-grid {gap:clamp(28px,5vw,72px)}
+#about .about-mark {min-height:clamp(240px,28vw,380px);padding:32px}
+#about .about-logo {
+  width:clamp(124px,15vw,190px);
+  height:auto;
+  border-radius:20%;
+  overflow:hidden;
 }
-.home-team-section .home-team-portrait::before{
-  background:linear-gradient(180deg,transparent 53%,rgba(8,26,44,.56) 100%);
-  z-index:2;
+#about .about-mark > span {margin-top:22px;color:#fff}
+#about .about-copy {min-width:0;overflow-wrap:anywhere}
+#about .about-copy h2 {font-size:clamp(32px,3.55vw,52px);line-height:1.1;text-wrap:balance}
+#about .about-copy p {color:#545961}
+#team {scroll-margin-top:0;container-type:inline-size}
+#team .home-team-heading > * {min-width:0;overflow-wrap:anywhere}
+#team .home-team-title {line-height:1.1;letter-spacing:-.045em}
+#team .home-team-controls {
+  display:flex;
+  flex-wrap:wrap;
+  gap:14px 22px;
+  align-items:center;
+  padding:16px;
+  margin-bottom:16px;
+  border-radius:16px;
 }
-.home-team-section .home-team-portrait .it-media-avatar-halo{
-  position:absolute;
-  z-index:0;
-  top:31px;
-  left:50%;
-  width:251px;
-  height:251px;
-  transform:translateX(-50%);
-  border-radius:50%;
-  background:radial-gradient(circle at 40% 30%,#fff,#ffcbb6 62%,#f5966e);
-  filter:drop-shadow(0 18px 24px rgba(11,39,64,.13));
+#team .home-team-controls[hidden] {display:none}
+#team .home-team-control-top {flex:1 1 510px;gap:12px}
+#team .home-team-search {flex:1 1 250px;max-width:340px;min-width:0}
+#team .home-team-search input {font-size:14px}
+#team .home-team-search input::placeholder {color:#636b76}
+#team .home-team-control-summary {gap:5px}
+#team .home-control-label {font-size:10px;color:#59616d;letter-spacing:.08em}
+#team .home-team-filters {margin:0}
+#team .home-filter-chip {min-height:40px;font-size:12px;overflow-wrap:anywhere}
+#team .home-team-status {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
+#team .home-team-grid:not(.cy-card-slides) {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:var(--team-gap);
+  --team-gap:16px;
+  --team-cols:1;
 }
-.home-team-section .home-team-portrait > img.it-media-team-avatar{
-  position:absolute;
-  z-index:1;
-  inset:44px auto auto 50%;
+#team .home-team-grid:not(.cy-card-slides) > .home-team-card {
+  flex:0 0 calc((100% + var(--team-gap)) / var(--team-cols) - var(--team-gap));
+}
+#team .home-team-empty {width:100%}
+#team .home-team-card {
+  min-width:0;
+  display:flex;
+  overflow:hidden;
+  position:relative;
+  border:1px solid #eadfd7;
+  border-radius:20px;
+  background:#fff;
+  box-shadow:0 4px 14px rgb(48 28 16 / 5%);
+}
+#team .home-team-card[hidden] {display:none}
+#team .home-team-link {
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  width:100%;
+  overflow-wrap:anywhere;
+  color:#161e2a;
+  text-decoration:none;
+}
+#team .home-team-portrait {
+  display:grid;
+  place-items:center;
+  padding:20px;
+  background:linear-gradient(140deg,#fff6ed,#ffe4d6);
+}
+#team .it-media-team-avatar {
   display:block;
-  width:225px;
-  height:225px;
-  max-width:225px;
+  width:min(100%,154px);
+  height:auto;
+  aspect-ratio:1;
+  border:4px solid #fff;
   border-radius:50%;
   object-fit:cover;
-  object-position:center;
-  border:6px solid rgba(255,255,255,.92);
-  box-sizing:border-box;
-  box-shadow:0 16px 34px rgba(8,35,60,.20);
-  transform:translateX(-50%);
-  transition:transform .5s cubic-bezier(.2,.8,.2,1),box-shadow .3s;
+  object-position:50% 35%;
+  box-shadow:0 4px 16px rgb(99 46 18 / 12%);
 }
-.home-team-section .home-team-card:hover .home-team-portrait > img.it-media-team-avatar{
-  transform:translateX(-50%) scale(1.06);
-  box-shadow:0 21px 45px rgba(8,35,60,.26);
+#team .home-team-body {flex:1;padding:18px 16px 16px}
+#team .home-team-department {
+  display:block;
+  color:#a93a0d;
+  font-size:11px;
+  font-weight:750;
+  line-height:1.4;
+  letter-spacing:.08em;
+  text-transform:uppercase;
 }
-.home-team-section .home-team-index{z-index:4;top:17px}
-.home-team-section .home-team-department-chip{z-index:4}
-.home-team-section .home-team-card{
-  overflow:hidden;
-  border-radius:22px;
-  background:#fff;
+#team .home-team-name {
+  margin:7px 0 5px;
+  font:700 21px/1.2 "Space Grotesk",sans-serif;
+  letter-spacing:-.025em;
+  text-wrap:balance;
 }
-.home-team-section .home-team-body{
-  padding:25px 27px 27px;
+#team .home-team-role {margin:0;color:#58606a;font-size:14px;line-height:1.5}
+#team .home-team-portfolio {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  margin-inline:16px;
+  min-height:50px;
+  border-top:1px solid #f0e6df;
+  font-size:14px;
+  font-weight:650;
 }
-.home-team-section .home-team-name{
-  font-size:clamp(23px,2.35vw,29px);
-  line-height:1.16;
+#team .home-team-portfolio svg {font-size:19px;color:#c3430d}
+#team .home-team-card:is(:hover,:focus-within) {border-color:#dc571e;box-shadow:0 10px 24px rgb(62 27 13 / 10%)}
+#team .home-team-card:is(:hover,:focus-within) .home-team-portfolio {color:#ac3808}
+#team .home-team-card:focus-within {outline:3px solid #c3430d;outline-offset:2px}
+#team .home-team-cta {gap:16px;padding:20px;flex-wrap:wrap}
+#team .home-team-cta a {white-space:normal;min-height:44px}
+@container (min-width:510px) {
+  #team .home-team-grid:not(.cy-card-slides) {--team-cols:2}
 }
-.home-team-section .home-team-role{font-size:13px;line-height:1.65}
-.home-team-section .home-team-card-footer{
-  padding-top:19px;
-  margin-top:22px;
+@container (min-width:760px) {
+  #team .home-team-grid:not(.cy-card-slides) {--team-cols:3}
 }
-.home-team-section .home-team-card .home-team-portfolio:focus-visible,
-.home-team-section .home-team-card:focus-within{
-  outline:3px solid #ff743b;
-  outline-offset:3px;
+@container (min-width:1100px) {
+  #team .home-team-grid:not(.cy-card-slides)[data-card-count="5"] {--team-cols:5}
+  #team .home-team-grid:not(.cy-card-slides)[data-card-count="4"] {--team-cols:4}
+}
+@container (max-width:509px) {
+  #team .home-team-search {max-width:none;font-size:16px}
+  #team .home-team-search input {font-size:16px}
+  #team .home-team-grid:not(.cy-card-slides) .home-team-link {
+    display:grid;
+    grid-template-columns:clamp(74px,23cqi,110px) minmax(0,1fr);
+    align-content:center;
+    column-gap:14px;
+    padding:16px;
+  }
+  #team .home-team-grid:not(.cy-card-slides) .home-team-portrait {
+    grid-row:1 / 3;
+    padding:0;
+    background:none;
+  }
+  #team .home-team-grid:not(.cy-card-slides) .it-media-team-avatar {border:2px solid #ffdfca}
+  #team .home-team-grid:not(.cy-card-slides) .home-team-body {padding:0 0 10px}
+  #team .home-team-grid:not(.cy-card-slides) .home-team-name {font-size:19px}
+  #team .home-team-grid:not(.cy-card-slides) .home-team-portfolio {margin:0;min-height:34px;padding-top:8px}
 }
 @media(max-width:900px){
-  .home-team-section .home-team-portrait{height:282px;min-height:282px}
-  .home-team-section .home-team-portrait .it-media-avatar-halo{width:220px;height:220px}
-  .home-team-section .home-team-portrait>img.it-media-team-avatar{width:198px;height:198px;max-width:198px}
   .project-library .library-image{height:295px}
 }
 @media(max-width:600px){
   .home-projects .home-project-visual>img.it-media-project-image.is-case-art{padding:10px}
-  .home-team-section .home-team-portrait{height:300px;min-height:300px}
-  .home-team-section .home-team-portrait .it-media-avatar-halo{width:247px;height:247px}
-  .home-team-section .home-team-portrait>img.it-media-team-avatar{width:219px;height:219px;max-width:219px}
   .project-library .library-image{height:275px}
   .project-library .library-info{padding:21px 22px 25px}
   .it-media-concept-label{font-size:8px;left:14px;bottom:14px}

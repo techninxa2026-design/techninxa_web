@@ -2,6 +2,7 @@
     ViewData["Title"] = $"{ViewBag.MemberName ?? "MH Anik"} | UI/UX & Visual Designer";
 
     var memberName = ViewBag.MemberName as string ?? "MH Anik";
+    var memberImage = ViewBag.MemberImage as string ?? "~/assets/projects/anik/mhanik.jpg";
     var memberRole = ViewBag.MemberRole as string ?? "UI/UX & Visual Designer";
     var memberBio = ViewBag.MemberBio as string ??
         "I'm a multidisciplinary designer creating thoughtful digital experiences through UI/UX, visual design, and brand storytelling.";
@@ -14,12 +15,12 @@
       href="~/css/person-portfolio.css"
       asp-append-version="true" />
 
-<main class="person-portfolio anik-portfolio">
+<div class="person-portfolio anik-portfolio">
 
     <!-- NAVIGATION -->
     <header class="pp-topline">
         <a href="/" class="pp-brand">
-            TECHNINXA<span>.</span>
+            CYTECH<span>.</span>
         </a>
 
         <span class="pp-nav-center">DESIGNER / PORTFOLIO</span>
@@ -78,8 +79,8 @@
                     <span>2026</span>
                 </div>
 
-                <img src="~/assets/projects/anik/mhanik.jpg"
-                     alt="MH Anik — UI/UX and visual designer"
+                <img src="@Url.Content(memberImage)"
+                     alt="@(ViewBag.MemberImageAlt as string ?? memberName)"
                      class="pp-portrait" />
 
                 <div class="anik-image-caption">
@@ -466,7 +467,7 @@
 
     </section>
 
-</main>
+</div>
 
 <script src="~/js/person-portfolio.js"
         asp-append-version="true"></script>

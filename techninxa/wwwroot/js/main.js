@@ -788,17 +788,6 @@
             ].join(' '));
 
             markVisible([card]);
-
-            addCardSpotlight(
-                card,
-                '.home-team-portrait > img',
-                null
-            );
-
-            addParallax(
-                card.querySelector('.home-team-portrait > img'),
-                card
-            );
         });
 
         const departmentMap = new Map();
@@ -1067,7 +1056,7 @@
 
             const links = Array.from(
                 teamSection.querySelectorAll(
-                    '.home-team-card a, .home-team-cta a'
+                    '.home-team-cta a'
                 )
             );
 
