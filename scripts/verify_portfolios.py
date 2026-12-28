@@ -26,7 +26,12 @@ def verify_page(page, name):
         .map(img => img.decode().catch(() => {})))""")
     for width in WIDTHS:
         page.set_viewport_size({"width": width, "height": 810})
-        page.evaluate("() => window.scrollTo(0,0)")
+        # Wait for layout and font metrics to settle after each viewport resize.
+        page.evaluate("""async () => {
+            window.scrollTo({top:0,behavior:'instant'});
+            await document.fonts.ready;
+            await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        }""")
         issues = page.evaluate("""() => {
           const items = [...document.querySelectorAll('main h1,main h2,main h3,main p,main button,main a,header a,footer a')];
           const problems = [];
@@ -35,7 +40,7 @@ def verify_page(page, name):
             if (!el.offsetWidth || el.closest('[hidden],.cy-card-slides,.tech-strip')) continue;
             const r = el.getBoundingClientRect();
             if (r.left < -2 || r.right > innerWidth+2 || el.clientWidth && el.scrollWidth > el.clientWidth+3)
-              problems.push((el.className || el.tagName)+' '+el.textContent.trim().slice(0,25));
+              problems.push([el.className || el.tagName, el.textContent.trim().slice(0,25), r.left, r.right, el.clientWidth, el.scrollWidth]);
           }
           const sidebar = document.querySelector('.mh-sidebar');
           if (sidebar && sidebar.getBoundingClientRect().top < document.querySelector('.site-header').getBoundingClientRect().bottom-1)

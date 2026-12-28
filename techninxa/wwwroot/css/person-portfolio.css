@@ -916,7 +916,10 @@
     }
 
     .anik-portfolio .pp-name {
-        white-space: nowrap;
+        display: block;
+        white-space: normal;
+        max-width: 100%;
+        overflow-wrap: anywhere;
     }
 
     .anik-portfolio .anik-period {
@@ -1560,7 +1563,7 @@
     }
 
     .anik-portfolio .pp-headline {
-        font-size: clamp(45px, 13vw, 74px);
+        font-size: clamp(36px, 12vw, 68px);
     }
 
     .anik-portfolio .pp-hero-visual {
@@ -1684,6 +1687,11 @@
 .person-portfolio :is(.pp-headline, .pp-display, .pp-contact h2) {
     text-wrap: balance;
     line-height: 1.08;
+}
+.anik-portfolio .pp-hero-copy .pp-headline {
+    inline-size: 100%;
+    max-inline-size: 100%;
+    text-wrap: wrap;
 }
 /* Reserve the actual longest rotating phrase without forcing a blank line. */
 .person-portfolio .pp-role-line { margin-block: 20px 0; line-height: 1.45; }
