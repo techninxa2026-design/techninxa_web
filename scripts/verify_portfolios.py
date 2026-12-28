@@ -22,6 +22,8 @@ def verify_page(page, name):
     check(page.evaluate("""() => [...document.querySelectorAll('a[href^="#"]')]
         .every(a => a.hash && document.getElementById(a.hash.slice(1)))"""), name, "missing anchor")
     page.evaluate("""() => { document.querySelectorAll("main img").forEach(img => img.loading = "eager"); }""")
+    page.evaluate("""async () => Promise.all([...document.querySelectorAll('main img')]
+        .map(img => img.decode().catch(() => {})))""")
     for width in WIDTHS:
         page.set_viewport_size({"width": width, "height": 810})
         page.evaluate("() => window.scrollTo(0,0)")
@@ -81,6 +83,9 @@ with sync_playwright() as pw:
                 "img => img.complete && img.naturalWidth > 0"), "services photo fallback")
         print("Checked public page", slug or "home", flush=True)
     page.goto(BASE + "/it-iot-services#about")
+    page.locator("#about .about-copy.is-visible").wait_for()
+    page.screenshot(path=str(OUT / "it-about-1440.png"), animations="disabled")
+    page.locator(".process-grid").screenshot(path=str(OUT / "it-process-1440.png"), animations="disabled")
     directory = page.locator("#team")
     cards = directory.locator("[data-team-card]:visible")
     directory.locator("img").evaluate_all("images => images.forEach(i => i.loading='eager')")
@@ -104,9 +109,12 @@ with sync_playwright() as pw:
         })"""), width, "portrait placement")
         if width in (390, 768, 1440):
             directory.screenshot(path=str(OUT / f"team-{width}.png"), animations="disabled")
+    directory.locator(".home-filter-chip").filter(has_text="Sales").click()
+    check(cards.count() == 1, "department filter")
+    directory.locator(".home-filter-chip").filter(has_text="Everyone").click()
     search = directory.locator("[data-team-search]")
     search.fill("QA Sales Specialist")
-    page.wait_for_selector("#team [data-team-card]:visible:only-child, #team [data-team-card][data-name='QA Sales Specialist']:visible")
+    cards.filter(has_text="QA Sales Specialist").first.wait_for()
     check(cards.count() == 1, "name filter")
     fallback = cards.first.locator("a").get_attribute("href")
     search.fill("no matching team fixture")
@@ -114,6 +122,8 @@ with sync_playwright() as pw:
     check(cards.count() >= 5, "reset")
     directory.get_by_role("button", name="Slide view").click()
     check(directory.locator(".cy-card-slides").count() == 1, "slide view")
+    directory.get_by_role("button", name="Next cards").click()
+    page.wait_for_function("document.querySelector('#team .cy-card-slides').scrollLeft > 0")
     directory.get_by_role("button", name="Grid view").click()
     for link in links:
         response = page.goto(BASE + link)
@@ -127,6 +137,21 @@ with sync_playwright() as pw:
             check(False, name, response.status)
             continue
         verify_page(page, name)
+    # Exercise the animated state separately from the static and reduced-motion layouts.
+    page.emulate_media(reduced_motion="no-preference")
+    for name in ("anik", "labib"):
+        page.goto(BASE + "/" + name)
+        for width in (320, 390, 1024, 1440):
+            page.set_viewport_size({"width":width,"height":810})
+            check(page.locator(".pp-role-options").evaluate("""node => {
+                const el = node.querySelector('#pp-rotating-role');
+                const heights = [...node.querySelectorAll('[aria-hidden]')].map(phrase => {
+                    el.textContent = phrase.textContent;
+                    return node.parentElement.offsetHeight;
+                });
+                return heights.length > 1 && new Set(heights).size === 1 &&
+                    node.parentElement.scrollWidth <= node.parentElement.clientWidth + 1;
+            }"""), name, width, "role text shifts layout")
     browser.close()
 
 assert not errors, errors[:12]

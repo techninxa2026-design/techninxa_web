@@ -177,7 +177,7 @@
   }
   @if(selected!=null){
   <div class="mm-group-layout"><div class="mm-group-list" aria-label="Available project groups">
-    <label class="mm-group-find"><span>Find a workspace</span><input type="search" data-mm-group-search placeholder="Search group name…" autocomplete="off"/></label>
+    <label class="mm-group-find"><span>Find a workspace</span><input type="search" data-mm-group-search placeholder="Group name" autocomplete="off"/></label>
     @foreach(var g in Model.Groups){
       <a class="mm-group-choice @(g.Id==selected?.Id?"active":"")" data-mm-group-choice href="/manpower?tab=groups&amp;groupId=@g.Id" aria-current="@(g.Id==selected?.Id?"page":null)">
        <span class="mm-avatar">@g.Name[..1].ToUpperInvariant()</span>
@@ -216,10 +216,11 @@
         <div class="mm-checkboxes mm-picker-options mm-group-team-options">
          @foreach(var team in Model.Teams){
           var linked=Model.TeamsInGroup(selected.Id).FirstOrDefault(t=>t.TeamId==team.Id);
+          var memberCount=Model.TeamMembers.Count(m=>m.TeamId==team.Id);
           <label class="mm-check mm-picker-option mm-group-team-option">
            <input type="checkbox" name="teamIds" value="@team.Id"/>
            <span class="mm-group-team-icon" aria-hidden="true">T</span>
-           <span><b>@team.Name</b><small>@Model.TeamMembers.Count(m=>m.TeamId==team.Id) registered members@(linked is null?"":" · Linked")</small></span>
+           <span><b>@team.Name</b><small>@memberCount registered @(memberCount==1?"member":"members")@(linked is null?"":" · Linked")</small></span>
           </label>
          }
         </div>
@@ -581,10 +582,11 @@
         <div class="mm-checkboxes mm-picker-options mm-group-team-options">
          @foreach(var team in Model.Teams){
           var linked=Model.TeamsInGroup(selected.Id).FirstOrDefault(t=>t.TeamId==team.Id);
+          var memberCount=Model.TeamMembers.Count(m=>m.TeamId==team.Id);
           <label class="mm-check mm-picker-option mm-group-team-option">
            <input type="checkbox" name="teamIds" value="@team.Id"/>
            <span class="mm-group-team-icon" aria-hidden="true">T</span>
-           <span><b>@team.Name</b><small>@Model.TeamMembers.Count(m=>m.TeamId==team.Id) registered members@(linked is null?"":" · Linked")</small></span>
+           <span><b>@team.Name</b><small>@memberCount registered @(memberCount==1?"member":"members")@(linked is null?"":" · Linked")</small></span>
           </label>
          }
         </div>

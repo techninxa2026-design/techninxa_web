@@ -30,14 +30,20 @@
 
     // Animated role text.
     const roleElement = root.querySelector("#pp-rotating-role");
-    const roles = [
-        "technology.",
-        "thoughtful design.",
-        "digital experiences.",
-        "solving problems."
-    ];
-
     if (roleElement && !reducedMotion) {
+        const roles = root.classList.contains("anik-portfolio")
+            ? ["experiences.", "interfaces.", "brands.", "products."]
+            : ["technology.", "thoughtful design.", "digital experiences.", "solving problems."];
+        const options = document.createElement("span");
+        options.className = "pp-role-options";
+        roleElement.before(options);
+        options.append(roleElement);
+        for (const phrase of roles) {
+            const measure = document.createElement("span");
+            measure.setAttribute("aria-hidden", "true");
+            measure.textContent = phrase;
+            options.append(measure);
+        }
         let roleIndex = 0;
 
         window.setInterval(() => {

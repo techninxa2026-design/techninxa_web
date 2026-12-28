@@ -1685,7 +1685,12 @@
     text-wrap: balance;
     line-height: 1.08;
 }
-.person-portfolio .pp-role-line { min-height: 3.2em; }
+/* Reserve the actual longest rotating phrase without forcing a blank line. */
+.person-portfolio .pp-role-line { margin-block: 20px 0; line-height: 1.45; }
+.person-portfolio .pp-role-line + .pp-intro { margin-top: 16px; }
+.pp-role-options { display: inline-grid; vertical-align: baseline; max-width: 100%; font-weight: 650; }
+.pp-role-options > span { grid-area: 1 / 1; overflow-wrap: anywhere; }
+.pp-role-options [aria-hidden] { visibility: hidden; }
 .person-portfolio :is(.pp-hero, .pp-about-grid, .pp-work-heading, .pp-project-info, .anik-experience-heading) > * { min-width: 0; }
 .person-portfolio .pp-topline { gap: 12px; flex-wrap: wrap; padding-block: 10px; }
 .person-portfolio .pp-topline a { display: inline-flex; align-items: center; min-height: 44px; }

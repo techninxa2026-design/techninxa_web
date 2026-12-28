@@ -147,14 +147,18 @@
   border-radius:16px;
 }
 #team .home-team-controls[hidden] {display:none}
-#team .home-team-control-top {flex:1 1 510px;gap:12px}
+#team .home-team-control-top {flex:1 1 460px;min-width:0;gap:12px}
+#team .home-team-controls .cy-card-toolbar {margin:0 0 0 auto;gap:10px}
+#team .home-team-controls .cy-card-toolbar:has(.cy-card-arrows[hidden]) .cy-card-range {display:none}
+#team .home-team-controls .cy-card-button {min-height:44px;font-size:13px}
+#team .home-team-controls .cy-card-arrow {font-size:18px}
 #team .home-team-search {flex:1 1 250px;max-width:340px;min-width:0}
 #team .home-team-search input {font-size:14px}
 #team .home-team-search input::placeholder {color:#636b76}
 #team .home-team-control-summary {gap:5px}
 #team .home-control-label {font-size:10px;color:#59616d;letter-spacing:.08em}
 #team .home-team-filters {margin:0}
-#team .home-filter-chip {min-height:40px;font-size:12px;overflow-wrap:anywhere}
+#team .home-filter-chip {min-height:44px;font-size:12px;overflow-wrap:anywhere}
 #team .home-team-status {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
 #team .home-team-grid:not(.cy-card-slides) {
   display:flex;
@@ -250,6 +254,10 @@
   #team .home-team-grid:not(.cy-card-slides)[data-card-count="4"] {--team-cols:4}
 }
 @container team-directory (max-width:509px) {
+  #team .home-team-controls {padding:14px;gap:12px}
+  #team .home-team-controls .cy-card-toolbar {width:100%;margin:0;justify-content:flex-start}
+  #team .home-team-controls .cy-card-toolbar:has(.cy-card-arrows[hidden]) .cy-card-actions,
+  #team .home-team-controls .cy-card-toolbar:has(.cy-card-arrows[hidden]) .cy-card-button {width:100%}
   #team .home-team-search {max-width:none;font-size:16px}
   #team .home-team-search input {font-size:16px}
   #team .home-team-grid:not(.cy-card-slides) .home-team-link {

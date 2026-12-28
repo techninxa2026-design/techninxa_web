@@ -84,6 +84,10 @@ def verify(page, role, tabs):
                 """), (width, "payroll table spacing")
             if tab == "groups":
                 assert page.locator(".mm-groups-overview").is_visible()
+                if width <= 820 and page.locator(".mm-group-list").count():
+                    assert page.locator(".mm-group-list").evaluate(
+                        "el => el.scrollWidth <= el.clientWidth+1 && el.querySelector('input').offsetWidth > 200"
+                    ), (role, width, "clipped workspace search")
                 if role == "admin":
                     creator = page.locator("#mm-create-group")
                     assert creator.count() == 1

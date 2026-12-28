@@ -882,6 +882,10 @@
             search.focus();
         });
 
+        // Keep the team display switch with its search and department filters.
+        const toolbar = grid.previousElementSibling;
+        if (toolbar?.classList.contains('cy-card-toolbar')) controls.append(toolbar);
+
         controls.hidden = false;
         updateTeam(false);
     }
