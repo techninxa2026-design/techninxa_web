@@ -788,17 +788,6 @@
             ].join(' '));
 
             markVisible([card]);
-
-            addCardSpotlight(
-                card,
-                '.home-team-portrait > img',
-                null
-            );
-
-            addParallax(
-                card.querySelector('.home-team-portrait > img'),
-                card
-            );
         });
 
         const departmentMap = new Map();
@@ -892,6 +881,10 @@
             updateTeam(true);
             search.focus();
         });
+
+        // Keep the team display switch with its search and department filters.
+        const toolbar = grid.previousElementSibling;
+        if (toolbar?.classList.contains('cy-card-toolbar')) controls.append(toolbar);
 
         controls.hidden = false;
         updateTeam(false);
@@ -1067,7 +1060,7 @@
 
             const links = Array.from(
                 teamSection.querySelectorAll(
-                    '.home-team-card a, .home-team-cta a'
+                    '.home-team-cta a'
                 )
             );
 

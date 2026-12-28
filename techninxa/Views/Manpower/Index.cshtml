@@ -13,6 +13,7 @@
      currentRoles.Contains("supervisor")?"Supervisor":
      currentRoles.Contains("engineer")?"Engineer":"Member";
  var workerIds=Model.TeamMembers.Select(m=>m.PersonId).Distinct().ToHashSet();
+ static string MemberCount(int count) => count == 1 ? "1 member" : $"{count} members";
  var money=(Func<decimal,string>)(value=>value.ToString("N2",CultureInfo.InvariantCulture)+" BDT");
 }
 <!doctype html>
@@ -26,6 +27,7 @@
 <link rel="stylesheet" href="/css/manpower-team-workspaces.css?v=20261214.1"/>
 <link rel="stylesheet" href="/css/manpower-work-events.css?v=20261226.4"/><link rel="stylesheet" href="/css/manpower-scheduling.css?v=20261213.5"/>
 @if(tab=="worker-rates"){<link rel="stylesheet" href="/css/manpower-worker-rates.css?v=20261203.1"/>}
+<link rel="stylesheet" href="~/css/manpower-spacing.css" asp-append-version="true"/>
 </head>
 <body>
 <div class="mm-shell">
@@ -176,11 +178,11 @@
   }
   @if(selected!=null){
   <div class="mm-group-layout"><div class="mm-group-list" aria-label="Available project groups">
-    <label class="mm-group-find"><span>Find a workspace</span><input type="search" data-mm-group-search placeholder="Search group name…" autocomplete="off"/></label>
+    <label class="mm-group-find"><span>Find a workspace</span><input type="search" data-mm-group-search placeholder="Group name" autocomplete="off"/></label>
     @foreach(var g in Model.Groups){
       <a class="mm-group-choice @(g.Id==selected?.Id?"active":"")" data-mm-group-choice href="/manpower?tab=groups&amp;groupId=@g.Id" aria-current="@(g.Id==selected?.Id?"page":null)">
        <span class="mm-avatar">@g.Name[..1].ToUpperInvariant()</span>
-       <span><b>@g.Name</b><small>@Model.GroupMembers(g.Id).Count() members</small></span>
+       <span><b>@g.Name</b><small>@MemberCount(Model.GroupMembers(g.Id).Count())</small></span>
       </a>
     }
    </div>
@@ -201,7 +203,7 @@
        <a class="mm-card mm-team-directory-card" href="/manpower?tab=groups&amp;groupId=@selected.Id&amp;teamId=@link.TeamId">
         <div class="mm-team-directory-card-top"><span class="mm-team-directory-icon">T</span><span class="mm-team-entry">Open workspace →</span></div>
         <h3>@team.Name</h3><p>@team.Description</p>
-        <div class="mm-team-directory-card-meta"><span>@people.Count members</span><span>Chat · Notices · Attendance · Issues · Work events</span></div>
+        <div class="mm-team-directory-card-meta"><span>@MemberCount(people.Count)</span><span>Chat · Notices · Attendance · Issues · Work events</span></div>
        </a>
       }
      </div>
@@ -215,10 +217,11 @@
         <div class="mm-checkboxes mm-picker-options mm-group-team-options">
          @foreach(var team in Model.Teams){
           var linked=Model.TeamsInGroup(selected.Id).FirstOrDefault(t=>t.TeamId==team.Id);
+          var memberCount=Model.TeamMembers.Count(m=>m.TeamId==team.Id);
           <label class="mm-check mm-picker-option mm-group-team-option">
            <input type="checkbox" name="teamIds" value="@team.Id"/>
            <span class="mm-group-team-icon" aria-hidden="true">T</span>
-           <span><b>@team.Name</b><small>@Model.TeamMembers.Count(m=>m.TeamId==team.Id) registered members@(linked is null?"":" · Linked")</small></span>
+           <span><b>@team.Name</b><small>@memberCount registered @(memberCount==1?"member":"members")@(linked is null?"":" · Linked")</small></span>
           </label>
          }
         </div>
@@ -240,7 +243,7 @@
       @foreach(var link in Model.TeamsInGroup(selected.Id)){
        var teamName=Model.Teams.FirstOrDefault(t=>t.Id==link.TeamId)?.Name??"Removed team";
        <div class="mm-member-row mm-group-linked-team">
-        <span><b>@teamName</b><small>@Model.TeamMembers.Count(m=>m.TeamId==link.TeamId) members · @(link.Role=="auto"?"Registered roles":ManpowerRoles.Label(link.Role)) · @link.AssignedOn.ToString("dd MMM yyyy")</small></span>
+        <span><b>@teamName</b><small>@MemberCount(Model.TeamMembers.Count(m=>m.TeamId==link.TeamId)) · @(link.Role=="auto"?"Registered roles":ManpowerRoles.Label(link.Role)) · @link.AssignedOn.ToString("dd MMM yyyy")</small></span>
         <form action="/manpower/groups/teams/remove" method="post">@Html.AntiForgeryToken()
          <input type="hidden" name="groupId" value="@selected.Id"/>
          <input type="hidden" name="teamId" value="@link.TeamId"/>
@@ -272,7 +275,7 @@
       else{<div class="mm-cover mm-illustration">♧</div>}
       <div><p class="mm-eyebrow">TEAM WORKSPACE / @Model.RoomRole(selected.Id,Model.SelectedTeamId,Model.UserId).ToUpperInvariant()</p><h2>@(Model.ActiveTeam?.Name??selected.Name)</h2><p>@selected.Name · @selected.Description</p></div>
      </div>
-     <div class="mm-pills"><span class="mm-pill">@Model.GroupMembers(selected.Id).Count() members</span><span class="mm-pill">@Model.GroupReports(selected.Id).Count() attendance reports</span></div>
+     <div class="mm-pills"><span class="mm-pill">@MemberCount(Model.GroupMembers(selected.Id).Count())</span><span class="mm-pill">@Model.GroupReports(selected.Id).Count() attendance reports</span></div>
      @if(!Model.GroupMembers(selected.Id).Any()){
        <div class="mm-action-hint">This workspace has no assigned crew yet.
         @if(Model.Admin){<a href="#mm-people">Assign people to get started</a>}
@@ -580,10 +583,11 @@
         <div class="mm-checkboxes mm-picker-options mm-group-team-options">
          @foreach(var team in Model.Teams){
           var linked=Model.TeamsInGroup(selected.Id).FirstOrDefault(t=>t.TeamId==team.Id);
+          var memberCount=Model.TeamMembers.Count(m=>m.TeamId==team.Id);
           <label class="mm-check mm-picker-option mm-group-team-option">
            <input type="checkbox" name="teamIds" value="@team.Id"/>
            <span class="mm-group-team-icon" aria-hidden="true">T</span>
-           <span><b>@team.Name</b><small>@Model.TeamMembers.Count(m=>m.TeamId==team.Id) registered members@(linked is null?"":" · Linked")</small></span>
+           <span><b>@team.Name</b><small>@memberCount registered @(memberCount==1?"member":"members")@(linked is null?"":" · Linked")</small></span>
           </label>
          }
         </div>
@@ -605,7 +609,7 @@
       @foreach(var link in Model.TeamsInGroup(selected.Id)){
        var teamName=Model.Teams.FirstOrDefault(t=>t.Id==link.TeamId)?.Name??"Removed team";
        <div class="mm-member-row mm-group-linked-team">
-        <span><b>@teamName</b><small>@Model.TeamMembers.Count(m=>m.TeamId==link.TeamId) members · @(link.Role=="auto"?"Registered roles":ManpowerRoles.Label(link.Role)) · @link.AssignedOn.ToString("dd MMM yyyy")</small></span>
+        <span><b>@teamName</b><small>@MemberCount(Model.TeamMembers.Count(m=>m.TeamId==link.TeamId)) · @(link.Role=="auto"?"Registered roles":ManpowerRoles.Label(link.Role)) · @link.AssignedOn.ToString("dd MMM yyyy")</small></span>
         <form action="/manpower/groups/teams/remove" method="post">@Html.AntiForgeryToken()
          <input type="hidden" name="groupId" value="@selected.Id"/>
          <input type="hidden" name="teamId" value="@link.TeamId"/>
@@ -773,7 +777,7 @@
   @if(!Model.Teams.Any()){<div class="mm-empty-state mm-empty-help"><b>No teams available</b><p>@(Model.Admin?"Create a team, choose workers and assign them to a group.":"Your administrator will add you to a team before workspaces become available.")</p></div>}
   <div class="mm-grid">
    @foreach(var team in Model.Teams){
-    <article class="mm-card"><div class="mm-row"><h3>@team.Name</h3><span class="mm-pill">@Model.TeamMembers.Count(m=>m.TeamId==team.Id) members</span></div><p>@team.Description</p>
+    <article class="mm-card"><div class="mm-row"><h3>@team.Name</h3><span class="mm-pill">@MemberCount(Model.TeamMembers.Count(m=>m.TeamId==team.Id))</span></div><p>@team.Description</p>
      <div class="mm-pills">@foreach(var member in Model.TeamMembers.Where(m=>m.TeamId==team.Id)){<span class="mm-pill">@Model.Name(member.PersonId)</span>}</div>
      @if(Model.Admin){
       <details><summary>Edit team and assignments</summary>
@@ -950,7 +954,7 @@
    <span><b>@Model.Payroll.Sum(p=>p.RegularHours)</b> Regular hours</span>
    <span><b>@Model.Payroll.Sum(p=>p.OvertimeHours)</b> OT hours</span></div>
   <a class="mm-button mm-inline" href="/manpower/print/monthly?month=@Model.MonthKey@(Model.SelectedGroupId==null?"":"&groupId="+Model.SelectedGroupId)">Print / Save monthly payroll PDF ↗</a>
-  <div class="mm-table-scroll mm-card" role="region" aria-label="Monthly payroll table" tabindex="0"><table><thead><tr><th>Worker</th><th>Hourly rate</th><th>Regular hours</th><th>OT hours</th><th>Regular pay</th><th>Overtime pay</th><th>Gross</th></tr></thead><tbody>
+  <div class="mm-table-scroll mm-card mm-payroll-table" role="region" aria-label="Monthly payroll table" tabindex="0"><table><thead><tr><th>Worker</th><th>Hourly rate</th><th>Regular hours</th><th>OT hours</th><th>Regular pay</th><th>Overtime pay</th><th>Gross</th></tr></thead><tbody>
    @foreach(var w in Model.Payroll){<tr><td><b>@w.Person.Name</b><small>@(w.AccountDeleted?"Account permanently deleted":w.Person.Username)</small>@if(w.MissingRate){<strong class="mm-red-text">MISSING RATE</strong>}</td>
     <td>@if(w.AccountDeleted){<span>See historical snapshots</span>}else{@(w.Person.HourlyRate?.ToString("N2")??"Not set")}</td><td>@w.RegularHours</td><td>@w.OvertimeHours</td><td>@money(w.RegularPay)</td><td>@money(w.OvertimePay)</td><td><b>@money(w.Gross)</b></td></tr>}
    </tbody></table></div>
@@ -984,7 +988,7 @@
   </section>
  }
 </main></div>
-<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="/js/manpower-ux.js?v=20261202.1" defer></script><script src="/js/manpower-crm.js?v=20261227.1" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
+<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js" defer></script><script src="~/js/manpower-ux.js" asp-append-version="true" defer></script><script src="/js/manpower-crm.js?v=20261227.1" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
  <script src="/js/manpower-work-events.js?v=20261226.4" defer></script>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<script src="/js/manpower-inventory.js?v=20261202.2" defer></script>}
 @if(tab=="worker-rates"){<script src="/js/manpower-worker-rates.js?v=20261203.1" defer></script>}

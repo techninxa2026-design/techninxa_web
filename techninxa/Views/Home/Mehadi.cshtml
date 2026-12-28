@@ -81,7 +81,7 @@
 
 <div class="mh-editorial" id="mh-top">
 
-    <!-- FIXED PROFILE COLUMN -->
+    <!-- Profile stays within the portfolio, clear of the site header and footer. -->
     <aside class="mh-sidebar">
 
         <a class="mh-monogram" href="#mh-top" aria-label="Back to top">
@@ -143,11 +143,11 @@
 
 
     <!-- MAIN CONTENT -->
-    <main class="mh-main">
+    <div class="mh-main">
 
         <header class="mh-topbar">
             <span>TECHNICAL PORTFOLIO <b>/</b> 2026</span>
-            <a href="/it-iot-services#team">TECHNINXA ↗</a>
+            <a href="/it-iot-services#team">BACK TO TEAM ↗</a>
         </header>
 
         <!-- HERO -->
@@ -251,7 +251,7 @@
         <section class="mh-section" id="mh-work">
             <div class="mh-section-heading">
                 <span>02 / SELECTED WORK</span>
-                <span>FOUR PROJECTS / LIVE SYSTEMS</span>
+                <span>@projects.Length PROJECTS / LIVE SYSTEMS</span>
             </div>
 
             <div class="mh-work-intro">
@@ -287,7 +287,7 @@
                         <div class="mh-project-info">
                             <div class="mh-project-title-row">
                                 <h3>@project.Name</h3>
-                                <span>@project.Number / 04</span>
+                                <span>@project.Number / @projects.Length.ToString("00")</span>
                             </div>
 
                             <p>@project.Summary</p>
@@ -491,12 +491,12 @@
 
             <footer class="mh-footer">
                 <span>© @DateTime.Now.Year @memberName</span>
-                <a href="/">TECHNINXA.COM</a>
+                <a href="/">CYTECHBD.COM</a>
                 <a href="#mh-top">BACK TO TOP ↑</a>
             </footer>
         </section>
 
-    </main>
+    </div>
 </div>
 
 
@@ -513,7 +513,10 @@
         background: var(--paper);
         font-family: 'DM Sans', sans-serif;
         width: 100%;
-        overflow: clip;
+        display: grid;
+        grid-template-columns: clamp(265px, 23vw, 305px) minmax(0, 1fr);
+        align-items: start;
+        overflow-wrap: anywhere;
     }
 
     .mh-editorial * { box-sizing: border-box; }
@@ -522,12 +525,11 @@
     .mh-editorial a:focus-visible { outline: 2px solid var(--orange); outline-offset: 4px; }
 
     .mh-sidebar {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 305px;
-        height: 100dvh;
-        min-height: 600px;
+        position: sticky;
+        top: 82px;
+        max-height: calc(100dvh - 82px);
+        overflow-y: auto;
+        scrollbar-width: thin;
         padding: 22px 23px 17px;
         display: flex;
         flex-direction: column;
@@ -551,7 +553,7 @@
     .mh-monogram span { color: var(--orange); }
 
     .mh-profile-image {
-        height: 225px;
+        height: clamp(148px, 21vh, 210px);
         position: relative;
         margin-top: 20px;
         background: #e3dfd3;
@@ -705,10 +707,12 @@
 
     .mh-sidebar-bottom a { color: var(--orange); }
 
-    .mh-main { margin-left: 305px; min-width: 0; }
+    .mh-main { min-width: 0; }
+    .mh-editorial [id], #mh-top { scroll-margin-top: 0; }
+    .mh-editorial .mh-sidebar > * { flex-shrink: 0; }
 
     .mh-topbar {
-        height: 55px;
+        min-height: 55px;
         padding: 0 5.5%;
         display: flex;
         justify-content: space-between;
@@ -723,7 +727,7 @@
 
     .mh-hero {
         position: relative;
-        min-height: 640px;
+        min-height: 0;
         padding: 55px 5.5% 34px;
         display: flex;
         flex-direction: column;
@@ -743,8 +747,8 @@
 
     .mh-hero-title {
         margin: 0 0 26px -5px;
-        font: 700 clamp(70px, 9.2vw, 135px)/.8 'Space Grotesk', sans-serif;
-        letter-spacing: -.105em;
+        font: 700 clamp(62px, 8.1vw, 118px)/1.02 'Space Grotesk', sans-serif;
+        letter-spacing: -.055em;
         position: relative;
         z-index: 1;
         animation: mhTitleIn .8s ease both;
@@ -829,7 +833,7 @@
     }
 
     .mh-section {
-        padding: 34px 5.5% 65px;
+        padding: clamp(32px, 3vw, 46px) 5.5%;
         border-bottom: 1px solid var(--line);
         scroll-margin-top: 20px;
     }
@@ -931,8 +935,8 @@
     .mh-experience-heading h2,
     .mh-education-layout h2 {
         margin: 0;
-        font: 700 clamp(45px, 6vw, 78px)/.92 'Space Grotesk', sans-serif;
-        letter-spacing: -.08em;
+        font: 700 clamp(32px, 4.1vw, 58px)/1.06 'Space Grotesk', sans-serif;
+        letter-spacing: -.045em;
     }
 
     .mh-work-intro > p,
@@ -959,7 +963,7 @@
     .mh-project-number { color: var(--orange); padding-top: 6px; }
 
     .mh-project-art {
-        min-height: 900px;
+        min-height: 0;
         position: relative;
         display: flex;
         align-items: center;
@@ -1138,7 +1142,7 @@
     .mh-contact .mh-section-heading span:first-child { color: #ff7957; }
     .mh-contact-content { padding: 60px 0 65px; }
     .mh-contact-kicker { color: #ff7957; }
-    .mh-contact-content h2 { margin: 24px 0; font: 700 clamp(58px, 8vw, 108px)/.86 'Space Grotesk', sans-serif; letter-spacing: -.09em; }
+    .mh-contact-content h2 { margin: 24px 0; font: 700 clamp(46px, 7vw, 94px)/1.04 'Space Grotesk', sans-serif; letter-spacing: -.05em; }
     .mh-contact-content h2 span { color: var(--orange); }
     .mh-contact-content > p { max-width: 450px; color: #b9b6ac; font-size: 12px; line-height: 1.9; }
     .mh-contact-button { width: fit-content; min-width: 250px; display: flex; justify-content: space-between; align-items: center; gap: 25px; padding: 16px; margin-top: 26px; background: var(--orange); color: white !important; font: 9px 'DM Mono', monospace; transition: background .2s, color .2s; }
@@ -1158,17 +1162,17 @@
     }
 
     @@media(max-width: 1100px) {
-        .mh-sidebar { width: 270px; padding-left: 18px; padding-right: 18px; }
-        .mh-main { margin-left: 270px; }
+        .mh-sidebar { padding-inline: 18px; }
         .mh-profile-image { height: 190px; }
-        .mh-hero { min-height: 570px; }
+        .mh-hero-stamp { display: none; }
         .mh-hero-stamp { width: 67px; height: 67px; }
         .mh-project { grid-template-columns: 24px minmax(130px, .9fr) minmax(0, 1.1fr); gap: 10px; }
         .mh-skill-group { grid-template-columns: 95px minmax(125px, .8fr) minmax(0, 1.2fr); }
     }
 
-    @@media(max-width: 760px) {
-        .mh-sidebar { position: relative; width: 100%; height: auto; min-height: 0; padding: 18px 20px 0; border-right: 0; border-bottom: 1px solid var(--line); }
+    @@media(max-width: 960px) {
+        .mh-editorial { display: block; }
+        .mh-sidebar { position: static; max-height: none; overflow: visible; width: 100%; height: auto; min-height: 0; padding: 18px 20px 0; border-right: 0; border-bottom: 1px solid var(--line); }
         .mh-profile-image { height: min(80vw, 350px); }
         .mh-profile-copy h2 { font-size: 32px; }
         .mh-sidebar-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1177,9 +1181,9 @@
         .mh-sidebar-bottom { margin-top: 0; padding: 15px 0; }
         .mh-main { margin-left: 0; }
         .mh-topbar { padding: 0 20px; }
-        .mh-hero { min-height: 520px; padding: 34px 20px; }
+        .mh-hero { padding: 32px 20px; }
         .mh-hero-kicker { margin-bottom: 40px; font-size: 7px; }
-        .mh-hero-title { font-size: clamp(65px, 15vw, 105px); }
+        .mh-hero-title { font-size: clamp(42px, 13.5vw, 88px); }
         .mh-hero-stamp { top: 30%; right: 20px; width: 61px; height: 61px; font-size: 7px; }
         .mh-hero-bottom { align-items: flex-end; }
         .mh-role { font-size: 19px; }
@@ -1195,7 +1199,7 @@
         .mh-principles > div:last-child { border-bottom: 0; }
         .mh-performance { padding: 15px; }
         .mh-work-intro, .mh-skills-intro, .mh-experience-heading { grid-template-columns: 1fr; gap: 12px; padding: 30px 0 22px; }
-        .mh-work-intro h2, .mh-skills-intro h2, .mh-experience-heading h2, .mh-education-layout h2 { font-size: clamp(48px, 12vw, 70px); }
+        .mh-work-intro h2, .mh-skills-intro h2, .mh-experience-heading h2, .mh-education-layout h2 { font-size: clamp(33px, 9vw, 54px); }
         .mh-project { grid-template-columns: 24px minmax(0, 1fr); gap: 10px; }
         .mh-project-number { grid-column: 1; grid-row: 1; }
         .mh-project-art { grid-column: 2; grid-row: 1; min-height: 220px; }
@@ -1209,7 +1213,7 @@
         .mh-timeline-main h3 { font-size: 21px; }
         .mh-education-layout { grid-template-columns: 1fr; gap: 22px; }
         .mh-contact-content { padding: 45px 0; }
-        .mh-contact-content h2 { font-size: clamp(57px, 14vw, 88px); }
+        .mh-contact-content h2 { font-size: clamp(39px, 11.5vw, 72px); }
         .mh-footer { align-items: flex-start; flex-direction: column; padding: 18px 0; }
     }
     
@@ -1223,7 +1227,8 @@
     width: 100%;
     min-width: 0;
     min-height: 0;
-    aspect-ratio: 4 / 5;
+    aspect-ratio: 4 / 3;
+    align-self: center;
 
     padding: 16px;
     overflow: hidden;
@@ -1287,6 +1292,42 @@
     color: var(--ink);
 }
 
+    .mh-editorial :is(.mh-side-nav a, .mh-profile-role, .mh-profile-bio, .mh-project-info > p,
+        .mh-skill-group p, .mh-timeline-main p, .mh-education-card p, .mh-hero-description,
+        .mh-contact-content > p, .mh-work-intro > p, .mh-skills-intro > p, .mh-experience-heading > p) {
+        font-size: 14px; line-height: 1.6;
+    }
+    .mh-editorial :is(.mh-topbar, .mh-section-heading, .mh-project-link, .mh-project-stack span,
+        .mh-timeline-tags span, .mh-sidebar-bottom, .mh-hero-kicker, .mh-hero-index, .mh-contact-links,
+        .mh-footer, .mh-skill-group-number, .mh-contact-button) { font-size: 11px; line-height: 1.5; }
+    .mh-main :is(.mh-hero-bottom, .mh-hero-index, .mh-section-heading, .mh-skills-bottom, .mh-work-footnote) { flex-wrap: wrap; gap: 12px; }
+    .mh-main .mh-project-title-row { flex-wrap: wrap; }
+    .mh-main .mh-project-number { font-size: 12px; }
+    .mh-main .mh-project-list.cy-card-slides .mh-project > * { grid-area: auto; }
+    .mh-sidebar .mh-side-nav a { min-height: 40px; }
+    .mh-editorial .mh-topbar a { display: flex; align-items: center; min-height: 44px; }
+    @@media(max-width: 1180px) {
+        .mh-work-intro, .mh-skills-intro, .mh-experience-heading, .mh-education-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+        .mh-skills-intro br, .mh-work-intro br { display: none; }
+    }
+    @@media(max-width: 960px) {
+        .mh-sidebar { display:grid; grid-template-columns: minmax(88px, 26%) minmax(0, 1fr); gap:16px; padding-block:20px; }
+        .mh-profile-image { height:auto; aspect-ratio:4/5; margin:0; }
+        .mh-sidebar .mh-profile-copy { padding:0; border:0; }
+        .mh-profile-copy h2 { font-size:clamp(22px, 5vw, 34px); }
+        .mh-sidebar :is(.mh-monogram, .mh-sidebar-bottom, .mh-image-index) { display:none; }
+        .mh-sidebar .mh-sidebar-meta { grid-column:1 / -1; grid-template-columns:repeat(3,minmax(0,1fr)); margin:0; }
+        .mh-side-nav { grid-column:1 / -1; padding:0; }
+        .mh-side-nav a { border-bottom:1px solid var(--line); }
+        .mh-sidebar .mh-side-nav a { font-size:13px; gap:6px; }
+        .mh-hero-bottom .mh-round-link { flex-shrink:0; }
+        .mh-project-art { min-height:0; }
+        .mh-main .mh-project { grid-template-columns:minmax(0, 1fr); }
+        .mh-main .mh-project > * { grid-area:auto; }
+        .mh-main .mh-project-number { display:none; }
+        .mh-main .mh-performance { grid-template-columns:1fr; }
+        .mh-main .mh-contact { padding-bottom:0; }
+    }
     @@media(prefers-reduced-motion: reduce) {
         .mh-editorial *, .mh-editorial *::before, .mh-editorial *::after {
             animation-duration: .01ms !important;

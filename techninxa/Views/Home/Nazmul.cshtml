@@ -7,12 +7,8 @@
 
     var memberName = ViewBag.MemberName as string ?? "Nazmul Haque";
     var memberRole = ViewBag.MemberRole as string ?? "UX/UI Designer";
-    var memberImage = ViewBag.MemberImage as string ?? "/team/nazmul.png";
+    var memberImage = ViewBag.MemberImage as string ?? "/images/nazmul.jpg";
 
-    // Replace these paths with the actual project screenshots.
-    var desktopImage = "/images/projects/digital-code-desktop.png";
-    var tabletImage = "/images/projects/digital-code-tablet.png";
-    var mobileImage = "/images/projects/digital-code-mobile.png";
 }
 
 <!DOCTYPE html>
@@ -988,7 +984,7 @@
             .contact-button { justify-self: start; }
         }
 
-        @@media (max-width: 720px) {
+        @@media (max-width: 840px) {
             .container { width: calc(100% - 36px); }
             .nav { height: 72px; }
             .nav-links { display: none; }
@@ -1033,6 +1029,13 @@
             .footer-inner { align-items: flex-start; flex-direction: column; }
         }
 
+        main { overflow-wrap: anywhere; }
+        .nav, .profile-area { gap: clamp(8px, 1.3vw, 20px); }
+        .hero-grid > *, .overview-grid > *, .footer-profile, .contact-banner > * { min-width: 0; }
+        .back-link { min-height: 44px; margin-bottom: clamp(16px, 2vw, 30px); }
+        .project-meta, .footer-profile { flex-wrap: wrap; }
+        .brand { white-space: normal; line-height: 1.25; overflow-wrap: anywhere; }
+        .footer-profile span { font-size: 12px; }
         @@media (max-width: 400px) {
             .brand { font-size: 15px; }
             .profile-photo { width: 30px; height: 30px; }
@@ -1055,7 +1058,7 @@
     <!-- HEADER: USER PROFILE IN TOP RIGHT -->
     <header class="header">
         <div class="container nav">
-            <a class="brand" href="/">Nazmul Haque</a>
+            <a class="brand" href="/">@memberName</a>
 
             <nav class="nav-links" aria-label="Main navigation">
                 <a href="/">Home</a>
@@ -1068,9 +1071,9 @@
 
             <div class="profile-area">
                 <img class="profile-photo"
-                     src="/images/nazmul.jpg"
+                     src="@memberImage"
                      alt="@memberName"
-                     onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=120&q=80';" />
+                     onerror="this.onerror=null;this.src='/assets/it-iot/avatars/avatar-08.svg'" />
 
                 <div class="profile-details">
                     <strong>@memberName</strong>
@@ -1089,7 +1092,7 @@
         <!-- HERO -->
         <section class="hero">
             <div class="container">
-                <a class="back-link" href="/it-iot-services#team">← &nbsp; Back to Portfolio</a>
+                <a class="back-link" href="/it-iot-services#team">← &nbsp; Back to team</a>
 
                 <div class="hero-grid">
                     <div class="hero-copy">
@@ -1143,7 +1146,7 @@
                             <div class="desktop-shell">
                                 <img src="/images/desktopui.png"
                                      alt="Digital Code website desktop design"
-                                     onerror="this.onerror=null;this.src='/images/nazmul.jpg" />
+                                     onerror="this.onerror=null;this.src='/assets/it-iot/previews/design.svg'" />
                             </div>
                             <div class="desktop-stand"></div>
                             <div class="desktop-base"></div>
@@ -1152,13 +1155,13 @@
                         <div class="floating-tablet">
                             <img src="/images/tabletui.png"
                                  alt="Digital Code tablet website design"
-                                 onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=700&q=85';" />
+                                 onerror="this.onerror=null;this.src='/assets/it-iot/previews/design.svg'" />
                         </div>
 
                         <div class="floating-mobile">
                             <img src="/images/mobileui.png"
                                  alt="Digital Code mobile website design"
-                                 onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1512941937669-90a1b58e7e9c?auto=format&fit=crop&w=500&q=85';" />
+                                 onerror="this.onerror=null;this.src='/assets/it-iot/previews/design.svg'" />
                         </div>
                     </div>
                 </div>
@@ -1281,7 +1284,7 @@
                             <img src="/images/desktopui.png"
                                  alt="Full Digital Code desktop homepage UI"
                                  loading="lazy"
-                                 onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1467232004584-a241de8bcf5d?auto=format&fit=crop&w=1400&q=85';" />
+                                 onerror="this.onerror=null;this.src='/assets/it-iot/previews/design.svg'" />
                         </div>
                         <div class="device-caption"><span>▣</span> Desktop</div>
                     </div>
@@ -1291,7 +1294,7 @@
                             <img src="/images/tabletui.png"
                                  alt="Digital Code tablet responsive layout"
                                  loading="lazy"
-                                 onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=800&q=85';" />
+                                 onerror="this.onerror=null;this.src='/assets/it-iot/previews/design.svg'" />
                         </div>
                         <div class="device-caption"><span>▯</span> Tablet</div>
                     </div>
@@ -1301,7 +1304,7 @@
                             <img src="/images/mobileui.png"
                                  alt="Digital Code mobile responsive layout"
                                  loading="lazy"
-                                 onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1512941937669-90a1b58e7e9c?auto=format&fit=crop&w=500&q=85';" />
+                                 onerror="this.onerror=null;this.src='/assets/it-iot/previews/design.svg'" />
                         </div>
                         <div class="device-caption"><span>▯</span> Mobile</div>
                     </div>
@@ -1409,7 +1412,7 @@
             <div class="footer-profile">
                 <img src="@memberImage"
                      alt="@memberName"
-                     onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=120&q=80';" />
+                     onerror="this.onerror=null;this.src='/assets/it-iot/avatars/avatar-08.svg'" />
                 <div>
                     <strong>@memberName</strong>
                     <span>@memberRole · Let's Design Your Dreams ✨</span>

@@ -187,7 +187,7 @@
     }
 
     .billal-hero {
-        padding: 105px 0 80px;
+        padding: clamp(36px, 5vw, 72px) 0 40px;
         display: grid;
         grid-template-columns: 1.3fr .7fr;
         align-items: end;
@@ -212,8 +212,8 @@
     }
 
     .billal-hero h1 {
-        font: 600 clamp(58px, 8.5vw, 116px)/.91 "Space Grotesk", sans-serif;
-        letter-spacing: -.09em;
+        font: 600 clamp(50px, 7.6vw, 105px)/1.05 "Space Grotesk", sans-serif;
+        letter-spacing: -.05em;
         margin: 0;
     }
 
@@ -261,7 +261,7 @@
     }
 
     .billal-work {
-        padding: 35px 0 110px;
+        padding: 24px 0 clamp(40px, 5vw, 74px);
     }
 
     .billal-work-head {
@@ -296,6 +296,7 @@
     }
 
     .billal-filter {
+        min-height: 44px;
         border: 1px solid #d8d8cf;
         background: transparent;
         color: var(--ink);
@@ -313,15 +314,25 @@
         border-color: var(--ink);
     }
 
-    .billal-project-grid {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 26px 17px;
+    .billal-project-grid:not(.cy-card-slides) {
+        --columns: 4;
+        --gutter: 18px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 24px var(--gutter);
+    }
+
+    .billal-project-grid:not(.cy-card-slides) > .billal-project {
+        flex: 0 0 calc((100% + var(--gutter)) / var(--columns) - var(--gutter));
     }
 
     .billal-project {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
         min-width: 0;
-        animation: billalFade .35s ease both;
+        animation: billalFade .35s ease backwards;
     }
 
     .billal-project[hidden] {
@@ -366,7 +377,6 @@
         object-fit: contain;
         object-position: center;
         image-rendering: auto;
-        backface-visibility: hidden;
         transition: transform .45s ease;
     }
 
@@ -411,10 +421,15 @@
     }
 
     .billal-project-info {
-        padding: 13px 1px 0;
+        padding: 16px;
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        align-items: flex-start;
     }
 
     .billal-project-info-top {
+        width: 100%;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -441,11 +456,12 @@
     }
 
     .billal-behance-link {
+        align-self: flex-start;
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        margin-top: 10px;
-        padding-bottom: 3px;
+        margin-top: auto;
+        padding: 14px 0 4px;
         border-bottom: 1px solid #b7b7ad;
         color: #68685f !important;
         font: 9px/1.6 "DM Mono", monospace;
@@ -617,9 +633,7 @@
     }
 
     @@media (max-width: 1050px) {
-        .billal-project-grid {
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
+        .billal-project-grid:not(.cy-card-slides) { --columns: 3; }
 
         .billal-hero {
             grid-template-columns: 1fr;
@@ -652,11 +666,11 @@
         }
 
         .billal-hero {
-            padding: 70px 0 55px;
+            padding: 36px 0 24px;
         }
 
         .billal-hero h1 {
-            font-size: clamp(55px, 14vw, 90px);
+            font-size: clamp(39px, 11vw, 78px);
         }
 
         .billal-work {
@@ -673,10 +687,7 @@
             margin-top: 17px;
         }
 
-        .billal-project-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 23px 12px;
-        }
+        .billal-project-grid:not(.cy-card-slides) { --columns: 2; --gutter: 14px; }
 
         .billal-project-image {
             aspect-ratio: 1 / 1;
@@ -703,7 +714,7 @@
         }
 
         .billal-about {
-            padding: 70px 0;
+            padding: 44px 0;
         }
 
         .billal-about-grid {
@@ -712,7 +723,7 @@
         }
 
         .billal-services {
-            padding: 70px 0;
+            padding: 44px 0;
         }
 
         .billal-service-grid {
@@ -730,7 +741,7 @@
         }
 
         .billal-contact {
-            padding: 70px 0;
+            padding: 44px 0;
         }
 
         .billal-contact-inner {
@@ -750,20 +761,23 @@
     }
 
     @@media (max-width: 390px) {
-        .billal-project-grid {
-            grid-template-columns: 1fr;
-        }
-
-        .billal-project-image {
-            aspect-ratio: 1 / 1;
-        }
-
         .billal-service-grid {
             grid-template-columns: 1fr;
         }
     }
 
+    .billal-page { overflow-wrap: anywhere; }
+    .billal-page [id], .billal-page#top { scroll-margin-top: 0; }
+    .billal-page :is(.billal-hero, .billal-about-grid, .billal-contact-inner) > * { min-width: 0; }
+    .billal-page :is(.billal-topbar, .billal-footer, .billal-project-info-top) { gap: 12px; flex-wrap: wrap; }
+    .billal-page .billal-nav-link { display: inline-flex; align-items: center; min-height: 44px; }
+    .billal-page .billal-contact h2 { line-height: 1.09; letter-spacing: -.045em; }
+    @@media (max-width: 500px) {
+        .billal-page .billal-contact h2 { font-size: 34px; }
+        .billal-page .billal-project-grid:not(.cy-card-slides) { --columns: 1; row-gap: 18px; }
+    }
     @@media (prefers-reduced-motion: reduce) {
+        .billal-project { animation: none; }
         .billal-page *,
         .billal-page *::before,
         .billal-page *::after {
@@ -774,10 +788,10 @@
     }
 </style>
 
-<main class="billal-page" id="top">
+<div class="billal-page" id="top">
     <div class="billal-container">
         <header class="billal-topbar">
-            <a href="/" class="billal-logo">TECHNINXA<span>.</span></a>
+            <a href="/" class="billal-logo">CYTECH<span>.</span></a>
             <span class="billal-top-note">CREATIVE / GRAPHIC DESIGN</span>
             <a href="/it-iot-services#team" class="billal-nav-link">BACK TO TEAM ↗</a>
         </header>
@@ -983,18 +997,18 @@
                 </p>
             </div>
 
-            <a href="/#contact" class="billal-contact-button">
+            <a href="/contact" class="billal-contact-button">
                 START A CONVERSATION <span><svg class="cy-card-icon" aria-hidden="true" focusable="false"><use href="/assets/cy-ui-icons.svg#arrow"></use></svg></span>
             </a>
         </div>
     </section>
 
     <footer class="billal-container billal-footer">
-        <a href="/" class="billal-logo">TECHNINXA<span>.</span></a>
+        <a href="/" class="billal-logo">CYTECH<span>.</span></a>
         <span class="billal-footer-note">BILLAL DESIGN STUDIO / GRAPHIC DESIGN PORTFOLIO</span>
         <a href="#top">BACK TO TOP ↑</a>
     </footer>
-</main>
+</div>
 
 <script>
     (() => {
@@ -1005,11 +1019,13 @@
         const projects = root.querySelectorAll(".billal-project");
 
         buttons.forEach(button => {
+            button.setAttribute("aria-pressed", String(button.classList.contains("active")));
             button.addEventListener("click", () => {
                 const filter = button.dataset.filter;
 
                 buttons.forEach(item => {
                     item.classList.toggle("active", item === button);
+                    item.setAttribute("aria-pressed", item === button ? "true" : "false");
                 });
 
                 projects.forEach(project => {

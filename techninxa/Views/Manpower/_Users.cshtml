@@ -35,7 +35,7 @@
   @if(!Model.Teams.Any() || !Model.Groups.Any()){
    <div class="mm-card mm-user-guide">Create at least one <a href="/manpower?tab=teams">team</a> and <a href="/manpower?tab=groups">group</a> before granting group-specific roles to workers.</div>
   }
-  <label class="mm-users-search">Find users<input type="search" data-mm-users-search placeholder="Search by name, username or requested role" autocomplete="off"/></label>
+  <label class="mm-users-search">Find users<input type="search" data-mm-users-search placeholder="Name, username or role" autocomplete="off"/></label>
   <div class="mm-users-directory" data-mm-users-directory>
   @foreach(var p in Model.People){
    var assigned=Model.Assignments.Where(a=>a.PersonId==p.Id&&Model.Groups.Any(g=>g.Id==a.GroupId)).ToList();

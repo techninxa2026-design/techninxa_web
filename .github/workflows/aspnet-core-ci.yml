@@ -49,7 +49,7 @@ jobs:
       - name: Start and verify MVC application
         run: |
           docker compose up -d app
-          python scripts/smoke_release.py
+          CYTECH_LAYOUT_FIXTURES=1 python scripts/smoke_release.py
       - name: Verify Android and Windows installers and homepage download card
         run: python scripts/verify_app_downloads.py
       - name: Verify manpower portal end-to-end
@@ -57,6 +57,7 @@ jobs:
           python -m pip -q install Pillow==12.0.0
           python scripts/smoke_manpower.py
       - name: Check responsive public layouts
+        id: public_layouts
         run: |
           python -m venv /tmp/cy-layout
           /tmp/cy-layout/bin/pip -q install playwright==1.55.0
@@ -113,9 +114,13 @@ jobs:
                   page.wait_for_function("el => !el.classList.contains('is-entering')", arg=row.element_handle())
               browser.close()
           PY
+      - name: Verify team directory and member portfolios
+        run: /tmp/cy-layout/bin/python scripts/verify_portfolios.py
       - name: Validate Manpower responsive layouts for worker and admin
+        if: "!cancelled() && steps.public_layouts.outcome == 'success'"
         run: /tmp/cy-layout/bin/python scripts/verify_manpower_responsive.py
       - uses: actions/upload-artifact@v4
+        if: success() || failure()
         with:
           name: cytech-layout-previews
           path: /tmp/cy-previews/
