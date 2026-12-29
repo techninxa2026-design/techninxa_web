@@ -235,14 +235,10 @@ public sealed partial class ManpowerApiController : ControllerBase
         var people=await db.People.AsNoTracking().Where(p=>admin ||
             (p.DeletedAtUtc==null&&visiblePeopleIds!.Contains(p.Id))).ToListAsync(ct);
         var visibleLinks=groupTeams.Select(t=>t.Id).ToArray();
-        var grants=(await db.TeamRoles.AsNoTracking().Where(r=>visibleLinks.Contains(r.GroupTeamId)).ToListAsync(ct))
-            .ToDictionary(r=>(r.GroupTeamId,r.TeamMemberId),r=>r.Role);
-        var profiles=people.ToDictionary(p=>p.Id);
-        var roster=tm.Where(m=>profiles.TryGetValue(m.PersonId,out var profile)&&profile.IsActive&&
-            profile.DeletedAtUtc==null&&!profile.IsManpowerAdmin).ToLookup(m=>m.TeamId);
-        Dictionary<string,string> RolesFor(MmGroupTeam link) => roster[link.TeamId].ToDictionary(
-            member=>member.PersonId.ToString(),member=>ManpowerRoles.TeamRole(link.Role,
-                profiles[member.PersonId].RequestedRole,grants.GetValueOrDefault((link.Id,member.Id))));
+        var roster=(await ManpowerTeamWorkspaceAccess.RoomRoles(db).Where(r=>visibleLinks.Contains(r.LinkId))
+            .ToListAsync(ct)).ToLookup(r=>r.LinkId);
+        Dictionary<string,string> RolesFor(MmGroupTeam link) =>
+            roster[link.Id].ToDictionary(r=>r.PersonId.ToString(),r=>r.Role);
         var events=(await db.Events.AsNoTracking().Where(e=>permittedIds.Contains(e.GroupId))
             .OrderByDescending(e=>e.CreatedAtUtc).Take(2500).ToListAsync(ct))
             .Where(e=>VisibleTeamRecord(e.GroupId,e.TeamId)).Take(2000).ToList();
@@ -729,6 +725,8 @@ public sealed partial class ManpowerApiController : ControllerBase
         person.Name=input.Name.Trim();person.Username=username;person.HourlyRate=input.HourlyRate;
         if(requestedRole!=null)person.RequestedRole=requestedRole;
         try{await db.SaveChangesAsync(ct);}catch(DbUpdateException){return Conflict(new{error="Worker could not be saved."});}
+        if(!created&&previousRole!=person.RequestedRole)
+            await groupTeamService.RefreshProfileAsync(person.Id,actor.Id,actor.Name,ct);
         var profileChanged=previousName!=person.Name||previousUsername!=person.Username;
         var accountChanged=created||profileChanged||previousRole!=person.RequestedRole||previousRate!=person.HourlyRate||passwordChanged;
         if(person.Id!=actor.Id && accountChanged) {
@@ -923,6 +921,8 @@ public sealed partial class ManpowerApiController : ControllerBase
         if(!string.IsNullOrEmpty(input.Password))
             person.PasswordHash=Hasher.HashPassword(person,input.Password);
         await db.SaveChangesAsync(ct);
+        if(wasActive!=person.IsActive||previousRequestedRole!=person.RequestedRole)
+            await groupTeamService.RefreshProfileAsync(person.Id,actor.Id,actor.Name,ct);
         var accountChanges=new List<string>();
         if(!wasActive&&person.IsActive)accountChanges.Add("restored your account access");
         if(previousName!=person.Name||previousUsername!=person.Username)accountChanges.Add("updated your profile or login details");

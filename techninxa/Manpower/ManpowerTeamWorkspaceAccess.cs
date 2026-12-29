@@ -8,6 +8,39 @@ namespace Techninxa.Manpower;
 /// team's chat, issue, attendance or permit access.
 /// </summary>
 public static class ManpowerTeamWorkspaceAccess {
+    public sealed class RoomGrant {
+        public Guid GroupId { get; init; }
+        public Guid TeamId { get; init; }
+        public Guid PersonId { get; init; }
+        public Guid LinkId { get; init; }
+        public Guid MemberId { get; init; }
+        public DateTime AssignedOn { get; init; }
+        public string Role { get; init; } = "";
+    }
+
+    // This SQL projection is shared by the room, bootstrap, group roll-up,
+    // scheduling and the late approval queue. An automatic policy can infer
+    // leadership for a single crew only. Multiple crews need explicit grants.
+    public static IQueryable<RoomGrant> RoomRoles(ManpowerDbContext db) =>
+        from link in db.GroupTeams.AsNoTracking()
+        join member in db.TeamMembers on link.TeamId equals member.TeamId
+        join person in db.People on member.PersonId equals person.Id
+        join approval in db.TeamRoles
+            on new {GroupTeamId=link.Id,TeamMemberId=member.Id}
+            equals new {approval.GroupTeamId,approval.TeamMemberId} into approvals
+        from approved in approvals.DefaultIfEmpty()
+        where person.IsActive&&person.DeletedAtUtc==null&&!person.IsManpowerAdmin
+        select new RoomGrant {
+            GroupId=link.GroupId,TeamId=link.TeamId,PersonId=member.PersonId,
+            LinkId=link.Id,MemberId=member.Id,AssignedOn=link.AssignedOn,
+            Role=approved.Role??(
+                link.Role=="engineer"||link.Role=="auto"&&person.RequestedRole=="engineer" ? "engineer" :
+                person.RequestedRole=="supervisor"&&(link.Role=="supervisor"||
+                    link.Role=="auto"&&!db.GroupTeams.Any(other=>other.GroupId==link.GroupId&&
+                        other.TeamId!=link.TeamId&&db.TeamMembers.Any(m=>m.TeamId==other.TeamId&&m.PersonId==member.PersonId)))
+                    ? "supervisor":"member")
+        };
+
     public static bool HasTeamRooms(ManpowerDbContext db, Guid groupId) =>
         db.GroupTeams.Any(link=>link.GroupId==groupId);
 
@@ -34,26 +67,13 @@ public static class ManpowerTeamWorkspaceAccess {
         if(teamId is not Guid target)
             return db.Assignments.Where(a=>a.GroupId==groupId&&a.PersonId==id)
                 .Select(a=>a.Role).FirstOrDefault()??"";
-        var room=(from link in db.GroupTeams
-                  join member in db.TeamMembers on link.TeamId equals member.TeamId
-                  join person in db.People on member.PersonId equals person.Id
-                  where link.GroupId==groupId&&link.TeamId==target&&member.PersonId==id
-                  select new {link.Role,person.RequestedRole,Approved=db.TeamRoles
-                    .Where(r=>r.GroupTeamId==link.Id&&r.TeamMemberId==member.Id)
-                    .Select(r=>r.Role).FirstOrDefault()}).SingleOrDefault();
-        return room==null?"":ManpowerRoles.TeamRole(room.Role,room.RequestedRole,room.Approved);
+        return RoomRoles(db).Where(r=>r.GroupId==groupId&&r.TeamId==target&&r.PersonId==id)
+            .Select(r=>r.Role).SingleOrDefault()??"";
     }
 
     public static async Task<List<Guid>> SchedulingTeamsAsync(ManpowerDbContext db,Guid id,CancellationToken ct) {
-        var rooms=await (from link in db.GroupTeams.AsNoTracking()
-            join groupRow in db.Groups on link.GroupId equals groupRow.Id
-            join m in db.TeamMembers on link.TeamId equals m.TeamId
-            join p in db.People on m.PersonId equals p.Id
-            where m.PersonId==id&&!groupRow.IsArchived&&p.IsActive&&p.DeletedAtUtc==null
-            select new {link.TeamId,link.Role,p.RequestedRole,Approved=db.TeamRoles
-                .Where(r=>r.GroupTeamId==link.Id&&r.TeamMemberId==m.Id).Select(r=>r.Role).FirstOrDefault()}).ToListAsync(ct);
-        var ids=rooms.Where(r=>ManpowerRoles.TeamRole(r.Role,r.RequestedRole,r.Approved) is "supervisor" or "engineer")
-            .Select(r=>r.TeamId).ToHashSet();
+        var ids=(await RoomRoles(db).Where(r=>r.PersonId==id&&(r.Role=="supervisor"||r.Role=="engineer")&&
+            db.Groups.Any(g=>g.Id==r.GroupId&&!g.IsArchived)).Select(r=>r.TeamId).Distinct().ToListAsync(ct)).ToHashSet();
         // A legacy assignment cannot authorize a team linked to any group.
         if(await db.Assignments.AnyAsync(a=>a.PersonId==id&&(a.Role=="supervisor"||a.Role=="engineer")&&
             !db.GroupTeams.Any(l=>l.GroupId==a.GroupId)&&db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived),ct))

@@ -80,30 +80,13 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
 
     public async Task<int> ReconcileGroupAsync(Guid groupId,Guid? actorId=null,
         string actorName="Cytech Manpower",CancellationToken ct=default) {
-        var links=await db.GroupTeams.AsNoTracking().Where(x=>x.GroupId==groupId).ToListAsync(ct);
-        // On legacy groups with no links, do not erase historic manual roster.
-        // Explicitly passing an empty link set to ReplaceLinksAsync IS a removal.
-        var memberIds=links.Select(l=>l.TeamId).ToArray();
-        var teamMembers=await db.TeamMembers.AsNoTracking()
-            .Where(x=>memberIds.Contains(x.TeamId)).ToListAsync(ct);
-        var peopleIds=teamMembers.Select(m=>m.PersonId).Distinct().ToArray();
-        var active=await db.People.AsNoTracking()
-            .Where(p=>peopleIds.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin)
-            .ToDictionaryAsync(p=>p.Id,ct);
-        var linkIds=links.Select(l=>l.Id).ToArray();
-        var grants=(await db.TeamRoles.AsNoTracking().Where(r=>linkIds.Contains(r.GroupTeamId))
-            .ToListAsync(ct)).ToDictionary(r=>(r.GroupTeamId,r.TeamMemberId),r=>r.Role);
+        var rooms=await ManpowerTeamWorkspaceAccess.RoomRoles(db).Where(r=>r.GroupId==groupId).ToListAsync(ct);
         var desired=new Dictionary<Guid,(string Role,DateTime Date)>();
-        foreach(var link in links) {
-            foreach(var membership in teamMembers.Where(m=>m.TeamId==link.TeamId)) {
-                if(!active.TryGetValue(membership.PersonId,out var person))continue;
-                var role=ManpowerRoles.TeamRole(link.Role,person.RequestedRole,
-                    grants.GetValueOrDefault((link.Id,membership.Id)));
-                if(!desired.TryGetValue(person.Id,out var prior)||
-                    Priority(role)>Priority(prior.Role)||
-                    Priority(role)==Priority(prior.Role)&&link.AssignedOn.Date<prior.Date)
-                    desired[person.Id]=(role,link.AssignedOn.Date);
-            }
+        foreach(var room in rooms) {
+            if(!desired.TryGetValue(room.PersonId,out var prior)||
+                Priority(room.Role)>Priority(prior.Role)||
+                Priority(room.Role)==Priority(prior.Role)&&room.AssignedOn.Date<prior.Date)
+                desired[room.PersonId]=(room.Role,room.AssignedOn.Date);
         }
         if(desired.Count>500)
             throw new WorkforceRuleException(400,"This group would exceed 500 active workers.");
@@ -138,6 +121,14 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
                 removed.Where(x=>x!=actorId),groupId,ct);
         await db.SaveChangesAsync(ct);
         return desired.Count;
+    }
+
+    public async Task RefreshProfileAsync(Guid personId,Guid? actorId,string actorName,CancellationToken ct) {
+        var groups=await db.GroupTeams.Where(l=>db.TeamMembers.Any(m=>
+            m.TeamId==l.TeamId&&m.PersonId==personId)&&db.Groups.Any(g=>g.Id==l.GroupId&&!g.IsArchived))
+            .Select(l=>l.GroupId).Distinct().ToListAsync(ct);
+        foreach(var groupId in groups)
+            await ReconcileGroupAsync(groupId,actorId,actorName,ct);
     }
 
     // Called in the existing team-update transaction, AFTER TeamMembers save.

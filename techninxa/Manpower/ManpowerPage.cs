@@ -54,8 +54,7 @@ public sealed class ManpowerPage {
             var link=GroupTeams.FirstOrDefault(x=>x.GroupId==groupId&&x.TeamId==target);
             var member=TeamMembers.FirstOrDefault(m=>m.TeamId==target&&m.PersonId==id);
             if(link==null||member==null)return "";
-            var requested=People.FirstOrDefault(p=>p.Id==id)?.RequestedRole;
-            return ManpowerRoles.TeamRole(link.Role,requested,TeamRoles.GetValueOrDefault((link.Id,member.Id)));
+            return TeamRoles.GetValueOrDefault((link.Id,member.Id))??"";
         }
         return UsesTeamRooms(groupId)?"":Assignments.FirstOrDefault(a=>a.GroupId==groupId&&a.PersonId==id)?.Role??"";
     }

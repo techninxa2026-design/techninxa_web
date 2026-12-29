@@ -416,6 +416,19 @@ def verify_admin_journeys(page):
             assert card.is_visible()
         print("PASS report cards, detail, filters and delete controls",width,flush=True)
 
+        page.goto(BASE + "/manpower?tab=users")
+        leader=page.locator('.mm-user-card').filter(has_text='QA Supervisor').first
+        leader.locator('[data-mm-panel-target^="mm-role-"]').click()
+        assignment=leader.locator('[data-mm-assign-team]')
+        team_input=assignment.locator('select[name="teamId"]')
+        assert team_input.is_disabled()
+        assignment.locator('select[name="groupId"]').select_option(group)
+        assert team_input.is_enabled()
+        team_input.select_option(target_team)
+        assert assignment.locator('select[name="role"]').input_value()=='supervisor'
+        assert team_input.locator('option:enabled:not([value=""])').count()==len(set(fixture['teamsByRole'].values()))
+        print("PASS team-specific admin role picker",width,flush=True)
+
         # Admin creates users in either Users or Accounts with an explicit
         # requested role, not an involuntary Member fallback.
         response = page.goto(BASE + "/manpower?tab=accounts")
@@ -438,6 +451,8 @@ def verify_admin_journeys(page):
         assert team_action.get_attribute("aria-expanded") == "true"
         assert team_picker.locator("[data-mm-picker-search]").is_visible()
         assert team_picker.locator('input[name="permanentMembers"]').count()>0
+        assert not team_picker.locator('.mm-team-worker-row').filter(has_text="QA Browser Engineer").count()
+        assert team_picker.locator('label.mm-picker-option').filter(has_text="QA Browser Engineer").count()==1
         first=team_picker.locator('.mm-team-worker-row').first
         worker=first.locator('input[name="members"]')
         flag=first.locator('input[name="permanentMembers"]')
@@ -518,6 +533,12 @@ def verify_role_journeys(browser,admin_page):
             assert groups.status==200
             assert page.locator(".mm-team-directory-card").count()>0, "No authorized Team rooms"
             team_id=fixture["teamsByRole"][role]
+            if role=="supervisor":
+                other=fixture["teamsByRole"]["engineer"]
+                assert page.locator(f'a.mm-team-directory-card[href*="{other}"]').count()==0
+                page.goto(BASE+"/manpower?tab=groups&groupId="+group+"&teamId="+other)
+                assert page.locator("#mm-chat").count()==0
+                assert page.locator("[data-mm-open-attendance]").count()==0
             group_room=page.goto(BASE+"/manpower?tab=groups&groupId="+group+"&teamId="+team_id)
             assert group_room.status==200
             assert page.locator('.mm-chat-compose textarea[name="text"], .mm-chat-compose input[name="text"]').is_visible()

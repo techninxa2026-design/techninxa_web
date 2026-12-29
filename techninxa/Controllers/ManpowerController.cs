@@ -209,8 +209,8 @@ public sealed partial class ManpowerController : Controller
                 .OrderBy(g=>g.Name).ToListAsync();
         var gids=p.Groups.Select(g=>g.Id).ToList();
         var linkIds=p.GroupTeams.Select(l=>l.Id).ToArray();
-        p.TeamRoles=(await db.TeamRoles.AsNoTracking().Where(r=>linkIds.Contains(r.GroupTeamId)).ToListAsync())
-            .ToDictionary(r=>(r.GroupTeamId,r.TeamMemberId),r=>r.Role);
+        p.TeamRoles=(await ManpowerTeamWorkspaceAccess.RoomRoles(db).Where(r=>linkIds.Contains(r.LinkId)).ToListAsync())
+            .ToDictionary(r=>(r.LinkId,r.MemberId),r=>r.Role);
         p.EngineerIds=(await db.Assignments.AsNoTracking().Where(a=>a.Role=="engineer"&&
             db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived)).Select(a=>a.PersonId).Distinct().ToListAsync()).ToHashSet();
         if(p.Tab=="notices")p.SchedulingTeamIds=await scheduling.VisibleNoticeTeamIdsAsync(UserId,Admin,HttpContext.RequestAborted);
@@ -415,6 +415,8 @@ public sealed partial class ManpowerController : Controller
         worker.Name=name;worker.Username=username;worker.HourlyRate=hourlyRate;
         if(requestedRole!=null)worker.RequestedRole=requestedRole;
         await db.SaveChangesAsync();
+        if(!created&&previousRole!=worker.RequestedRole)
+            await groupTeamService.RefreshProfileAsync(worker.Id,UserId,ActorName,HttpContext.RequestAborted);
         var profileChanged=previousName!=worker.Name||previousUsername!=worker.Username;
         var accountChanged=created||profileChanged||previousRole!=worker.RequestedRole||previousRate!=worker.HourlyRate||passwordChanged;
         if(worker.Id!=UserId && accountChanged) {
@@ -485,6 +487,8 @@ public sealed partial class ManpowerController : Controller
         if(!string.IsNullOrEmpty(password))
             worker.PasswordHash=Hasher.HashPassword(worker,password);
         await db.SaveChangesAsync();
+        if(wasActive!=worker.IsActive||previousRequestedRole!=worker.RequestedRole)
+            await groupTeamService.RefreshProfileAsync(worker.Id,UserId,ActorName,HttpContext.RequestAborted);
         var accountChanges=new List<string>();
         if(!wasActive&&active)accountChanges.Add("restored your account access");
         if(previousName!=worker.Name||previousUsername!=worker.Username)accountChanges.Add("updated your profile or login details");

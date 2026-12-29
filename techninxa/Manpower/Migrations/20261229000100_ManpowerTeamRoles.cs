@@ -33,6 +33,24 @@ public sealed class ManpowerTeamRoles : Migration
             SELECT LinkId,MemberId,Role FROM candidates
             WHERE Matches=1 AND Role IN ('member','supervisor','engineer')
                 AND Role <> CASE WHEN Policy='auto' THEN RequestedRole ELSE Policy END;
+
+            -- Revoke old blanket supervisor labels without touching legacy groups,
+            -- explicit grants, registered single-team supervisors or history.
+            UPDATE a SET Role='member'
+            FROM MmAssignments a
+            JOIN MmPeople p ON p.Id=a.PersonId
+            WHERE a.Role='supervisor'
+                AND EXISTS(SELECT 1 FROM MmGroupTeams l WHERE l.GroupId=a.GroupId)
+                AND NOT EXISTS(
+                    SELECT 1 FROM MmGroupTeams l
+                    JOIN MmTeamMembers m ON m.TeamId=l.TeamId AND m.PersonId=a.PersonId
+                    LEFT JOIN MmTeamRoles r ON r.GroupTeamId=l.Id AND r.TeamMemberId=m.Id
+                    WHERE l.GroupId=a.GroupId AND (r.Role='supervisor' OR
+                        (r.Role IS NULL AND p.RequestedRole='supervisor' AND
+                        (l.Role='supervisor' OR (l.Role='auto' AND NOT EXISTS(
+                            SELECT 1 FROM MmGroupTeams other
+                            JOIN MmTeamMembers om ON om.TeamId=other.TeamId AND om.PersonId=a.PersonId
+                            WHERE other.GroupId=a.GroupId AND other.TeamId<>l.TeamId))))));
             """);
     }
     protected override void Down(MigrationBuilder migrationBuilder) =>

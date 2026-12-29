@@ -12,14 +12,6 @@ public static class ManpowerRoles
         var value => value ?? ""
     };
 
-    public static string TeamRole(string policy,string? requested,string? approved) {
-        if (IsWorkerRole(approved)) return Normalize(approved);
-        if (policy=="auto") return IsWorkerRole(requested)?Normalize(requested):Member;
-        // A team-wide supervisor policy must not promote the entire crew.
-        if (policy==Supervisor) return Normalize(requested)==Supervisor?Supervisor:Member;
-        return policy==Engineer?Engineer:Member;
-    }
-
     // Workers may be selected for work. Engineers remain eligible for review
     // and team membership, including when a team has a fixed member policy.
     public static IQueryable<MmPerson> Workers(ManpowerDbContext db,Guid? groupId=null) =>

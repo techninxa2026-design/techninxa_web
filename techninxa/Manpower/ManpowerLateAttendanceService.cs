@@ -101,8 +101,9 @@ public sealed class ManpowerLateAttendanceService(ManpowerDbContext db, Manpower
             .Where(s => !string.IsNullOrWhiteSpace(s)));
     }
 
-    public Task<List<LateAttendanceItem>> PendingAsync(CancellationToken ct) =>
-        (from request in db.LateAttendanceRequests.AsNoTracking()
+    public Task<List<LateAttendanceItem>> PendingAsync(CancellationToken ct) {
+        var supervisors=ManpowerTeamWorkspaceAccess.RoomRoles(db).Where(r=>r.Role=="supervisor");
+        return (from request in db.LateAttendanceRequests.AsNoTracking()
          join person in db.People on request.RequesterId equals person.Id
          join site in db.Groups on request.GroupId equals site.Id
          where request.ClosedAtUtc == null && request.State == "pending" &&
@@ -110,13 +111,13 @@ public sealed class ManpowerLateAttendanceService(ManpowerDbContext db, Manpower
                (request.TeamId == null
                 ? !db.GroupTeams.Any(l => l.GroupId == request.GroupId) &&
                   db.Assignments.Any(a => a.GroupId == request.GroupId && a.PersonId == person.Id && a.Role == "supervisor")
-                : db.GroupTeams.Any(l => l.GroupId == request.GroupId && l.TeamId == request.TeamId &&
-                    (l.Role == "supervisor" || l.Role == "auto" && person.RequestedRole == "supervisor")) &&
-                  db.TeamMembers.Any(m => m.TeamId == request.TeamId && m.PersonId == person.Id))
+                : supervisors.Any(r=>r.GroupId==request.GroupId&&
+                    r.TeamId==request.TeamId&&r.PersonId==person.Id))
          orderby request.RequestedAtUtc, request.Id
          select new LateAttendanceItem(request.Id, person.Name, site.Name,
             db.Teams.Where(t => t.Id == request.TeamId).Select(t => t.Name).FirstOrDefault(),
             request.WorkDate, request.RequestedAtUtc)).ToListAsync(ct);
+    }
 
     public async Task<bool> DecideAsync(Guid id, bool approve, Guid? adminId, string adminName, CancellationToken ct)
     {

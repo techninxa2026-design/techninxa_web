@@ -14,16 +14,9 @@ public static class ManpowerAttendanceRouting
     public static async Task<Guid[]> WorkerIdsAsync(ManpowerDbContext db,Guid groupId,Guid? teamId,CancellationToken ct=default) {
         var people=ManpowerRoles.Workers(db,groupId).AsNoTracking();
         if(teamId is Guid team){
-            var link=await db.GroupTeams.AsNoTracking().SingleOrDefaultAsync(l=>l.GroupId==groupId&&l.TeamId==team,ct);
-            if(link==null)return [];
-            var roster=await (from member in db.TeamMembers.AsNoTracking()
-                join worker in people on member.PersonId equals worker.Id
-                where member.TeamId==team
-                select new {worker.Id,worker.RequestedRole,Approved=db.TeamRoles
-                    .Where(r=>r.GroupTeamId==link.Id&&r.TeamMemberId==member.Id)
-                    .Select(r=>r.Role).FirstOrDefault()}).ToListAsync(ct);
-            return roster.Where(p=>ManpowerRoles.TeamRole(link.Role,p.RequestedRole,p.Approved)!="engineer")
-                .Select(p=>p.Id).ToArray();
+            var roster=ManpowerTeamWorkspaceAccess.RoomRoles(db)
+                .Where(r=>r.GroupId==groupId&&r.TeamId==team&&r.Role!="engineer");
+            people=people.Where(p=>roster.Any(r=>r.PersonId==p.Id));
         }else{
             if(ManpowerTeamWorkspaceAccess.HasTeamRooms(db,groupId))return [];
             people=people.Where(p=>db.Assignments.Any(a=>a.GroupId==groupId&&a.PersonId==p.Id&&a.Role!="engineer"));

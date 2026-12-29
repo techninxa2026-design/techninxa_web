@@ -651,7 +651,7 @@ assert "API test deployment" in get(admin,"/manpower?tab=groups"), "API-created 
 # One supervisor belongs to both crews. An admin approval in A must never
 # override B's Member policy, even though the legacy group projection is Supervisor.
 room_a={"teamId":api_team,"role":"member","assignedOn":DATE}
-room_b={"teamId":home_team,"role":"member","assignedOn":DATE}
+room_b={"teamId":home_team,"role":"auto","assignedOn":DATE}
 api("PUT",f"/groups/{api_group}/teams",{"teams":[room_a,room_b]},bearer=admin_token)
 def route_path(team):
     return f"/groups/{api_group}/attendance-routing?teamId={team}"
@@ -748,6 +748,8 @@ assert "API Work Ltd" in get(sup[3],"/manpower?tab=notices"), "Flutter notice mu
 # Same-team supervisors see the assigned team, never the other team's work.
 visible=api("GET","/availability?date="+DAY1,bearer=sup_token)["workers"]
 assert eng_id not in {w["id"] for w in visible}
+api("POST","/notices",{"company":"Missing team","location":"Area C","date":DAY2,
+    "reportingTime":"08:00","memberIds":[sup_id]},bearer=sup_token,expected=400)
 api("POST","/notices",{"company":"Invalid crew","location":"Site A","date":DAY2,
     "teamId":api_team,"reportingTime":"08:00","memberIds":[eng_id]},bearer=admin_token,expected=400)
 assert next(w for w in visible if w["id"]==sup_id)["teamName"]=="API integration crew"
@@ -876,8 +878,13 @@ api("POST",late_url,late_fields,bearer=admin_token,expected=403)
 request(sup[3],"/manpower"+late_url,(400,),late_fields)
 request(sup[3],"/manpower"+late_url,(200,),web_fields)
 assert api("POST",late_url,late_fields,bearer=sup_token)["status"]=="pending"
+# An explicit team leader still appears in the queue with a Member default.
+api("PUT",f"/groups/{api_group}/teams",{"teams":[room_a]},bearer=admin_token)
 pending=late_queue(admin_token)
 assert len(pending)==1 and pending[0]["requesterName"]=="QA Supervisor"
+api("POST",f"/users/{sup_id}/assign",{"teamId":api_team,"groupId":api_group,"role":"member"},bearer=admin_token)
+assert late_queue(admin_token)==[]
+api("POST",f"/users/{sup_id}/assign",{"teamId":api_team,"groupId":api_group,"role":"supervisor"},bearer=admin_token)
 assert pending[0]["teamName"]=="API integration crew" and pending[0]["workDate"].startswith(ABSENT_DAY)
 assert not late_queue(sup_token) and not late_queue(eng_token)
 assert late_status(sup_token)=="pending"
@@ -887,6 +894,7 @@ api("POST",decision_url,{"decision":"approve"},bearer=sup_token,expected=403)
 api("POST",decision_url,{"decision":"approve"},bearer=eng_token,expected=403)
 overview=get(admin,"/manpower")
 assert pending[0]["id"] in overview and "Late attendance requests" in overview
+api("PUT",f"/groups/{api_group}/teams",{"teams":[dict(room_a,role="auto")]},bearer=admin_token)
 request(admin,"/manpower"+decision_url,(302,),{"decision":"decline",TOKEN:token(overview)})
 assert late_status(sup_token)=="declined"
 assert api("POST",late_url,late_fields,bearer=sup_token)["status"]=="pending"
