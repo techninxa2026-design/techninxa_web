@@ -4,6 +4,31 @@
   const search = document.querySelector("[data-mm-users-search]");
   if (!directory || !search) return;
 
+  directory.querySelectorAll("[data-mm-assign-team]").forEach(form => {
+    const group = form.elements.groupId;
+    const team = form.elements.teamId;
+    const role = form.elements.namedItem("role");
+    function showRole() {
+      const pairs = (team.selectedOptions[0]?.dataset.roles || "").split(",");
+      const match = pairs.find(pair => pair.startsWith(group.value + "="));
+      role.value = match?.split("=")[1] || role.dataset.requested || "member";
+    }
+    function showTeams() {
+      const ids = (group.selectedOptions[0]?.dataset.teams || "").split(",").filter(Boolean);
+      team.disabled = !group.value;
+      for (const option of team.options) {
+        const hide = !!option.value && ids.length > 0 && !ids.includes(option.value);
+        option.disabled = option.hidden = hide;
+      }
+      if (team.selectedOptions[0]?.disabled || !group.value) team.value = "";
+      if (ids.length === 1) team.value = ids[0];
+      showRole();
+    }
+    group.addEventListener("change", showTeams);
+    team.addEventListener("change", showRole);
+    showTeams();
+  });
+
   const cards = Array.from(directory.querySelectorAll("[data-mm-user-card]"));
   search.addEventListener("input", () => {
     const term = search.value.trim().toLocaleLowerCase();

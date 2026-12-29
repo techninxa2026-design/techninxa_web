@@ -24,7 +24,7 @@
     <label>Username or email<input name="username" placeholder="Username or work email" required minlength="3" maxlength="80" autocapitalize="none" autocomplete="off" spellcheck="false"/></label>
     <label>Initial password<span class="mm-password-entry"><input id="mm-create-worker-password" name="password" type="password" placeholder="At least 8 characters" autocomplete="new-password" required minlength="8" maxlength="128"/><button type="button" class="mm-password-reveal" data-mm-reveal-password aria-controls="mm-create-worker-password" aria-pressed="false" aria-label="Show password">Show</button></span></label>
     <label>Requested role<select name="requestedRole" required>
-     <option value="member">Member</option><option value="supervisor">Supervisor</option><option value="engineer">Engineer</option>
+     <option value="member">Member</option><option value="supervisor">Supervisor / Team Leader</option><option value="engineer">Engineer</option>
     </select></label>
     <label>Hourly rate (BDT) · optional<input name="hourlyRate" type="number" min="0" max="1000000" step="0.01" placeholder="e.g. 300.00"/></label>
      <p class="mm-form-hint">A requested role does not authorize attendance, approvals or payroll. First assign the user to a team and group.</p>
@@ -58,7 +58,13 @@
     @if(assigned.Any()){
      <div class="mm-user-group-roles">
       @foreach(var assignment in assigned){
-       <span class="mm-pill">@Model.Groups.First(g=>g.Id==assignment.GroupId).Name · @ManpowerRoles.Label(assignment.Role)</span>
+       var groupName=Model.Groups.First(g=>g.Id==assignment.GroupId).Name;
+       @if(!Model.UsesTeamRooms(assignment.GroupId)){
+        <span class="mm-pill">@groupName · @ManpowerRoles.Label(assignment.Role)</span>
+       }
+       @foreach(var link in Model.TeamsInGroup(assignment.GroupId).Where(l=>Model.TeamMembers.Any(x=>x.TeamId==l.TeamId&&x.PersonId==p.Id))){
+        <span class="mm-pill">@groupName · @Model.Teams.FirstOrDefault(t=>t.Id==link.TeamId)?.Name · @ManpowerRoles.Label(Model.RoomRole(link.GroupId,link.TeamId,p.Id))</span>
+       }
       }
      </div>
     }
@@ -90,7 +96,7 @@
        <div class="mm-two">
         <label>Requested role<select name="requestedRole" required>
          <option value="member" selected="@(p.RequestedRole=="member")">Member</option>
-         <option value="supervisor" selected="@(p.RequestedRole=="supervisor")">Supervisor</option>
+         <option value="supervisor" selected="@(p.RequestedRole=="supervisor")">Supervisor / Team Leader</option>
          <option value="engineer" selected="@(p.RequestedRole=="engineer")">Engineer</option>
         </select></label>
         <label>Hourly rate (BDT)<input name="hourlyRate" type="number" min="0" max="1000000" step="0.01" value="@p.HourlyRate?.ToString(CultureInfo.InvariantCulture)" placeholder="Not set"/></label>
@@ -103,20 +109,28 @@
     }
     @if(p.IsActive && !previouslyRemoved && !protectedAdmin){
      <div class="mm-user-panel" id="mm-role-@p.Id" data-mm-panel hidden>
-      <div class="mm-user-panel-header"><h4>Approve group permissions</h4><p>Supervisor and Engineer rights apply only within the selected group.</p></div>
-      <p class="mm-muted mm-small">Assigning grants the selected group-specific permissions. This is separate from the requested role.</p>
-      <form action="/manpower/users/assign" method="post" class="mm-form">@Html.AntiForgeryToken()
+      <div class="mm-user-panel-header"><h4>Assign a team role</h4><p>Choose a group and a team. A Team Leader has Supervisor permissions in that team.</p></div>
+      <p class="mm-muted mm-small">Select Member to remove leadership while keeping team access. To remove access, edit membership in Teams.</p>
+      <form action="/manpower/users/assign" data-mm-assign-team method="post" class="mm-form">@Html.AntiForgeryToken()
        <input type="hidden" name="id" value="@p.Id"/>
        <div class="mm-two">
-        <label>Team<select name="teamId" required><option value="">Select team</option>@foreach(var t in Model.Teams){<option value="@t.Id">@t.Name</option>}</select></label>
-        <label>Group<select name="groupId" required><option value="">Select group</option>@foreach(var g in Model.Groups){<option value="@g.Id">@g.Name</option>}</select></label>
+        <label>Group<select name="groupId" required><option value="">Select group</option>
+         @foreach(var g in Model.Groups){
+          <option value="@g.Id" data-teams="@string.Join(",",Model.TeamsInGroup(g.Id).Select(l=>l.TeamId))">@g.Name</option>
+         }
+        </select></label>
+        <label>Team<select name="teamId" required><option value="">Select team</option>
+         @foreach(var t in Model.Teams){
+          <option value="@t.Id" data-roles="@string.Join(",",Model.GroupTeams.Where(l=>l.TeamId==t.Id).Select(l=>l.GroupId+"="+Model.RoomRole(l.GroupId,t.Id,p.Id)))">@t.Name</option>
+         }
+        </select></label>
        </div>
-       <label>Approved group role<select name="role" required>
+       <label>Approved team role<select name="role" data-requested="@p.RequestedRole" required>
         <option value="member" selected="@(p.RequestedRole=="member")">Member — group updates and chat</option>
-        <option value="supervisor" selected="@(p.RequestedRole=="supervisor")">Supervisor — attendance and notices</option>
+        <option value="supervisor" selected="@(p.RequestedRole=="supervisor")">Supervisor / Team Leader — attendance and notices</option>
         <option value="engineer" selected="@(p.RequestedRole=="engineer")">Engineer — complaints and approvals</option>
        </select></label>
-       <button class="mm-button" type="submit" disabled="@(!Model.Teams.Any()||!Model.Groups.Any())">Approve role and assign group</button>
+       <button class="mm-button" type="submit" disabled="@(!Model.Teams.Any()||!Model.Groups.Any())">Save team role</button>
       </form>
      </div>
     }

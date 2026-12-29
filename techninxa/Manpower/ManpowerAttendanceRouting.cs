@@ -12,12 +12,11 @@ public static class ManpowerAttendanceRouting
     // Apply the same effective role as the team room. A group can have
     // different roles for the same person in different teams.
     public static async Task<Guid[]> WorkerIdsAsync(ManpowerDbContext db,Guid groupId,Guid? teamId,CancellationToken ct=default) {
-        var people=db.People.AsNoTracking().Where(p=>p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin);
+        var people=ManpowerRoles.Workers(db,groupId).AsNoTracking();
         if(teamId is Guid team){
-            var role=await db.GroupTeams.Where(l=>l.GroupId==groupId&&l.TeamId==team).Select(l=>l.Role).FirstOrDefaultAsync(ct);
-            if(role==null||role=="engineer")return [];
-            people=people.Where(p=>db.TeamMembers.Any(m=>m.TeamId==team&&m.PersonId==p.Id));
-            if(role=="auto")people=people.Where(p=>p.RequestedRole!="engineer");
+            var roster=ManpowerTeamWorkspaceAccess.RoomRoles(db)
+                .Where(r=>r.GroupId==groupId&&r.TeamId==team&&r.Role!="engineer");
+            people=people.Where(p=>roster.Any(r=>r.PersonId==p.Id));
         }else{
             if(ManpowerTeamWorkspaceAccess.HasTeamRooms(db,groupId))return [];
             people=people.Where(p=>db.Assignments.Any(a=>a.GroupId==groupId&&a.PersonId==p.Id&&a.Role!="engineer"));
@@ -106,8 +105,8 @@ public static class ManpowerAttendanceRouting
     // available only to administrator, submitting supervisor and selected active engineer.
     public static bool CanRead(MmAttendance report, bool admin, Guid? actorId, bool engineerInGroup, bool legacyTeamAccess) =>
         admin || (report.ReviewEngineerId is Guid assigned
-            ? actorId == report.PublishedById || actorId == assigned && engineerInGroup
-            : IsCytech(report) ? actorId.HasValue && actorId == report.PublishedById : engineerInGroup || legacyTeamAccess);
+            ? legacyTeamAccess && actorId.HasValue && actorId == report.PublishedById || actorId == assigned && engineerInGroup
+            : IsCytech(report) ? legacyTeamAccess && actorId.HasValue && actorId == report.PublishedById : engineerInGroup || legacyTeamAccess);
 
     public static bool CanReview(
         MmAttendance report,

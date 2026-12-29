@@ -26,7 +26,10 @@ public static class ManpowerAttendanceReports
             // Export rights are restricted even for historical reports visible in a team feed.
             query=query.Where(a=>db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived)&&
                 db.Assignments.Any(m=>m.GroupId==a.GroupId&&m.PersonId==id&&
-                    ((!reviewOnly&&a.PublishedById==id)||(a.ReviewEngineerId==id&&m.Role=="engineer"))));
+                    ((!reviewOnly&&a.PublishedById==id&&
+                        (a.TeamId==null?!db.GroupTeams.Any(l=>l.GroupId==a.GroupId):
+                        db.GroupTeams.Any(l=>l.GroupId==a.GroupId&&l.TeamId==a.TeamId)&&
+                        db.TeamMembers.Any(t=>t.TeamId==a.TeamId&&t.PersonId==id)))||(a.ReviewEngineerId==id&&m.Role=="engineer"))));
         }
         page.Attendance=await query.OrderBy(a=>a.WorkDate).ThenBy(a=>a.GroupName)
             .ThenBy(a=>a.TeamId).ThenBy(a=>a.PublishedAtUtc).ToListAsync(ct);

@@ -100,6 +100,7 @@ public sealed partial class ManpowerController : Controller
     [EnableRateLimiting("public-write")]
     [RequestSizeLimit(16384)]
     public async Task<IActionResult> Register(string name,string username,string password,string? role) {
+        role=ManpowerRoles.Normalize(role);
         name=(name??"").Trim();username=(username??"").Trim().ToLowerInvariant();
         if(name.Length is <2 or >120 || !ManpowerUsername.IsValid(username) ||
            password is null || password.Length is <8 or >128 ||
@@ -192,7 +193,8 @@ public sealed partial class ManpowerController : Controller
             SupplierProductSearch=supplierProductSearch??"",SupplierProductFilter=NormalizeSupplierProductFilter(supplierProductFilter)};
         p.People=Admin?await db.People.OrderBy(x=>x.Name).ToListAsync():
             await db.People.Where(x=>x.IsActive&&x.DeletedAtUtc==null).OrderBy(x=>x.Name).ToListAsync();
-        p.TeamMembers=await db.TeamMembers.ToListAsync();
+        p.TeamMembers=await db.TeamMembers.AsNoTracking().Where(m=>Admin||
+            db.TeamMembers.Any(t=>t.TeamId==m.TeamId&&t.PersonId==UserId)).ToListAsync();
         p.Teams=Admin?await db.Teams.OrderBy(x=>x.Name).ToListAsync():
             await db.Teams.Where(t=>db.TeamMembers.Any(m=>m.TeamId==t.Id&&m.PersonId==UserId)).ToListAsync();
         p.Assignments=Admin?await db.Assignments.ToListAsync():
@@ -206,18 +208,37 @@ public sealed partial class ManpowerController : Controller
             await db.Groups.Where(g=>!g.IsArchived&&db.Assignments.Any(a=>a.GroupId==g.Id&&a.PersonId==UserId))
                 .OrderBy(g=>g.Name).ToListAsync();
         var gids=p.Groups.Select(g=>g.Id).ToList();
+        var linkIds=p.GroupTeams.Select(l=>l.Id).ToArray();
+        p.TeamRoles=(await ManpowerTeamWorkspaceAccess.RoomRoles(db).Where(r=>linkIds.Contains(r.LinkId)).ToListAsync())
+            .ToDictionary(r=>(r.LinkId,r.MemberId),r=>r.Role);
+        p.EngineerIds=(await db.Assignments.AsNoTracking().Where(a=>a.Role=="engineer"&&
+            db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived)).Select(a=>a.PersonId).Distinct().ToListAsync()).ToHashSet();
+        if(p.Tab=="notices")p.SchedulingTeamIds=await scheduling.VisibleNoticeTeamIdsAsync(UserId,Admin,HttpContext.RequestAborted);
         var engineerGroups=p.Assignments.Where(a=>a.PersonId==UserId&&a.Role=="engineer")
             .Select(a=>a.GroupId).ToHashSet();
         var linkedGroups=(await db.GroupTeams.AsNoTracking().Where(l=>gids.Contains(l.GroupId))
             .Select(l=>l.GroupId).Distinct().ToListAsync()).ToHashSet();
-        bool ReportVisible(Guid group,Guid? team) => Admin||engineerGroups.Contains(group)||
+        if(!Admin){
+            var accessible=p.GroupTeams.Select(l=>l.GroupId).ToHashSet();
+            p.Groups.RemoveAll(g=>linkedGroups.Contains(g.Id)&&!accessible.Contains(g.Id));
+            gids=p.Groups.Select(g=>g.Id).ToList();
+            var visibleMembers=(from l in p.GroupTeams join t in p.TeamMembers on l.TeamId equals t.TeamId
+                                select (l.GroupId,t.PersonId)).ToHashSet();
+            p.Assignments.RemoveAll(a=>!gids.Contains(a.GroupId)||
+                linkedGroups.Contains(a.GroupId)&&!visibleMembers.Contains((a.GroupId,a.PersonId)));
+            engineerGroups.IntersectWith(gids);
+        }
+        var roomTeams=p.GroupTeams.Select(l=>l.TeamId).Distinct().ToList();
+        bool RoomVisible(Guid group,Guid? team) => Admin||
             (linkedGroups.Contains(group)?team.HasValue&&p.GroupTeams.Any(l=>l.GroupId==group&&l.TeamId==team):team is null);
-        p.Events=await db.Events.Where(e=>gids.Contains(e.GroupId)).OrderByDescending(e=>e.CreatedAtUtc).Take(500).ToListAsync();
+        bool ReportVisible(Guid group,Guid? team) => engineerGroups.Contains(group)||RoomVisible(group,team);
+        p.Events=await db.Events.Where(e=>gids.Contains(e.GroupId)&&(Admin||
+                (e.TeamId.HasValue?roomTeams.Contains(e.TeamId.Value):!linkedGroups.Contains(e.GroupId)))).OrderByDescending(e=>e.CreatedAtUtc).Take(500).ToListAsync();
         p.Complaints=(await db.Complaints.Where(e=>gids.Contains(e.GroupId))
             .OrderByDescending(e=>e.CreatedAtUtc).ToListAsync())
             .Where(e=>ReportVisible(e.GroupId,e.TeamId)).Take(500).ToList();
         p.TeamNotices=await db.TeamNotices.AsNoTracking()
-            .Where(n=>gids.Contains(n.GroupId))
+            .Where(n=>gids.Contains(n.GroupId)&&(Admin||roomTeams.Contains(n.TeamId)))
             .OrderByDescending(n=>n.CreatedAtUtc).Take(500).ToListAsync();
         if((groupId??p.Groups.FirstOrDefault()?.Id) is Guid routeGroup&&TeamSupervisor(routeGroup,teamId))
             p.AttendanceRouting=await ManpowerAttendanceRouting.OptionsAsync(db,routeGroup,teamId,UserId,HttpContext.RequestAborted);
@@ -256,7 +277,7 @@ public sealed partial class ManpowerController : Controller
         p.Attendance=Admin?await adminReports.OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc).ToListAsync():
             (await db.Attendance.Where(a=>gids.Contains(a.GroupId))
                 .OrderByDescending(a=>a.WorkDate).ThenByDescending(a=>a.PublishedAtUtc).ToListAsync())
-                .Where(a=>ManpowerAttendanceRouting.CanRead(a,Admin,UserId,engineerGroups.Contains(a.GroupId),ReportVisible(a.GroupId,a.TeamId))).ToList();
+                .Where(a=>ManpowerAttendanceRouting.CanRead(a,Admin,UserId,engineerGroups.Contains(a.GroupId),RoomVisible(a.GroupId,a.TeamId))).ToList();
         var readableReportIds=p.Attendance.Select(a=>a.Id).ToHashSet();
         p.Events=p.Events.Where(ev=>ev.Kind!="attendance"||ev.ReferenceId is Guid refId&&readableReportIds.Contains(refId)).ToList();
         var reportTeamIds=p.Attendance.Select(a=>a.TeamId).Concat(p.Complaints.Select(c=>c.TeamId)).Concat(p.WorkEvents.Select(w=>(Guid?)w.TeamId))
@@ -337,7 +358,9 @@ public sealed partial class ManpowerController : Controller
         if(!Admin)return Denied();
         var worker=await db.People.FindAsync(id);
         if(worker==null||worker.DeletedAtUtc!=null||worker.IsManpowerAdmin||
-            !ManpowerRoles.IsPaidWorkerRole(worker.RequestedRole))return NotFound();
+            !ManpowerRoles.IsPaidWorkerRole(worker.RequestedRole)||
+            await db.Assignments.AnyAsync(a=>a.PersonId==id&&a.Role=="engineer"&&
+                db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived)))return NotFound();
         if(hourlyRate is null or <0 or >1000000 ||
             decimal.Round(hourlyRate.Value,2)!=hourlyRate.Value) {
             TempData["Error"]="Enter a valid hourly rate between 0 and 1,000,000 BDT, using up to two decimal places.";
@@ -364,6 +387,7 @@ public sealed partial class ManpowerController : Controller
     [HttpPost("workers/save")]
     public async Task<IActionResult> SaveWorker(Guid? id,string name,string username,decimal? hourlyRate,string? password,string? requestedRole,string? returnTab) {
         if(!Admin)return Denied();
+        if(requestedRole!=null)requestedRole=ManpowerRoles.Normalize(requestedRole);
         var returnTo=returnTab=="users"?"users":"accounts";
         name=(name??"").Trim();username=(username??"").Trim().ToLowerInvariant();
         if(name.Length is <2 or >120 || !ManpowerUsername.IsValid(username) ||
@@ -391,6 +415,8 @@ public sealed partial class ManpowerController : Controller
         worker.Name=name;worker.Username=username;worker.HourlyRate=hourlyRate;
         if(requestedRole!=null)worker.RequestedRole=requestedRole;
         await db.SaveChangesAsync();
+        if(!created&&previousRole!=worker.RequestedRole)
+            await groupTeamService.RefreshProfileAsync(worker.Id,UserId,ActorName,HttpContext.RequestAborted);
         var profileChanged=previousName!=worker.Name||previousUsername!=worker.Username;
         var accountChanged=created||profileChanged||previousRole!=worker.RequestedRole||previousRate!=worker.HourlyRate||passwordChanged;
         if(worker.Id!=UserId && accountChanged) {
@@ -422,6 +448,7 @@ public sealed partial class ManpowerController : Controller
     [HttpPost("users/manage")]
     public async Task<IActionResult> ManageUser(Guid id,string name,string username,
         string requestedRole,bool active,decimal? hourlyRate,string? password) {
+        requestedRole=ManpowerRoles.Normalize(requestedRole);
         if(!Admin)return Denied();
         var worker=await db.People.FindAsync(id);
         if(worker==null||worker.DeletedAtUtc!=null)return NotFound();
@@ -460,6 +487,8 @@ public sealed partial class ManpowerController : Controller
         if(!string.IsNullOrEmpty(password))
             worker.PasswordHash=Hasher.HashPassword(worker,password);
         await db.SaveChangesAsync();
+        if(wasActive!=worker.IsActive||previousRequestedRole!=worker.RequestedRole)
+            await groupTeamService.RefreshProfileAsync(worker.Id,UserId,ActorName,HttpContext.RequestAborted);
         var accountChanges=new List<string>();
         if(!wasActive&&active)accountChanges.Add("restored your account access");
         if(previousName!=worker.Name||previousUsername!=worker.Username)accountChanges.Add("updated your profile or login details");
@@ -507,7 +536,8 @@ public sealed partial class ManpowerController : Controller
     [HttpPost("users/assign")]
     public async Task<IActionResult> AssignUser(Guid id,Guid teamId,Guid groupId,string role) {
         if(!Admin)return Denied();
-        if(!ManpowerRoles.IsWorkerRole(role))return BadRequest("Invalid group role.");
+        role=ManpowerRoles.Normalize(role);
+        if(!ManpowerRoles.IsWorkerRole(role))return BadRequest("Invalid team role.");
         if(!await db.People.AnyAsync(p=>p.Id==id&&p.IsActive&&p.DeletedAtUtc==null) ||
            !await db.Teams.AnyAsync(t=>t.Id==teamId) ||
            !await db.Groups.AnyAsync(g=>g.Id==groupId&&!g.IsArchived)){
@@ -517,15 +547,14 @@ public sealed partial class ManpowerController : Controller
         var team=await db.Teams.FindAsync(teamId);
         var group=await db.Groups.FindAsync(groupId);
         var workerName=await db.People.Where(p=>p.Id==id).Select(p=>p.Name).FirstOrDefaultAsync()??"A worker";
-        await using var tx=await db.Database.BeginTransactionAsync();
-        var teamMemberExists=await db.TeamMembers.AnyAsync(t=>t.PersonId==id&&t.TeamId==teamId);
-        if(!teamMemberExists)
-            db.TeamMembers.Add(new MmTeamMember{PersonId=id,TeamId=teamId});
-        var assignment=await db.Assignments.SingleOrDefaultAsync(a=>a.PersonId==id&&a.GroupId==groupId);
-        var accessChanged=!teamMemberExists||assignment==null||assignment.Role!=role;
-        if(assignment==null)db.Assignments.Add(new MmAssignment{
-            PersonId=id,GroupId=groupId,Role=role,AssignedOn=DateTime.UtcNow.Date});
-        else {assignment.Role=role;assignment.AssignedOn=DateTime.UtcNow.Date;}
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        bool accessChanged;
+        try {
+            accessChanged=await groupTeamService.AssignUserAsync(id,teamId,groupId,role,UserId,ActorName,HttpContext.RequestAborted);
+        } catch(WorkforceRuleException ex) {
+            TempData["Error"]=ex.Message;
+            return Back("users");
+        }
         if(accessChanged)
             await notifications.EnqueueSystemEventAsync("Your account is approved",
                 $"An administrator assigned you to {team?.Name??"a team"} and {group?.Name??"a group"} as {ManpowerRoles.Label(role)}. Your group access is now active.",
@@ -536,7 +565,7 @@ public sealed partial class ManpowerController : Controller
                 "operations","normal",UserId,ActorName,groupId,HttpContext.RequestAborted);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
-        TempData["Success"]="Worker added to team and group with approved "+ManpowerRoles.Label(role)+" permissions.";
+        TempData["Success"]="Saved the selected team’s "+ManpowerRoles.Label(role)+" permissions.";
         return Back("users");
     }
     // Only the original corporate administrator may grant or revoke the global

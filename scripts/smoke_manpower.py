@@ -205,7 +205,7 @@ notice=get(admin,"/manpower?tab=notices")
 request(admin,"/manpower/notices/save",(302,),[
     ("company","QA Testing Ltd"),("location","North work site"),("workDate",DATE),
     ("reportingTime","08:00"),("instructions","Report to gate three"),
-    ("members",eng_id),("members",member_id),(TOKEN,token(notice))])
+    ("members",member_id),(TOKEN,token(notice))])
 assert "QA Testing Ltd" in get(member[3],"/manpower?tab=notices")
 assert "QA Testing Ltd" not in get(outsider[3],"/manpower?tab=notices")
 
@@ -362,7 +362,7 @@ leave=api("GET","/availability?date="+DAY3,bearer=sup_token)["workers"]
 assert next(w for w in leave if w["id"]==member_id)["status"]=="approved_leave"
 api("POST","/notices",{
     "company":"Rejected because on leave","location":"Test","date":DAY3,
-    "reportingTime":"08:00","memberIds":[member_id]
+    "teamId":home_team_id,"reportingTime":"08:00","memberIds":[member_id]
 },bearer=sup_token,expected=409)
 
 # First-stage rejection is terminal and cannot be overridden by Admin.
@@ -627,7 +627,8 @@ api("PUT",f"/groups/{api_group}/teams",{"teams":[
 ]},bearer=admin_token)
 linked_group=next(g for g in api("GET","/bootstrap",bearer=admin_token)["groups"]
     if g["id"]==api_group)
-assert linked_group["teamAssignments"]==[{"teamId":api_team,"role":"auto","assignedOn":DATE}]
+assert linked_group["teamAssignments"]==[{"teamId":api_team,"role":"auto","assignedOn":DATE,
+    "memberRoles":{sup_id:"supervisor",eng_id:"engineer",paid_id:"member"}}]
 assert {r["role"] for r in linked_group["members"]}=={"supervisor","engineer","member"}
 assert any(g["id"]==api_group and len(g["teamAssignments"])==1 for g in
     api("GET","/bootstrap",bearer=sup_token)["groups"]), "Workers see only Teams they belong to"
@@ -647,6 +648,31 @@ assert any(g["id"]==api_group for g in api("GET","/bootstrap",bearer=sup_token)[
 assert any(t["id"]==api_team for t in api("GET","/bootstrap",bearer=sup_token)["teams"])
 assert "API integration crew" in get(admin,"/manpower?tab=teams"), "API-created team must render in MVC"
 assert "API test deployment" in get(admin,"/manpower?tab=groups"), "API-created group must render in MVC"
+# One supervisor belongs to both crews. An admin approval in A must never
+# override B's Member policy, even though the legacy group projection is Supervisor.
+room_a={"teamId":api_team,"role":"member","assignedOn":DATE}
+room_b={"teamId":home_team,"role":"auto","assignedOn":DATE}
+api("PUT",f"/groups/{api_group}/teams",{"teams":[room_a,room_b]},bearer=admin_token)
+def route_path(team):
+    return f"/groups/{api_group}/attendance-routing?teamId={team}"
+api("GET",route_path(api_team),bearer=sup_token,expected=403)
+api("POST",f"/users/{sup_id}/assign",{"teamId":api_team,"groupId":api_group,"role":"team_leader"},
+    bearer=sup_token,expected=403)
+request(admin,"/manpower/users/assign",(302,),{"id":sup_id,"teamId":api_team,
+    "groupId":api_group,"role":"Team Leader",TOKEN:token(get(admin,"/manpower?tab=users"))})
+assert set(api("GET",route_path(api_team),bearer=sup_token)["workerIds"])=={sup_id,paid_id}
+api("GET",route_path(home_team),bearer=sup_token,expected=403)
+assert "data-mm-open-attendance" in get(sup[3],f"/manpower?tab=groups&groupId={api_group}&teamId={api_team}")
+assert "data-mm-open-attendance" not in get(sup[3],f"/manpower?tab=groups&groupId={api_group}&teamId={home_team}")
+mobile=next(g for g in api("GET","/bootstrap",bearer=sup_token)["groups"] if g["id"]==api_group)
+assert {t["teamId"]:t["memberRoles"][sup_id] for t in mobile["teamAssignments"]}=={api_team:"supervisor",home_team:"member"}
+api("POST",f"/users/{sup_id}/assign",{"teamId":api_team,"groupId":api_group,"role":"member"},bearer=admin_token)
+api("GET",route_path(api_team),bearer=sup_token,expected=403)
+api("POST",f"/users/{sup_id}/assign",{"teamId":api_team,"groupId":api_group,"role":"team_leader"},bearer=admin_token)
+api("PUT",f"/groups/{api_group}/teams",{"teams":[dict(room_a,role="auto")]},bearer=admin_token)
+api("GET",route_path(home_team),bearer=sup_token,expected=403)
+assert sup_id in api("GET",route_path(api_team),bearer=sup_token)["workerIds"]
+print("PASS Supervisor / Team Leader approval, demotion, team isolation and engineer exclusion",flush=True)
 chat=api("POST",f"/groups/{api_group}/messages",{"text":"Message from mobile","teamId":api_team},
     bearer=sup_token)
 assert chat["id"]
@@ -714,13 +740,18 @@ assert edited["requiredWorkerCount"]==20 and edited["endDate"] is None
 
 notice=api("POST","/notices",{"company":"API Work Ltd","location":"Plant 7",
     "date":DAY1,"reportingTime":"08:30","instructions":"Safety check",
-    "teamId":api_team,"memberIds":[sup_id,eng_id]},bearer=admin_token)
+    "teamId":api_team,"memberIds":[sup_id,paid_id]},bearer=admin_token)
 assert notice["id"]
 assert any(n["id"]==notice["id"] for n in
-    api("GET","/bootstrap",bearer=eng_token)["workNotices"])
+    api("GET","/bootstrap",bearer=sup_token)["workNotices"])
 assert "API Work Ltd" in get(sup[3],"/manpower?tab=notices"), "Flutter notice must render in MVC"
 # Same-team supervisors see the assigned team, never the other team's work.
 visible=api("GET","/availability?date="+DAY1,bearer=sup_token)["workers"]
+assert eng_id not in {w["id"] for w in visible}
+api("POST","/notices",{"company":"Missing team","location":"Area C","date":DAY2,
+    "reportingTime":"08:00","memberIds":[sup_id]},bearer=sup_token,expected=400)
+api("POST","/notices",{"company":"Invalid crew","location":"Site A","date":DAY2,
+    "teamId":api_team,"reportingTime":"08:00","memberIds":[eng_id]},bearer=admin_token,expected=400)
 assert next(w for w in visible if w["id"]==sup_id)["teamName"]=="API integration crew"
 assert not next(w for w in visible if w["id"]==sup_id)["available"]
 api("POST","/notices",{
@@ -847,8 +878,13 @@ api("POST",late_url,late_fields,bearer=admin_token,expected=403)
 request(sup[3],"/manpower"+late_url,(400,),late_fields)
 request(sup[3],"/manpower"+late_url,(200,),web_fields)
 assert api("POST",late_url,late_fields,bearer=sup_token)["status"]=="pending"
+# An explicit team leader still appears in the queue with a Member default.
+api("PUT",f"/groups/{api_group}/teams",{"teams":[room_a]},bearer=admin_token)
 pending=late_queue(admin_token)
 assert len(pending)==1 and pending[0]["requesterName"]=="QA Supervisor"
+api("POST",f"/users/{sup_id}/assign",{"teamId":api_team,"groupId":api_group,"role":"member"},bearer=admin_token)
+assert late_queue(admin_token)==[]
+api("POST",f"/users/{sup_id}/assign",{"teamId":api_team,"groupId":api_group,"role":"supervisor"},bearer=admin_token)
 assert pending[0]["teamName"]=="API integration crew" and pending[0]["workDate"].startswith(ABSENT_DAY)
 assert not late_queue(sup_token) and not late_queue(eng_token)
 assert late_status(sup_token)=="pending"
@@ -858,6 +894,7 @@ api("POST",decision_url,{"decision":"approve"},bearer=sup_token,expected=403)
 api("POST",decision_url,{"decision":"approve"},bearer=eng_token,expected=403)
 overview=get(admin,"/manpower")
 assert pending[0]["id"] in overview and "Late attendance requests" in overview
+api("PUT",f"/groups/{api_group}/teams",{"teams":[dict(room_a,role="auto")]},bearer=admin_token)
 request(admin,"/manpower"+decision_url,(302,),{"decision":"decline",TOKEN:token(overview)})
 assert late_status(sup_token)=="declined"
 assert api("POST",late_url,late_fields,bearer=sup_token)["status"]=="pending"
@@ -993,11 +1030,13 @@ with urllib.request.urlopen(req,timeout=30) as result:
     assert result.status==200 and result.headers["Content-Type"].startswith("image/")
     assert len(result.read())>30000
 
-# In a team-linked group, individual assignment is forbidden, even from
-# Users & roles. Add the worker to the source Team to grant group access.
+# Individual approvals must match a linked team, and survive a roster refresh.
+api("POST",f"/users/{api_new}/assign",{
+    "teamId":home_team,"groupId":api_group,"role":"engineer"
+},bearer=admin_token,expected=409)
 api("POST",f"/users/{api_new}/assign",{
     "teamId":api_team,"groupId":api_group,"role":"engineer"
-},bearer=admin_token,expected=409)
+},bearer=admin_token)
 api("POST","/teams",{
     "id":api_team,"name":"API integration crew","description":"API test",
     "memberIds":[sup_id,eng_id,paid_id,api_new]

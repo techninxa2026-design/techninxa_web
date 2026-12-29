@@ -11,10 +11,41 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
     public static bool ValidRole(string? role) =>
         role is "auto" or "member" or "engineer" or "supervisor";
 
-    private static string EffectiveRole(MmGroupTeam link,MmPerson person) =>
-        link.Role=="auto" && ManpowerRoles.IsWorkerRole(person.RequestedRole)
-            ? person.RequestedRole.ToLowerInvariant()
-            : link.Role=="auto"?"member":link.Role;
+    // Called only by admin endpoints inside their assignment transaction.
+    public async Task<bool> AssignUserAsync(Guid id, Guid teamId, Guid groupId, string role,
+        Guid? actorId, string actorName, CancellationToken ct) {
+        if(!ManpowerRoles.IsWorkerRole(role)||
+           !await db.People.AnyAsync(p=>p.Id==id&&p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin,ct))
+            throw new WorkforceRuleException(400,"Choose an active non-admin account and a valid role.");
+        var link=await db.GroupTeams.SingleOrDefaultAsync(l=>l.GroupId==groupId&&l.TeamId==teamId,ct);
+        if(link==null&&await db.GroupTeams.AnyAsync(l=>l.GroupId==groupId,ct))
+            throw new WorkforceRuleException(409,"Choose a team linked to this group.");
+        var member=await db.TeamMembers.SingleOrDefaultAsync(m=>m.TeamId==teamId&&m.PersonId==id,ct);
+        var added=member==null;
+        if(member==null){
+            if(await db.GroupTeams.AnyAsync(l=>l.TeamId==teamId&&l.GroupId!=groupId,ct))
+                throw new WorkforceRuleException(409,"This team is shared. Add the person in Teams first, then approve their role here.");
+            member=new MmTeamMember{TeamId=teamId,PersonId=id};
+            db.TeamMembers.Add(member);
+        }
+        if(link==null){
+            var row=await db.Assignments.SingleOrDefaultAsync(a=>a.GroupId==groupId&&a.PersonId==id,ct);
+            if(row==null)db.Assignments.Add(new MmAssignment{GroupId=groupId,PersonId=id,Role=role});
+            else {
+                if(!added&&row.Role==role)return false;
+                row.Role=role;
+                row.AssignedOn=DateTime.UtcNow.Date;
+            }
+            return true;
+        }
+        var grant=await db.TeamRoles.SingleOrDefaultAsync(r=>r.GroupTeamId==link.Id&&r.TeamMemberId==member.Id,ct);
+        var changed=grant?.Role!=role;
+        if(grant==null)db.TeamRoles.Add(new MmTeamRole{GroupTeamId=link.Id,TeamMemberId=member.Id,Role=role});
+        else grant.Role=role;
+        await db.SaveChangesAsync(ct);
+        await ReconcileGroupAsync(groupId,actorId,actorName,ct);
+        return changed;
+    }
 
     private static int Priority(string role) => role switch {
         "engineer"=>3,"supervisor"=>2,_=>1
@@ -49,26 +80,13 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
 
     public async Task<int> ReconcileGroupAsync(Guid groupId,Guid? actorId=null,
         string actorName="Cytech Manpower",CancellationToken ct=default) {
-        var links=await db.GroupTeams.AsNoTracking().Where(x=>x.GroupId==groupId).ToListAsync(ct);
-        // On legacy groups with no links, do not erase historic manual roster.
-        // Explicitly passing an empty link set to ReplaceLinksAsync IS a removal.
-        var memberIds=links.Select(l=>l.TeamId).ToArray();
-        var teamMembers=await db.TeamMembers.AsNoTracking()
-            .Where(x=>memberIds.Contains(x.TeamId)).ToListAsync(ct);
-        var peopleIds=teamMembers.Select(m=>m.PersonId).Distinct().ToArray();
-        var active=await db.People.AsNoTracking()
-            .Where(p=>peopleIds.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin)
-            .ToDictionaryAsync(p=>p.Id,ct);
+        var rooms=await ManpowerTeamWorkspaceAccess.RoomRoles(db).Where(r=>r.GroupId==groupId).ToListAsync(ct);
         var desired=new Dictionary<Guid,(string Role,DateTime Date)>();
-        foreach(var link in links) {
-            foreach(var membership in teamMembers.Where(m=>m.TeamId==link.TeamId)) {
-                if(!active.TryGetValue(membership.PersonId,out var person))continue;
-                var role=EffectiveRole(link,person);
-                if(!desired.TryGetValue(person.Id,out var prior)||
-                    Priority(role)>Priority(prior.Role)||
-                    Priority(role)==Priority(prior.Role)&&link.AssignedOn.Date<prior.Date)
-                    desired[person.Id]=(role,link.AssignedOn.Date);
-            }
+        foreach(var room in rooms) {
+            if(!desired.TryGetValue(room.PersonId,out var prior)||
+                Priority(room.Role)>Priority(prior.Role)||
+                Priority(room.Role)==Priority(prior.Role)&&room.AssignedOn.Date<prior.Date)
+                desired[room.PersonId]=(room.Role,room.AssignedOn.Date);
         }
         if(desired.Count>500)
             throw new WorkforceRuleException(400,"This group would exceed 500 active workers.");
@@ -103,6 +121,14 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
                 removed.Where(x=>x!=actorId),groupId,ct);
         await db.SaveChangesAsync(ct);
         return desired.Count;
+    }
+
+    public async Task RefreshProfileAsync(Guid personId,Guid? actorId,string actorName,CancellationToken ct) {
+        var groups=await db.GroupTeams.Where(l=>db.TeamMembers.Any(m=>
+            m.TeamId==l.TeamId&&m.PersonId==personId)&&db.Groups.Any(g=>g.Id==l.GroupId&&!g.IsArchived))
+            .Select(l=>l.GroupId).Distinct().ToListAsync(ct);
+        foreach(var groupId in groups)
+            await ReconcileGroupAsync(groupId,actorId,actorName,ct);
     }
 
     // Called in the existing team-update transaction, AFTER TeamMembers save.

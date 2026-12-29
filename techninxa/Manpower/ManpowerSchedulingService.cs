@@ -42,7 +42,7 @@ public sealed class ManpowerSchedulingService(
     public Task<List<Guid>> VisibleNoticeTeamIdsAsync(Guid? userId, bool admin, CancellationToken ct=default) =>
         admin ? db.Teams.Select(t=>t.Id).ToListAsync(ct) :
         userId is Guid id && CanViewAvailability(userId,false) ?
-            db.TeamMembers.Where(t=>t.PersonId==id).Select(t=>t.TeamId).ToListAsync(ct) :
+            ManpowerTeamWorkspaceAccess.SchedulingTeamsAsync(db,id,ct) :
             Task.FromResult(new List<Guid>());
 
     public async Task<List<WorkerAvailability>> AvailabilityAsync(Guid? userId, bool admin,
@@ -51,9 +51,10 @@ public sealed class ManpowerSchedulingService(
             throw new WorkforceRuleException(403,"Supervisor, Engineer or Admin access required.");
         var date=day.Date;
         var visibleTeams=(await VisibleNoticeTeamIdsAsync(userId,admin,ct)).ToHashSet();
-        var workers=await db.People.AsNoTracking()
-            .Where(p=>p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin &&
-                db.TeamMembers.Any(t=>t.PersonId==p.Id))
+        // Group engineers retain the existing redacted availability view.
+        var directory=admin||ActiveAssignments.Any(a=>a.PersonId==userId&&a.Role=="engineer");
+        var workers=await ManpowerRoles.Workers(db).AsNoTracking()
+            .Where(p=>db.TeamMembers.Any(t=>t.PersonId==p.Id&&(directory||visibleTeams.Contains(t.TeamId))))
             .OrderBy(p=>p.Name).Select(p=>new {p.Id,p.Name}).ToListAsync(ct);
         var booked=await (from n in db.WorkNotices.AsNoTracking()
             join m in db.WorkNoticeMembers.AsNoTracking() on n.Id equals m.NoticeId
@@ -103,14 +104,11 @@ public sealed class ManpowerSchedulingService(
                 .Select(t=>t.PersonId).Distinct().CountAsync(ct);
             if(members!=workers.Count)
                 throw new WorkforceRuleException(400,"Every selected worker must belong to the chosen team.");
-        } else if(!admin && userId is Guid nonAdmin &&
-            ActiveAssignments.Any(a=>a.PersonId==nonAdmin&&a.Role=="engineer")) {
-            // An Engineer's first notice cannot be an unscoped company-wide booking.
-            // Existing supervisor clients may still omit TeamId for compatibility.
-            var supervisor=ActiveAssignments.Any(a=>a.PersonId==nonAdmin&&a.Role=="supervisor");
-            if(!supervisor)
-                throw new WorkforceRuleException(400,"Choose the team responsible for this notice.");
+        } else if(!admin) {
+            throw new WorkforceRuleException(400,"Choose the team responsible for this notice.");
         }
+        if(await ManpowerRoles.Workers(db).CountAsync(p=>workers.Contains(p.Id),ct)!=workers.Count)
+            throw new WorkforceRuleException(400,"Choose active workers only. Engineers cannot be scheduled as workers.");
         var booked=await db.WorkNoticeMembers.AsNoTracking().AnyAsync(m=>workers.Contains(m.PersonId) &&
             db.WorkNotices.Any(n=>n.Id==m.NoticeId&&n.WorkDate==day.Date),ct);
         if(booked)throw new WorkforceRuleException(409,
