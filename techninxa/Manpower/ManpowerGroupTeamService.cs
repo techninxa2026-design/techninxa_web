@@ -11,10 +11,41 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
     public static bool ValidRole(string? role) =>
         role is "auto" or "member" or "engineer" or "supervisor";
 
-    private static string EffectiveRole(MmGroupTeam link,MmPerson person) =>
-        link.Role=="auto" && ManpowerRoles.IsWorkerRole(person.RequestedRole)
-            ? person.RequestedRole.ToLowerInvariant()
-            : link.Role=="auto"?"member":link.Role;
+    // Called only by admin endpoints inside their assignment transaction.
+    public async Task<bool> AssignUserAsync(Guid id, Guid teamId, Guid groupId, string role,
+        Guid? actorId, string actorName, CancellationToken ct) {
+        if(!ManpowerRoles.IsWorkerRole(role)||
+           !await db.People.AnyAsync(p=>p.Id==id&&p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin,ct))
+            throw new WorkforceRuleException(400,"Choose an active non-admin account and a valid role.");
+        var link=await db.GroupTeams.SingleOrDefaultAsync(l=>l.GroupId==groupId&&l.TeamId==teamId,ct);
+        if(link==null&&await db.GroupTeams.AnyAsync(l=>l.GroupId==groupId,ct))
+            throw new WorkforceRuleException(409,"Choose a team linked to this group.");
+        var member=await db.TeamMembers.SingleOrDefaultAsync(m=>m.TeamId==teamId&&m.PersonId==id,ct);
+        var added=member==null;
+        if(member==null){
+            if(await db.GroupTeams.AnyAsync(l=>l.TeamId==teamId&&l.GroupId!=groupId,ct))
+                throw new WorkforceRuleException(409,"This team is shared. Add the person in Teams first, then approve their role here.");
+            member=new MmTeamMember{TeamId=teamId,PersonId=id};
+            db.TeamMembers.Add(member);
+        }
+        if(link==null){
+            var row=await db.Assignments.SingleOrDefaultAsync(a=>a.GroupId==groupId&&a.PersonId==id,ct);
+            if(row==null)db.Assignments.Add(new MmAssignment{GroupId=groupId,PersonId=id,Role=role});
+            else {
+                if(!added&&row.Role==role)return false;
+                row.Role=role;
+                row.AssignedOn=DateTime.UtcNow.Date;
+            }
+            return true;
+        }
+        var grant=await db.TeamRoles.SingleOrDefaultAsync(r=>r.GroupTeamId==link.Id&&r.TeamMemberId==member.Id,ct);
+        var changed=grant?.Role!=role;
+        if(grant==null)db.TeamRoles.Add(new MmTeamRole{GroupTeamId=link.Id,TeamMemberId=member.Id,Role=role});
+        else grant.Role=role;
+        await db.SaveChangesAsync(ct);
+        await ReconcileGroupAsync(groupId,actorId,actorName,ct);
+        return changed;
+    }
 
     private static int Priority(string role) => role switch {
         "engineer"=>3,"supervisor"=>2,_=>1
@@ -59,11 +90,15 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
         var active=await db.People.AsNoTracking()
             .Where(p=>peopleIds.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin)
             .ToDictionaryAsync(p=>p.Id,ct);
+        var linkIds=links.Select(l=>l.Id).ToArray();
+        var grants=(await db.TeamRoles.AsNoTracking().Where(r=>linkIds.Contains(r.GroupTeamId))
+            .ToListAsync(ct)).ToDictionary(r=>(r.GroupTeamId,r.TeamMemberId),r=>r.Role);
         var desired=new Dictionary<Guid,(string Role,DateTime Date)>();
         foreach(var link in links) {
             foreach(var membership in teamMembers.Where(m=>m.TeamId==link.TeamId)) {
                 if(!active.TryGetValue(membership.PersonId,out var person))continue;
-                var role=EffectiveRole(link,person);
+                var role=ManpowerRoles.TeamRole(link.Role,person.RequestedRole,
+                    grants.GetValueOrDefault((link.Id,membership.Id)));
                 if(!desired.TryGetValue(person.Id,out var prior)||
                     Priority(role)>Priority(prior.Role)||
                     Priority(role)==Priority(prior.Role)&&link.AssignedOn.Date<prior.Date)

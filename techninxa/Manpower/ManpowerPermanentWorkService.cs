@@ -39,7 +39,7 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
             if(!await db.Teams.AnyAsync(t=>t.Id==team,ct))
                 throw new WorkforceRuleException(400,"Choose a valid team.");
             if(!admin && (actor is not Guid id ||
-                !await db.TeamMembers.AnyAsync(t=>t.TeamId==team&&t.PersonId==id,ct)))
+                !(await ManpowerTeamWorkspaceAccess.SchedulingTeamsAsync(db,id,ct)).Contains(team)))
                 throw new WorkforceRuleException(403,"Only your assigned team is permitted.");
             var count=await db.TeamMembers.AsNoTracking().Where(t=>
                 t.TeamId==team&&workers.Contains(t.PersonId) &&
@@ -47,10 +47,11 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
                 .Select(t=>t.PersonId).Distinct().CountAsync(ct);
             if(count!=workers.Count)
                 throw new WorkforceRuleException(400,"Selected workers must be active members of that team.");
-        } else if(!admin && actor is Guid id &&
-            !ActiveAssignments.Any(a=>a.PersonId==id&&a.Role=="supervisor")) {
+        } else if(!admin) {
             throw new WorkforceRuleException(400,"Choose your responsible team.");
         }
+        if(await ManpowerRoles.Workers(db).CountAsync(p=>workers.Contains(p.Id),ct)!=workers.Count)
+            throw new WorkforceRuleException(400,"Choose active workers only.");
     }
 
     // Safe for both browser and mobile: only the owner sees their assignment details.
@@ -131,7 +132,7 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
                db.Assignments.Any(w=>w.GroupId==a.GroupId&&w.PersonId==worker&&w.Role=="member"),ct))
             throw new WorkforceRuleException(403,
                 "Permanent ownership requires the Engineer and worker to share a team and active group.");
-        if(!await db.People.AnyAsync(p=>p.Id==worker&&p.IsActive&&p.DeletedAtUtc==null,ct))
+        if(!await ManpowerRoles.Workers(db).AnyAsync(p=>p.Id==worker,ct))
             throw new WorkforceRuleException(400,"Choose an active worker.");
     }
 

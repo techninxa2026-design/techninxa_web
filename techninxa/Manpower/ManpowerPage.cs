@@ -25,6 +25,11 @@ public sealed class ManpowerPage {
     public List<MmTeamMember> TeamMembers { get; set; } = [];
     public List<MmGroup> Groups { get; set; } = [];
     public List<MmAssignment> Assignments { get; set; } = [];
+    public Dictionary<(Guid Link,Guid Member),string> TeamRoles { get; set; } = [];
+    public HashSet<Guid> EngineerIds { get; set; } = [];
+    public List<Guid> SchedulingTeamIds { get; set; } = [];
+    public bool IsWorker(MmPerson p) => p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin&&
+        p.RequestedRole!="engineer"&&!EngineerIds.Contains(p.Id);
     public List<MmGroupTeam> GroupTeams { get; set; } = [];
     public Dictionary<Guid,string> ReportTeamNames { get; set; } = [];
     public string ReportTeam(Guid? id)=>id is Guid team?ReportTeamNames.GetValueOrDefault(team,"Former Team"):"Group";
@@ -47,10 +52,10 @@ public sealed class ManpowerPage {
         if(personId is not Guid id)return "";
         if(teamId is Guid target){
             var link=GroupTeams.FirstOrDefault(x=>x.GroupId==groupId&&x.TeamId==target);
-            if(link is null||!TeamMembers.Any(m=>m.TeamId==target&&m.PersonId==id))return "";
-            if(link.Role!="auto")return link.Role;
+            var member=TeamMembers.FirstOrDefault(m=>m.TeamId==target&&m.PersonId==id);
+            if(link==null||member==null)return "";
             var requested=People.FirstOrDefault(p=>p.Id==id)?.RequestedRole;
-            return ManpowerRoles.IsWorkerRole(requested)?requested!.ToLowerInvariant():"member";
+            return ManpowerRoles.TeamRole(link.Role,requested,TeamRoles.GetValueOrDefault((link.Id,member.Id)));
         }
         return UsesTeamRooms(groupId)?"":Assignments.FirstOrDefault(a=>a.GroupId==groupId&&a.PersonId==id)?.Role??"";
     }
@@ -116,7 +121,7 @@ public sealed class ManpowerPage {
     public MmInventoryItem? InventoryItem(Guid id) => InventoryItems.FirstOrDefault(item => item.Id == id);
     public List<MmPerson> PaidWorkers => People
         .Where(person => !person.IsManpowerAdmin && person.DeletedAtUtc == null &&
-            ManpowerRoles.IsPaidWorkerRole(person.RequestedRole))
+            ManpowerRoles.IsPaidWorkerRole(person.RequestedRole)&&!EngineerIds.Contains(person.Id))
         .OrderBy(person => person.Name, StringComparer.OrdinalIgnoreCase)
         .ToList();
     public string Workplace(Guid personId) {

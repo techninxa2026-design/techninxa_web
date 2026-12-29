@@ -57,6 +57,14 @@ public sealed class MmGroupTeam {
     [MaxLength(20)] public string Role { get; set; } = "auto";
     public DateTime AssignedOn { get; set; } = DateTime.Today;
 }
+// A role belongs to one live team membership in one group. Revoking either
+// parent also removes its grant, so a later rejoin cannot revive old rights.
+[Table("MmTeamRoles")]
+public sealed class MmTeamRole {
+    public Guid GroupTeamId { get; set; }
+    public Guid TeamMemberId { get; set; }
+    [MaxLength(20)] public string Role { get; set; } = "member";
+}
 [Table("MmAssignments")]
 public sealed class MmAssignment {
     [Key] public Guid Id { get; set; } = Guid.NewGuid();
@@ -379,6 +387,7 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
     public DbSet<MmPerson> People => Set<MmPerson>();
     public DbSet<MmApiSession> ApiSessions => Set<MmApiSession>();
     public DbSet<MmTeam> Teams => Set<MmTeam>();
+    public DbSet<MmTeamRole> TeamRoles => Set<MmTeamRole>();
     public DbSet<MmTeamMember> TeamMembers => Set<MmTeamMember>();
     public DbSet<MmGroup> Groups => Set<MmGroup>();
     public DbSet<MmAssignment> Assignments => Set<MmAssignment>();
@@ -418,6 +427,11 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
             .HasDatabaseName("IX_MmLateAttendance_Queue").HasFilter("[ClosedAtUtc] IS NULL");
         // Explicit relationships ensure EF inserts parents before their children.
         // All deletes are restricted: historical payroll and permit evidence are never cascaded.
+        b.Entity<MmTeamRole>().HasKey(x=>new{x.GroupTeamId,x.TeamMemberId});
+        b.Entity<MmTeamRole>().HasOne<MmGroupTeam>().WithMany().HasForeignKey(x=>x.GroupTeamId)
+            .OnDelete(DeleteBehavior.Cascade);
+        b.Entity<MmTeamRole>().HasOne<MmTeamMember>().WithMany().HasForeignKey(x=>x.TeamMemberId)
+            .OnDelete(DeleteBehavior.Cascade);
         b.Entity<MmTeamMember>().HasOne<MmTeam>().WithMany().HasForeignKey(x=>x.TeamId)
             .OnDelete(DeleteBehavior.Restrict);
         b.Entity<MmTeamMember>().HasOne<MmPerson>().WithMany().HasForeignKey(x=>x.PersonId)

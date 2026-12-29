@@ -147,7 +147,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         if(await db.People.AnyAsync(p=>p.Username==username,ct))
             return Conflict(new {error="Username already exists."});
         var role=string.IsNullOrWhiteSpace(request.Role)?ManpowerRoles.Member:
-            request.Role.Trim().ToLowerInvariant();
+            ManpowerRoles.Normalize(request.Role);
         if(!ManpowerRoles.IsWorkerRole(role))
             return BadRequest(new{error="Choose Member, Supervisor or Engineer. Admin is assigned separately."});
         var person=new MmPerson{Name=name,Username=username,RequestedRole=role};
@@ -210,6 +210,8 @@ public sealed partial class ManpowerApiController : ControllerBase
         var actorTeamIds=teamMembersAll.Where(t=>t.PersonId==actor.Id).Select(t=>t.TeamId).ToHashSet();
         var groupTeams=admin?groupTeamsAll:groupTeamsAll
             .Where(link=>permittedIds.Contains(link.GroupId)&&actorTeamIds.Contains(link.TeamId)).ToList();
+        if(!admin)permittedIds.RemoveWhere(id=>groupTeamsAll.Any(link=>link.GroupId==id)&&
+            !groupTeams.Any(link=>link.GroupId==id));
         var groupAssignments=assignments.Where(a=>permittedIds.Contains(a.GroupId)&&
             (admin||!groupTeamsAll.Any(link=>link.GroupId==a.GroupId)||
             groupTeams.Any(link=>link.GroupId==a.GroupId&&teamMembersAll.Any(member=>
@@ -232,6 +234,15 @@ public sealed partial class ManpowerApiController : ControllerBase
               .Append(actor.Id).ToHashSet();
         var people=await db.People.AsNoTracking().Where(p=>admin ||
             (p.DeletedAtUtc==null&&visiblePeopleIds!.Contains(p.Id))).ToListAsync(ct);
+        var visibleLinks=groupTeams.Select(t=>t.Id).ToArray();
+        var grants=(await db.TeamRoles.AsNoTracking().Where(r=>visibleLinks.Contains(r.GroupTeamId)).ToListAsync(ct))
+            .ToDictionary(r=>(r.GroupTeamId,r.TeamMemberId),r=>r.Role);
+        var profiles=people.ToDictionary(p=>p.Id);
+        var roster=tm.Where(m=>profiles.TryGetValue(m.PersonId,out var profile)&&profile.IsActive&&
+            profile.DeletedAtUtc==null&&!profile.IsManpowerAdmin).ToLookup(m=>m.TeamId);
+        Dictionary<string,string> RolesFor(MmGroupTeam link) => roster[link.TeamId].ToDictionary(
+            member=>member.PersonId.ToString(),member=>ManpowerRoles.TeamRole(link.Role,
+                profiles[member.PersonId].RequestedRole,grants.GetValueOrDefault((link.Id,member.Id))));
         var events=(await db.Events.AsNoTracking().Where(e=>permittedIds.Contains(e.GroupId))
             .OrderByDescending(e=>e.CreatedAtUtc).Take(2500).ToListAsync(ct))
             .Where(e=>VisibleTeamRecord(e.GroupId,e.TeamId)).Take(2000).ToList();
@@ -322,7 +333,7 @@ public sealed partial class ManpowerApiController : ControllerBase
             groups=groups.Select(g=>new{id=g.Id.ToString(),g.Name,g.Description,
                 imageUrl=g.ImagePath==null?null:$"/api/v1/manpower/groups/{g.Id}/image",
                 teamAssignments=groupTeams.Where(t=>t.GroupId==g.Id).Select(t=>new{
-                    teamId=t.TeamId.ToString(),role=t.Role,assignedOn=Day(t.AssignedOn)}).ToList(),
+                    teamId=t.TeamId.ToString(),role=t.Role,assignedOn=Day(t.AssignedOn),memberRoles=RolesFor(t)}).ToList(),
                 members=groupAssignments.Where(a=>a.GroupId==g.Id).Select(a=>
                     new{personId=a.PersonId.ToString(),a.Role,assignedOn=Day(a.AssignedOn)})}),
             events=events.Select(e=>new{id=e.Id.ToString(),groupId=e.GroupId.ToString(),
@@ -690,7 +701,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         var actor=await Current(ct);if(actor==null)return Unauthorized();
         if(!actor.IsManpowerAdmin)return Forbid();
         var username=(input.Username??"").Trim().ToLowerInvariant();
-        var requestedRole=input.RequestedRole?.Trim().ToLowerInvariant();
+        var requestedRole=input.RequestedRole==null?null:ManpowerRoles.Normalize(input.RequestedRole);
         if(string.IsNullOrWhiteSpace(input.Name)||input.Name.Trim().Length is <2 or >120||
            !ManpowerUsername.IsValid(username)||input.HourlyRate is <0 or >1000000 ||
            requestedRole!=null&&!ManpowerRoles.IsWorkerRole(requestedRole)||
@@ -781,6 +792,7 @@ public sealed partial class ManpowerApiController : ControllerBase
 
         var people=await db.People.AsNoTracking()
             .Where(person=>!person.IsManpowerAdmin&&person.DeletedAtUtc==null&&
+                !db.Assignments.Any(a=>a.PersonId==person.Id&&a.Role=="engineer"&&db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived))&&
                 (person.RequestedRole==ManpowerRoles.Member||person.RequestedRole==ManpowerRoles.Supervisor))
             .OrderBy(person=>person.Name).ToListAsync(ct);
         var ids=people.Select(person=>person.Id).ToArray();
@@ -849,7 +861,8 @@ public sealed partial class ManpowerApiController : ControllerBase
 
         var person=await db.People.SingleOrDefaultAsync(candidate=>candidate.Id==id&&
             !candidate.IsManpowerAdmin&&candidate.DeletedAtUtc==null&&
-            (candidate.RequestedRole==ManpowerRoles.Member||candidate.RequestedRole==ManpowerRoles.Supervisor),ct);
+            !db.Assignments.Any(a=>a.PersonId==candidate.Id&&a.Role=="engineer"&&db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived))&&
+                (candidate.RequestedRole==ManpowerRoles.Member||candidate.RequestedRole==ManpowerRoles.Supervisor),ct);
         if(person==null)return NotFound(new {error="Paid worker not found."});
         var rate=input.HourlyRate.Value;
         if(person.HourlyRate==rate)
@@ -880,6 +893,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         // Another global administrator cannot be disabled or have credentials reset via mobile API.
         if(person.IsManpowerAdmin&&person.Id!=actor.Id)
             return StatusCode(403,new{error="Another administrator's account is protected."});
+        input=input with {RequestedRole=ManpowerRoles.Normalize(input.RequestedRole)};
         var username=ManpowerUsername.Normalize(input.Username);
         var name=(input.Name??"").Trim();
         if(name.Length is <2 or >120||!ManpowerUsername.IsValid(username)||
@@ -956,26 +970,23 @@ public sealed partial class ManpowerApiController : ControllerBase
         var actor=await Current(ct);
         if(actor==null)return Unauthorized();
         if(!actor.IsManpowerAdmin)return Forbid();
+        input=input with {Role=ManpowerRoles.Normalize(input.Role)};
         if(!ManpowerRoles.IsWorkerRole(input.Role))
             return BadRequest(new{error="Invalid group role."});
         if(!await db.People.AnyAsync(p=>p.Id==id&&p.IsActive&&p.DeletedAtUtc==null,ct)||
            !await db.Teams.AnyAsync(t=>t.Id==input.TeamId,ct)||
            !await db.Groups.AnyAsync(g=>g.Id==input.GroupId&&!g.IsArchived,ct))
             return BadRequest(new{error="Choose an active user, valid team and group."});
-        if(await db.GroupTeams.AnyAsync(x=>x.GroupId==input.GroupId,ct))
-            return Conflict(new{error="This group uses linked Teams. Manage the Team from Groups rather than assigning an individual worker."});
-        await using var tx=await db.Database.BeginTransactionAsync(ct);
+        await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
         var team=await db.Teams.FindAsync([input.TeamId],ct);
         var group=await db.Groups.FindAsync([input.GroupId],ct);
         var workerName=await db.People.Where(p=>p.Id==id).Select(p=>p.Name).FirstOrDefaultAsync(ct)??"A worker";
-        var teamMemberExists=await db.TeamMembers.AnyAsync(t=>t.TeamId==input.TeamId&&t.PersonId==id,ct);
-        if(!teamMemberExists)
-            db.TeamMembers.Add(new MmTeamMember{PersonId=id,TeamId=input.TeamId});
-        var existing=await db.Assignments.SingleOrDefaultAsync(a=>a.PersonId==id&&a.GroupId==input.GroupId,ct);
-        var accessChanged=!teamMemberExists||existing==null||existing.Role!=input.Role;
-        if(existing==null)db.Assignments.Add(new MmAssignment{
-            PersonId=id,GroupId=input.GroupId,Role=input.Role,AssignedOn=DateTime.UtcNow.Date});
-        else {existing.Role=input.Role;existing.AssignedOn=DateTime.UtcNow.Date;}
+        bool accessChanged;
+        try {
+            accessChanged=await groupTeamService.AssignUserAsync(id,input.TeamId,input.GroupId,input.Role,actor.Id,actor.Name,ct);
+        } catch(WorkforceRuleException ex) {
+            return StatusCode(ex.StatusCode,new{error=ex.Message});
+        }
         if(accessChanged)
             await notifications.EnqueueSystemEventAsync("Your account is approved",
                 $"An administrator assigned you to {team?.Name??"a team"} and {group?.Name??"a group"} as {ManpowerRoles.Label(input.Role)}. Your group access is now active.",

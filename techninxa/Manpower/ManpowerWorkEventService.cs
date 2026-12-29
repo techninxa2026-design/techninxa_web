@@ -117,7 +117,7 @@ public sealed class ManpowerWorkEventService(
            !db.Groups.Any(group=>group.Id==groupId&&!group.IsArchived))
             throw new WorkEventRuleException("Choose an active Team linked to this Group.");
         var members=(selectedMemberIds??[]).Distinct().ToArray();
-        var eligible=ManpowerTeamWorkspaceAccess.MemberIds(db,groupId,teamId);
+        var eligible=await ManpowerAttendanceRouting.WorkerIdsAsync(db,groupId,teamId,ct);
         if(members.Length==0 || members.Except(eligible).Any())
             throw new WorkEventRuleException("Select one or more currently assigned workers in this Team.");
         MmWorkEvent workEvent;

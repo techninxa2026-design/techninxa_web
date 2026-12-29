@@ -37,7 +37,7 @@ public sealed class ManpowerTeamPermanenceService(ManpowerDbContext db) {
                     a.Role=="engineer"&&db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived))),ct);
             if(!allowed)throw new WorkforceRuleException(400,
                 "Responsible Engineer must be registered or assigned as an Engineer.");
-            var workerCount=await db.People.AsNoTracking().CountAsync(p=>
+            var workerCount=await ManpowerRoles.Workers(db).AsNoTracking().CountAsync(p=>
                 selected.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin,ct);
             if(workerCount!=selected.Count)
                 throw new WorkforceRuleException(400,"Only active workers can be permanent.");

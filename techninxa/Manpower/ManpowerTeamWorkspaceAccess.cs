@@ -34,11 +34,32 @@ public static class ManpowerTeamWorkspaceAccess {
         if(teamId is not Guid target)
             return db.Assignments.Where(a=>a.GroupId==groupId&&a.PersonId==id)
                 .Select(a=>a.Role).FirstOrDefault()??"";
-        var linkRole=db.GroupTeams.Where(l=>l.GroupId==groupId&&l.TeamId==target)
-            .Select(l=>l.Role).FirstOrDefault();
-        if(linkRole!="auto")return linkRole??"";
-        var requested=db.People.Where(p=>p.Id==id).Select(p=>p.RequestedRole).FirstOrDefault();
-        return ManpowerRoles.IsWorkerRole(requested)?requested!.ToLowerInvariant():"member";
+        var room=(from link in db.GroupTeams
+                  join member in db.TeamMembers on link.TeamId equals member.TeamId
+                  join person in db.People on member.PersonId equals person.Id
+                  where link.GroupId==groupId&&link.TeamId==target&&member.PersonId==id
+                  select new {link.Role,person.RequestedRole,Approved=db.TeamRoles
+                    .Where(r=>r.GroupTeamId==link.Id&&r.TeamMemberId==member.Id)
+                    .Select(r=>r.Role).FirstOrDefault()}).SingleOrDefault();
+        return room==null?"":ManpowerRoles.TeamRole(room.Role,room.RequestedRole,room.Approved);
+    }
+
+    public static async Task<List<Guid>> SchedulingTeamsAsync(ManpowerDbContext db,Guid id,CancellationToken ct) {
+        var rooms=await (from link in db.GroupTeams.AsNoTracking()
+            join groupRow in db.Groups on link.GroupId equals groupRow.Id
+            join m in db.TeamMembers on link.TeamId equals m.TeamId
+            join p in db.People on m.PersonId equals p.Id
+            where m.PersonId==id&&!groupRow.IsArchived&&p.IsActive&&p.DeletedAtUtc==null
+            select new {link.TeamId,link.Role,p.RequestedRole,Approved=db.TeamRoles
+                .Where(r=>r.GroupTeamId==link.Id&&r.TeamMemberId==m.Id).Select(r=>r.Role).FirstOrDefault()}).ToListAsync(ct);
+        var ids=rooms.Where(r=>ManpowerRoles.TeamRole(r.Role,r.RequestedRole,r.Approved) is "supervisor" or "engineer")
+            .Select(r=>r.TeamId).ToHashSet();
+        // A legacy assignment cannot authorize a team linked to any group.
+        if(await db.Assignments.AnyAsync(a=>a.PersonId==id&&(a.Role=="supervisor"||a.Role=="engineer")&&
+            !db.GroupTeams.Any(l=>l.GroupId==a.GroupId)&&db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived),ct))
+            ids.UnionWith(await db.TeamMembers.Where(m=>m.PersonId==id&&!db.GroupTeams.Any(l=>l.TeamId==m.TeamId))
+                .Select(m=>m.TeamId).ToListAsync(ct));
+        return ids.ToList();
     }
 
     public static bool CanPublish(ManpowerDbContext db, Guid groupId, Guid? teamId,
