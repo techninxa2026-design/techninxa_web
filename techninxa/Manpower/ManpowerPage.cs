@@ -265,7 +265,8 @@ public sealed class ManpowerPage {
                         OvertimePay=decimal.Round(ot*(rate??0m)*report.OvertimeMultiplier,2)});
                 }
             }
-            return workers.Values.OrderByDescending(x=>x.Gross).ThenBy(x=>x.Person.Name).ToList();
+            return workers.Values.Where(w=>w.Rows.Count>0||IsWorker(w.Person))
+                .OrderByDescending(x=>x.Gross).ThenBy(x=>x.Person.Name).ToList();
         }
     }
 }

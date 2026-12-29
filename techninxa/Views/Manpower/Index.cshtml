@@ -229,7 +229,7 @@
         <p class="mm-picker-feedback" data-mm-picker-feedback role="status">Select one or more teams to add them to this group.</p>
        </fieldset>
        <label>Group roles for selected teams<select name="role">
-         <option value="auto">Use each worker's registered role</option>
+         <option value="auto">Registered roles (assign multi-team leaders separately)</option>
          <option value="member">All selected members</option>
          <option value="engineer">All selected engineers</option>
          <option value="supervisor">Registered supervisors as team leaders, others as members</option>
@@ -595,7 +595,7 @@
         <p class="mm-picker-feedback" data-mm-picker-feedback role="status">Select one or more teams to add them to this group.</p>
        </fieldset>
        <label>Group roles for selected teams<select name="role">
-         <option value="auto">Use each worker's registered role</option>
+         <option value="auto">Registered roles (assign multi-team leaders separately)</option>
          <option value="member">All selected members</option>
          <option value="engineer">All selected engineers</option>
          <option value="supervisor">Registered supervisors as team leaders, others as members</option>
@@ -944,7 +944,7 @@
     <form action="/manpower/workers/save" method="post" class="mm-form">@Html.AntiForgeryToken()
      <label>Full name<input name="name" required/></label><label>Username<input name="username" required/></label>
      <label>Initial password<input type="password" name="password" minlength="8" maxlength="128" autocomplete="new-password" required/></label>
-     <label>Requested role<select name="requestedRole" required><option value="member">Member</option><option value="supervisor">Supervisor</option><option value="engineer">Engineer</option></select></label>
+     <label>Requested role<select name="requestedRole" required><option value="member">Member</option><option value="supervisor">Supervisor / Team Leader</option><option value="engineer">Engineer</option></select></label>
      <p class="mm-form-hint">The requested role becomes active only after Admin assigns a team and group.</p>
      <label>Hourly wage (BDT)<input name="hourlyRate" type="number" min="0" max="1000000" step="0.01" required/></label>
      <button class="mm-button">Create worker</button></form>
@@ -972,14 +972,22 @@
    @foreach(var w in Model.Payroll){<tr><td><b>@w.Person.Name</b><small>@(w.AccountDeleted?"Account permanently deleted":w.Person.Username)</small>@if(w.MissingRate){<strong class="mm-red-text">MISSING RATE</strong>}</td>
     <td>@if(w.AccountDeleted){<span>See historical snapshots</span>}else{@(w.Person.HourlyRate?.ToString("N2")??"Not set")}</td><td>@w.RegularHours</td><td>@w.OvertimeHours</td><td>@money(w.RegularPay)</td><td>@money(w.OvertimePay)</td><td><b>@money(w.Gross)</b></td></tr>}
    </tbody></table></div>
-  <h3 class="mm-heading">Worker rates &amp; accounts</h3>
+  <h3 class="mm-heading">Account management</h3>
   <p class="mm-section-description">Adjust hourly rates here; manage activation and permissions from <a href="/manpower?tab=users">Users &amp; roles</a>.</p>
-  <div class="mm-grid">@foreach(var p in Model.People){<details class="mm-card"><summary>@p.Name · @(p.HourlyRate?.ToString("N2")??"No rate") BDT/hour</summary>
+  @foreach(var directory in Model.People.GroupBy(person=>Model.IsWorker(person)).OrderByDescending(d=>d.Key)){
+   <h4 class="mm-heading">@(directory.Key?"Worker rates":"Engineers, admins and inactive accounts")</h4>
+   <div class="mm-grid" data-mm-accounts="@(directory.Key?"workers":"other")">
+    @foreach(var p in directory){<details class="mm-card"><summary>@p.Name @if(directory.Key){<span>· @(p.HourlyRate?.ToString("N2")??"No rate") BDT/hour</span>}</summary>
     <form action="/manpower/workers/save" method="post" class="mm-form">@Html.AntiForgeryToken()
      <input type="hidden" name="id" value="@p.Id"/><label>Name<input name="name" value="@p.Name" required/></label>
-     <label>Username<input name="username" value="@p.Username" required/></label><label>Hourly rate<input type="number" step="0.01" min="0" name="hourlyRate" value="@p.HourlyRate?.ToString(CultureInfo.InvariantCulture)"/></label>
+     <label>Username<input name="username" value="@p.Username" required/></label>
+     @if(directory.Key){
+      <label>Hourly rate<input type="number" step="0.01" min="0" name="hourlyRate" value="@p.HourlyRate?.ToString(CultureInfo.InvariantCulture)"/></label>
+     }else{
+      <input type="hidden" name="hourlyRate" value="@p.HourlyRate?.ToString(CultureInfo.InvariantCulture)"/>
+     }
      <label>Reset password (optional)<input type="password" name="password" minlength="8"/></label>
-     <button class="mm-button">Save worker</button>
+     <button class="mm-button">Save account</button>
     </form>
     @if(Model.SiteAdmin){
       <form action="/manpower/accounts/admin-role" method="post" class="mm-form">
@@ -992,6 +1000,7 @@
       </form>
     }
     </details>}</div>
+  }
  }
  @if(tab=="profile"){
   <section class="mm-card mm-profile-card"><p class="mm-eyebrow">MY ACCOUNT</p><h2>@username</h2>

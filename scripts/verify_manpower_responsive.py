@@ -433,6 +433,8 @@ def verify_admin_journeys(page):
         # requested role, not an involuntary Member fallback.
         response = page.goto(BASE + "/manpower?tab=accounts")
         assert response.status == 200
+        assert "QA Browser Engineer" not in page.locator('[data-mm-accounts="workers"]').inner_text()
+        assert "QA Browser Engineer" in page.locator('[data-mm-accounts="other"]').inner_text()
         account = page.locator('form[action="/manpower/workers/save"]:has(input[name="password"])').first
         assert account.count() > 0
         account.locator("xpath=..").evaluate("e=>e.open=true")
