@@ -322,11 +322,12 @@ public sealed partial class ManpowerApiController : ControllerBase
             overtimeMultiplier=(double)(wagePolicy==0?1:wagePolicy),
             people=people.Select(p=>PublicPerson(p,admin)).ToList(),
             teams=teams.Select(t=>new{id=t.Id.ToString(),t.Name,t.Description,
+                responsibleEngineerId=t.ResponsibleEngineerId?.ToString(),
                 leaderId=tm.Where(x=>x.TeamId==t.Id&&x.IsTeamLeader).Select(x=>x.PersonId.ToString()).SingleOrDefault(),
                 memberIds=tm.Where(x=>x.TeamId==t.Id).Select(x=>x.PersonId.ToString()).ToList(),
                 permanentMemberIds=teamPermanent.Where(p=>p.TeamId==t.Id).Select(p=>p.WorkerId.ToString()).ToList(),
                 permanentEngineerId=teamPermanent.Where(p=>p.TeamId==t.Id)
-                    .Select(p=>p.EngineerId.ToString()).FirstOrDefault()}),
+                    .Select(p=>p.EngineerId?.ToString()).FirstOrDefault()}),
             groups=groups.Select(g=>new{id=g.Id.ToString(),g.Name,g.Description,
                 imageUrl=g.ImagePath==null?null:$"/api/v1/manpower/groups/{g.Id}/image",
                 teamAssignments=groupTeams.Where(t=>t.GroupId==g.Id).Select(t=>new{
@@ -388,7 +389,7 @@ public sealed partial class ManpowerApiController : ControllerBase
         foreach(var member in addedIds)
             db.TeamMembers.Add(new MmTeamMember{TeamId=team.Id,PersonId=member});
         try {
-            await teamPermanence.SyncAsync(team.Id,members,input.PermanentMemberIds,
+            await teamPermanence.SyncAsync(team,members,input.PermanentMemberIds,
                 input.PermanentEngineerId,actor.Id,ct);
         } catch(WorkforceRuleException ex) {
             return StatusCode(ex.StatusCode,new{error=ex.Message});

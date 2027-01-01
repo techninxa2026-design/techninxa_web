@@ -417,6 +417,20 @@ def verify_admin_journeys(page):
         print("PASS report cards, detail, filters and delete controls",width,flush=True)
 
         page.goto(BASE + "/manpower?tab=users")
+        sections=page.locator('[data-mm-category]')
+        assert sections.evaluate_all("els=>els.map(e=>e.dataset.mmCategory)")[:2]==['engineers','workers']
+        eng_section=page.locator('[data-mm-category="engineers"]')
+        workers=page.locator('[data-mm-category="workers"]')
+        assert 'QA Browser Engineer' in eng_section.inner_text() and 'QA Browser Engineer' not in workers.inner_text()
+        assert 'QA Supervisor' in workers.inner_text()
+        search=page.locator('[data-mm-users-search]')
+        search.fill('QA Browser Engineer')
+        assert not workers.is_visible() and eng_section.locator('[data-mm-category-count]').inner_text()=='1'
+        search.fill('no_such_account_qa_xx')
+        assert page.locator('[data-mm-user-empty]').is_visible()
+        search.fill('')
+        assert workers.is_visible() and not page.locator('[data-mm-user-empty]').is_visible()
+        print("PASS separated engineer and worker cards and search",width,flush=True)
         leader=page.locator('.mm-user-card').filter(has_text='QA Supervisor').first
         leader.locator('[data-mm-panel-target^="mm-role-"]').click()
         assignment=leader.locator('[data-mm-assign-team]')
@@ -507,8 +521,24 @@ def verify_admin_journeys(page):
         assert flag.is_enabled()
         flag.check()
         assert flag.is_checked()
-        owner=team_picker.locator('[data-mm-permanent-engineer]')
-        assert owner.count()==1 and owner.get_attribute("required") is not None
+        assert page.locator('[data-mm-permanent-engineer],select[name="permanentEngineerId"]').count()==0
+        free=team_picker.locator('input[name="teamEngineerId"][value=""]')
+        engineer=team_picker.locator('[data-mm-team-engineers] input[type="radio"]').first
+        assert free.is_checked()
+        engineer.check()
+        assert not free.is_checked() and flag.is_checked()
+        free.check()
+        assert not engineer.is_checked() and flag.is_checked()
+        other_crew=page.locator('[data-mm-crew="'+fixture["teamsByRole"]["engineer"]+'"]')
+        assert "QA Browser Engineer" in other_crew.locator("[data-mm-responsible-engineers]").inner_text()
+        crew=page.locator('[data-mm-crew="'+target_team+'"]')
+        assert 'QA Supervisor' in crew.locator('.mm-crew-roles').inner_text()
+        assert 'QA Browser Engineer' not in crew.locator('[data-mm-responsible-engineers]').inner_text()
+        other_crew.locator('.mm-crew-editor > summary').click()
+        assert other_crew.locator('[data-mm-team-engineers] input:checked').count()==1
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        other_crew.locator('.mm-crew-editor > summary').click()
+        print("PASS team engineer summary and optional single selection",width,flush=True)
         worker.uncheck()
         assert flag.is_disabled() and not flag.is_checked()
         team_action.click()

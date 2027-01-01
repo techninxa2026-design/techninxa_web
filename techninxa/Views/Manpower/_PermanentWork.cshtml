@@ -16,7 +16,7 @@
        <input type="hidden" name="active" value="false"/>
        <button class="mm-button secondary" data-mm-confirm-action="Release this permanent worker? Future outside-site bookings will no longer require your approval." type="submit">Remove permanent</button>
       </form>
-     }else if(Model.Admin){<small>Responsible Engineer: @Model.Name(worker.EngineerId) · Change permanent in Edit Team</small>}
+     }else if(Model.Admin){<small>Responsible Engineer · @(worker.EngineerId.HasValue?Model.Name(worker.EngineerId):"Unassigned") · Change permanent in Edit Team</small>}
      else if(worker.TeamId is not null){<small>Permanent status is managed by Admin in Edit Team</small>}
     </div>
    }

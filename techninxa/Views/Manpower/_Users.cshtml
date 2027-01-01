@@ -2,12 +2,17 @@
 @using System.Globalization
 @model ManpowerPage
 @{
+ var sections=new[]{
+    (Key:"engineers",Title:"Engineers",People:Model.People.Where(Model.IsEngineerProfile).ToList()),
+    (Key:"workers",Title:"Workers",People:Model.People.Where(p=>!p.IsManpowerAdmin&&!Model.IsEngineerProfile(p)).ToList()),
+    (Key:"admins",Title:"Administrators",People:Model.People.Where(p=>p.IsManpowerAdmin).ToList())
+ };
  var leaders=Model.TeamMembers.Where(m=>m.IsTeamLeader).ToDictionary(m=>m.TeamId,m=>m.PersonId);
 }
   <section class="mm-hero mm-users-hero">
    <p class="mm-eyebrow">ADMIN / ACCESS CONTROL</p>
-   <h2>Every person.<br/>The right access.</h2>
-   <p>Manage workers who registered on Android or the website. Approve requested roles by adding them to an actual team and group. Admin access cannot be requested during registration.</p>
+   <h2>Users &amp; roles</h2>
+   <p>Find an account, review team assignments or change someone’s access.</p>
   </section>
   <div class="mm-metrics mm-user-stats">
    <div class="mm-stat"><span>♙</span><b>@Model.People.Count</b><small>Accounts in database</small></div>
@@ -17,7 +22,7 @@
   </div>
   <section class="mm-card mm-user-creator">
    <div class="mm-user-create-heading">
-    <div><span class="mm-user-overline">WORKFORCE DIRECTORY</span><h3>Add a team member</h3><p>Invite or create a worker, then approve their group access.</p></div>
+    <div><span class="mm-user-overline">WORKFORCE DIRECTORY</span><h3>Add a team member</h3><p>Create an account, then assign a role in a team.</p></div>
     <button type="button" class="mm-user-action mm-user-primary" data-mm-panel-target="mm-create-user" aria-controls="mm-create-user" aria-expanded="false"><span aria-hidden="true">+</span> Create user</button>
    </div>
    <div class="mm-user-create-panel" id="mm-create-user" data-mm-panel hidden>
@@ -38,23 +43,32 @@
   @if(!Model.Teams.Any() || !Model.Groups.Any()){
    <div class="mm-card mm-user-guide">Create at least one <a href="/manpower?tab=teams">team</a> and <a href="/manpower?tab=groups">group</a> before granting group-specific roles to workers.</div>
   }
-  <label class="mm-users-search">Find users<input type="search" data-mm-users-search placeholder="Name, username or role" autocomplete="off"/></label>
-  <div class="mm-users-directory" data-mm-users-directory>
-  @foreach(var p in Model.People){
+  <label class="mm-users-search">Find users<input type="search" data-mm-users-search placeholder="Search by name, username, team or role" aria-controls="mm-people" autocomplete="off"/></label>
+  <div class="mm-users-directory" id="mm-people" data-mm-users-directory>
+  <p class="mm-directory-empty" data-mm-user-empty role="status" hidden>No users match your search.</p>
+  @foreach(var category in sections){
+   if(category.People.Count==0){continue;}
+   <section class="mm-role-section" data-mm-category="@category.Key" aria-labelledby="mm-heading-@category.Key">
+    <div class="mm-role-heading">
+     <h2 id="mm-heading-@category.Key">@category.Title</h2>
+     <span data-mm-category-count>@category.People.Count</span>
+    </div>
+    <div class="mm-role-cards">
+   @foreach(var p in category.People.OrderBy(x=>x.Name).ThenBy(x=>x.Username)){
    var assigned=Model.Assignments.Where(a=>a.PersonId==p.Id&&Model.Groups.Any(g=>g.Id==a.GroupId)).ToList();
    var protectedAdmin=p.IsManpowerAdmin&&!Model.SiteAdmin&&p.Id!=Model.UserId;
    var previouslyRemoved=p.DeletedAtUtc is not null;
-   <article class="mm-card mm-user-card @(previouslyRemoved?"mm-user-card-removed":"")" data-mm-user-card data-mm-user-search="@p.Name @p.Username @p.RequestedRole @(previouslyRemoved?"previously removed":"")">
+   <article class="mm-card mm-user-card @(previouslyRemoved?"mm-user-card-removed":"")" data-mm-user-card data-mm-user-search="@p.Name @p.Username @category.Title @ManpowerRoles.Label(p.RequestedRole) @(previouslyRemoved?"previously removed":"")">
     <div class="mm-user-card-top">
      <span class="mm-avatar">@((p.Name.Length>0?p.Name[..1]:"C").ToUpperInvariant())</span>
      <div class="mm-user-card-identity"><h3>@p.Name</h3><small>@p.Username</small>
       <div class="mm-pills">
        @if(previouslyRemoved){<span class="mm-pill red">Previously removed · login blocked</span>}
        else{<span class="mm-pill @(p.IsActive?"green":"red")">@(p.IsActive?"Active":"Disabled")</span>}
-       <span class="mm-pill">Requested: @ManpowerRoles.Label(p.RequestedRole)</span>
+       @if(!p.IsManpowerAdmin){<span class="mm-pill">Requested · @ManpowerRoles.Label(p.RequestedRole)</span>}
        @if(p.IsManpowerAdmin){<span class="mm-pill green">Manpower Admin</span>}
        else if(assigned.Count==0){<span class="mm-pill red">Awaiting assignment</span>}
-       else{<span class="mm-pill green">@assigned.Count approved group(s)</span>}
+       else{<span class="mm-pill">@assigned.Count @(assigned.Count==1?"group":"groups")</span>}
       </div>
      </div>
     </div>
@@ -125,7 +139,7 @@
         <label>Team<select name="teamId" required><option value="">Select team</option>
          @foreach(var t in Model.Teams){
           var leader=leaders.GetValueOrDefault(t.Id);
-          <option value="@t.Id" data-leader="@(leader==Guid.Empty?"":leader.ToString())" data-leader-name="@(leader==Guid.Empty?"":Model.Name(leader))" data-roles="@string.Join(",",Model.GroupTeams.Where(l=>l.TeamId==t.Id).Select(l=>l.GroupId+"="+Model.RoomRole(l.GroupId,t.Id,p.Id)))">@t.Name</option>
+          <option value="@t.Id" data-engineer="@t.ResponsibleEngineerId" data-leader="@(leader==Guid.Empty?"":leader.ToString())" data-leader-name="@(leader==Guid.Empty?"":Model.Name(leader))" data-roles="@string.Join(",",Model.GroupTeams.Where(l=>l.TeamId==t.Id).Select(l=>l.GroupId+"="+Model.RoomRole(l.GroupId,t.Id,p.Id)))">@t.Name</option>
          }
         </select></label>
        </div>
@@ -150,6 +164,9 @@
      </div>
     }
    </article>
+   }
+    </div>
+   </section>
   }
   </div>
 

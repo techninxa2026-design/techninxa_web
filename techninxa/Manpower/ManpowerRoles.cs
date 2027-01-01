@@ -16,7 +16,7 @@ public static class ManpowerRoles
     // and team membership, including when a team has a fixed member policy.
     public static IQueryable<MmPerson> Workers(ManpowerDbContext db,Guid? groupId=null) =>
         db.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin&&
-            p.RequestedRole!=Engineer&&!db.Assignments.Any(a=>a.PersonId==p.Id&&a.Role==Engineer&&
+            p.RequestedRole!=Engineer&&!db.Teams.Any(t=>t.ResponsibleEngineerId==p.Id)&&!db.Assignments.Any(a=>a.PersonId==p.Id&&a.Role==Engineer&&
                 (groupId==null||a.GroupId==groupId)&&db.Groups.Any(g=>g.Id==a.GroupId&&!g.IsArchived)));
 
     public static bool IsWorkerRole(string? role) =>

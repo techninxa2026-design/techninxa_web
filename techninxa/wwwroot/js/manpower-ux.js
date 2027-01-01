@@ -26,7 +26,7 @@
     const selectVisible = picker.querySelector('[data-mm-select-visible]');
     const clearSelection = picker.querySelector('[data-mm-clear-selection]');
     const rows = [...picker.querySelectorAll('.mm-picker-option')];
-    const boxes = rows.map(row => row.querySelector('input[type="checkbox"]'));
+    const boxes = rows.map(row => row.querySelector('input[type="checkbox"],input[type="radio"]'));
     const form = picker.closest('form');
 
     const update = () => {
@@ -38,9 +38,6 @@
         flag.disabled=!chosen;
         if(!chosen)flag.checked=false;
       });
-      const permanentFlags=[...picker.querySelectorAll('input[name="permanentMembers"]:checked:not([disabled])')];
-      const owner=picker.querySelector('[data-mm-permanent-engineer]');
-      if(owner)owner.required=permanentFlags.length>0;
       const selected = boxes.filter(box => box.checked).length;
       if (count) count.textContent = selected === 1 ? '1 selected' : selected + ' selected';
       if (feedback) {
@@ -51,36 +48,29 @@
       }
     };
     for (const box of boxes) box.addEventListener('change', update);
+    picker.querySelector('.mm-engineer-none input')?.addEventListener('change',update);
     picker.querySelectorAll('input[name="permanentMembers"]').forEach(flag=>flag.addEventListener('change',update));
     selectVisible?.addEventListener('click', () => {
       for (const row of rows) {
         const box = row.querySelector('input[type="checkbox"]');
-        if (!row.hidden && box) box.checked = true;
+        if (!row.hidden && box?.type==="checkbox") box.checked = true;
       }
       update();
     });
     clearSelection?.addEventListener('click', () => {
       for (const box of boxes) box.checked = false;
+      const none=picker.querySelector('.mm-engineer-none input');
+      if(none)none.checked=true;
       update();
       search?.focus({preventScroll:true});
     });
     search?.addEventListener('input', () => {
       const q = search.value.trim().toLocaleLowerCase();
       for (const row of rows) {
-        row.hidden = !row.textContent.toLocaleLowerCase().includes(q);
+        row.hidden = !row.textContent.toLocaleLowerCase().includes(q)&&!row.querySelector('input[type="radio"]:checked');
       }
     });
     form?.addEventListener('submit', event => {
-      if(picker.hasAttribute('data-mm-permanent-picker')){
-        const owner=picker.querySelector('[data-mm-permanent-engineer]');
-        if(owner&&owner.required&&!boxes.some(b=>b.checked&&b.value===owner.value)){
-          event.preventDefault();
-          owner.setCustomValidity('Select a responsible Engineer from the checked team members.');
-          owner.reportValidity();
-          owner.addEventListener('change',()=>owner.setCustomValidity(''),{once:true});
-          return;
-        }
-      }
       if (!picker.hasAttribute('data-mm-require-member')) return;
       if (boxes.some(box => box.checked)) return;
       event.preventDefault();

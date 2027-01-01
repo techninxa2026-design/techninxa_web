@@ -14,6 +14,7 @@ public static class ManpowerUserDeletion {
 
         await using var tx=await db.Database.BeginTransactionAsync(cancellationToken);
 
+        await ManpowerTeamPermanenceService.ClearEngineerAsync(db,person.Id,cancellationToken);
         db.ApiSessions.RemoveRange(await db.ApiSessions
             .Where(session=>session.PersonId==person.Id)
             .ToListAsync(cancellationToken));

@@ -28,8 +28,11 @@ public sealed class ManpowerPage {
     public Dictionary<(Guid Link,Guid Member),string> TeamRoles { get; set; } = [];
     public HashSet<Guid> EngineerIds { get; set; } = [];
     public List<Guid> SchedulingTeamIds { get; set; } = [];
+    public bool IsEngineerProfile(MmPerson p) => !p.IsManpowerAdmin&&
+        (p.RequestedRole=="engineer"||EngineerIds.Contains(p.Id)||Teams.Any(t=>t.ResponsibleEngineerId==p.Id));
+    public bool IsTeamEngineer(MmPerson p) => p.IsActive&&p.DeletedAtUtc==null&&IsEngineerProfile(p);
     public bool IsWorker(MmPerson p) => p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin&&
-        p.RequestedRole!="engineer"&&!EngineerIds.Contains(p.Id);
+        !IsEngineerProfile(p);
     public List<MmGroupTeam> GroupTeams { get; set; } = [];
     public Dictionary<Guid,string> ReportTeamNames { get; set; } = [];
     public string ReportTeam(Guid? id)=>id is Guid team?ReportTeamNames.GetValueOrDefault(team,"Former Team"):"Group";
@@ -87,8 +90,6 @@ public sealed class ManpowerPage {
     public bool CanManagePermanent => HasEngineerRole;
     public IEnumerable<MmPermanentWorker> TeamPermanent(Guid teamId) =>
         PermanentWorkers.Where(p=>p.TeamId==teamId);
-    public Guid? TeamPermanentEngineer(Guid teamId) =>
-        TeamPermanent(teamId).Select(p=>(Guid?)p.EngineerId).FirstOrDefault();
     public List<WorkerAvailability> Availability { get; set; } = [];
     public static IReadOnlyDictionary<string,string> AppealReasons => ManpowerSchedulingService.AppealCategories;
     public IEnumerable<MmGroup> MemberAppealGroups => Groups.Where(g=>!Admin&&
@@ -293,3 +294,4 @@ public sealed class PayrollWorker {
     public int Days=>Rows.Count(r=>r.Line.Hours>=8m);
 }
 
+public sealed record TeamEngineerPicker(IReadOnlyList<MmPerson> People,Guid? Selected,int ExistingCount);

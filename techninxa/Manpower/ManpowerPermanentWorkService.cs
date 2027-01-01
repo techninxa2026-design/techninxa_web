@@ -60,7 +60,7 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
         if(!CanSchedule(actor,admin))
             throw new WorkforceRuleException(403,"Workforce management permission required.");
         return await db.PermanentWorkers.AsNoTracking()
-            .Where(p=>p.ReleasedAtUtc==null&&(admin||p.EngineerId==actor))
+            .Where(p=>p.ReleasedAtUtc==null&&(admin||actor.HasValue&&p.EngineerId==actor))
             .OrderBy(p=>p.Company).ThenBy(p=>p.WorkerId).Take(500).ToListAsync(ct);
     }
 
@@ -87,6 +87,8 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
             .Where(r=>r.Status=="approved"&&r.WorkDate==date.Date&&
                 workers.Contains(r.WorkerId)).ToListAsync(ct);
         foreach(var owner in permanents) {
+            if(!owner.EngineerId.HasValue)
+                throw new WorkforceRuleException(409,"This permanent worker has no team engineer. Ask an admin to assign one in Teams before requesting outside work.");
             if(owner.EngineerId==actor || owner.TeamId==null && SameSite(owner.Company,owner.Location,company,location))
                 continue;
             var requester=actor??(admin?Guid.Empty:throw new WorkforceRuleException(403,"Sign in to request Engineer approval."));
@@ -111,6 +113,8 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
         var approvals=await db.PermanentWorkRequests.Where(r=>
             r.Status=="approved"&&r.WorkDate==date.Date&&workers.Contains(r.WorkerId)).ToListAsync(ct);
         foreach(var owner in existing) {
+            if(!owner.EngineerId.HasValue)
+                throw new WorkforceRuleException(409,"This permanent worker has no team engineer. Ask an admin to assign one in Teams before requesting outside work.");
             if(owner.EngineerId==actor || owner.TeamId==null && SameSite(owner.Company,owner.Location,company,location))
                 continue;
             var permit=approvals.First(r=>r.EngineerId==owner.EngineerId&&
@@ -206,7 +210,9 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
             (r.Status=="pending"||r.Status=="approved")).ToListAsync(ct);
         var count=0;
         foreach(var p in permanents) {
-            if(p.EngineerId==requester||p.TeamId==null&&SameSite(p.Company,p.Location,company,location))
+            if(p.EngineerId is not Guid approver)
+                throw new WorkforceRuleException(409,"This permanent worker has no team engineer. Ask an admin to assign one in Teams before requesting outside work.");
+            if(approver==requester||p.TeamId==null&&SameSite(p.Company,p.Location,company,location))
                 continue;
             if(old.Any(r=>r.WorkerId==p.WorkerId&&r.EngineerId==p.EngineerId&&
                 MatchesRequest(r,requester,teamId,company,location,day)))continue;
@@ -214,7 +220,7 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
                 throw new WorkforceRuleException(409,
                     "An owning Engineer is inactive; contact the administrator.");
             db.PermanentWorkRequests.Add(new MmPermanentWorkRequest {
-                WorkerId=p.WorkerId,EngineerId=p.EngineerId,RequesterId=requester,
+                WorkerId=p.WorkerId,EngineerId=approver,RequesterId=requester,
                 TeamId=teamId,Company=company.Trim(),Location=location.Trim(),WorkDate=day.Date
             });
             var requesterName=requester==Guid.Empty?"Cytech Administrator":
@@ -223,7 +229,7 @@ public sealed class ManpowerPermanentWorkService(ManpowerDbContext db,
             await notifications.EnqueueSystemEventAsync("Permanent worker approval requested",
                 $"{requesterName} requested a temporary site assignment for a permanent worker on {day:dd MMM yyyy}. Review it under Public notices.",
                 "operations","important",requester==Guid.Empty?null:requester,
-                requesterName,[p.EngineerId],ct:ct);
+                requesterName,[approver],ct:ct);
             count++;
         }
         if(count==0)

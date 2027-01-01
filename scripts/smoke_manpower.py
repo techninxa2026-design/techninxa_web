@@ -426,9 +426,8 @@ api("POST","/teams",{
 },bearer=sup_token,expected=403)
 request(admin,"/manpower/teams/save",(302,),[
     ("id",home_team),("name","QA Work Team"),("description","Integration test"),
-    ("members",sup_id),("members",eng_id),("members",member_id),
+    ("members",sup_id),("teamEngineerId",eng_id),("members",member_id),
     ("permanentSelectionProvided","true"),("permanentMembers",member_id),
-    ("permanentEngineerId",eng_id),
     (TOKEN,token(get(admin,"/manpower?tab=teams")))])
 claimed=api("POST","/notices",{
     "company":"QA Testing Ltd","location":"North work site","date":DAY7,
@@ -451,7 +450,9 @@ for row in permanent_page.split('data-mm-attendance-row')[1:]:
 assert all(not t["permanentMemberIds"] for t in
     api("GET","/bootstrap",bearer=member_token)["teams"])
 assert 'name="permanentMembers"' in get(admin,"/manpower?tab=teams")
-assert 'data-mm-permanent-engineer' in get(admin,"/manpower?tab=teams")
+team_ui=get(admin,"/manpower?tab=teams")
+assert 'data-mm-permanent-engineer' not in team_ui and 'name="permanentEngineerId"' not in team_ui
+assert 'data-mm-responsible-engineers' in team_ui and 'name="teamEngineerId"' in team_ui
 assert 'name="permanentMembers"' not in get(eng[3],"/manpower?tab=notices")
 restricted=next(w for w in api("GET","/availability?date="+DAY10,
     bearer=sup_token)["workers"] if w["id"]==member_id)
@@ -547,8 +548,8 @@ api("POST","/permanent-work/requests",{
 team_page=get(admin,"/manpower?tab=teams")
 request(admin,"/manpower/teams/save",(302,),[
     ("id",home_team),("name","QA Work Team"),("description","Integration test"),
-    ("members",sup_id),("members",eng_id),("members",member_id),
-    ("permanentSelectionProvided","true"),("permanentEngineerId",eng_id),
+    ("members",sup_id),("teamEngineerId",eng_id),("members",member_id),
+    ("permanentSelectionProvided","true"),
     (TOKEN,token(team_page))])
 assert api("GET","/permanent-work",bearer=eng_token)["permanent"]==[]
 assert api("GET",f"/groups/{group_id}/attendance-routing?teamId={home_team}",bearer=sup_token)["permanentWorkerIds"]==[]
@@ -578,6 +579,35 @@ assert any(g["id"]==group_id for g in api("GET","/bootstrap",bearer=admin_token)
 # API write coverage: every operation persists in the same SQL database as MVC.
 paid_id=api("POST","/workers",{"name":"PO Worker","username":"po_worker_"+random,
     "password":"StrongPassword123!","hourlyRate":300,"requestedRole":"member"},bearer=admin_token)["id"]
+# Team engineers are optional even for permanent workers. No stale approval
+# or null corporate-admin identity may grant permission to publish outside work.
+optional_team=api("POST","/teams",{"name":"Optional engineer QA","memberIds":[paid_id],
+    "permanentMemberIds":[paid_id]},bearer=admin_token)["id"]
+def check_optional(expected):
+    data=next(t for t in api("GET","/bootstrap",bearer=admin_token)["teams"] if t["id"]==optional_team)
+    assert data["permanentMemberIds"]==[paid_id]
+    assert data.get("responsibleEngineerId")==expected and data.get("permanentEngineerId")==expected
+check_optional(None)
+assert "no team engineer" in api("POST","/permanent-work/requests",{
+    "teamId":optional_team,"workDate":DAY9,"company":"QA","location":"Other site",
+    "memberIds":[paid_id]},bearer=admin_token,expected=409)["error"]
+def edit_optional(owner):
+    request(admin,"/manpower/teams/save",(302,),[
+        ("id",optional_team),("name","Optional engineer QA"),("members",paid_id),
+        ("permanentSelectionProvided","true"),("permanentMembers",paid_id),
+        ("teamEngineerId",owner),(TOKEN,token(get(admin,"/manpower?tab=teams")))])
+edit_optional(eng_id)
+check_optional(eng_id)
+api("POST","/permanent-work/requests",{
+    "teamId":optional_team,"workDate":DAY9,"company":"QA","location":"Other site",
+    "memberIds":[paid_id]},bearer=admin_token,expected=201)
+edit_optional("")
+check_optional(None)
+assert any(r["workerId"]==paid_id and r["status"]=="rejected" for r in
+    api("GET","/permanent-work",bearer=eng_token)["requests"])
+api("POST","/teams",{"id":optional_team,"name":"Optional engineer QA",
+    "memberIds":[paid_id],"permanentMemberIds":[]},bearer=admin_token)
+print("PASS optional team engineer with permanent workers, assignment and clearing pending approvals",flush=True)
 api_team=api("POST","/teams",{"name":"API integration crew","description":"API test",
     "memberIds":[sup_id,eng_id,paid_id]},bearer=admin_token)["id"]
 api_group=api("POST","/groups",{"name":"API test deployment","description":"Android/web shared"},
@@ -1095,11 +1125,24 @@ api("POST",f"/users/{api_new}/assign",{
 },bearer=admin_token,expected=409)
 api("POST",f"/users/{api_new}/assign",{
     "teamId":api_team,"groupId":api_group,"role":"engineer"
-},bearer=admin_token)
+},bearer=admin_token,expected=409)
 api("POST","/teams",{
     "id":api_team,"name":"API integration crew","description":"API test",
     "memberIds":[sup_id,eng_id,paid_id,api_new]
+},bearer=admin_token,expected=409)
+def engineer_roster():
+    return next(t for t in api("GET","/bootstrap",bearer=admin_token)["teams"] if t["id"]==api_team)
+assert engineer_roster()["responsibleEngineerId"]==eng_id and api_new not in engineer_roster()["memberIds"]
+api("POST","/teams",{"id":api_team,"name":"API integration crew","description":"API test",
+    "memberIds":[sup_id,paid_id]},bearer=admin_token)
+assert engineer_roster().get("responsibleEngineerId") is None
+api("POST",f"/users/{api_new}/assign",{
+    "teamId":api_team,"groupId":api_group,"role":"engineer"
 },bearer=admin_token)
+api("POST","/teams",{"id":api_team,"name":"API integration crew","description":"API test",
+    "memberIds":[sup_id,paid_id,api_new]},bearer=admin_token)
+assert engineer_roster()["responsibleEngineerId"]==api_new
+print("PASS second engineer rejected on roster and role writes, replacement and refresh",flush=True)
 assigned_boot=api("GET","/bootstrap",bearer=new_token)
 assert any(g["id"]==api_group and any(m["personId"]==api_new and
     m["role"]=="engineer" for m in g["members"]) for g in assigned_boot["groups"])

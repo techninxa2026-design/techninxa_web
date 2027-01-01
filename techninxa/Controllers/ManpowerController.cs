@@ -601,7 +601,7 @@ public sealed partial class ManpowerController : Controller
     [HttpPost("teams/save")]
     public async Task<IActionResult> SaveTeam(Guid? id,string name,string? description,
         Guid[]? members,Guid[]? permanentMembers,Guid? permanentEngineerId,
-        bool permanentSelectionProvided=false){
+        bool permanentSelectionProvided=false,Guid? teamEngineerId=null){
         if(!Admin)return Denied();
         if(string.IsNullOrWhiteSpace(name)||name.Length>140)return BadRequest("Enter a team name.");
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,HttpContext.RequestAborted);
@@ -610,7 +610,11 @@ public sealed partial class ManpowerController : Controller
         var created=team==null;
         if(team==null){team=new MmTeam();db.Teams.Add(team);}
         team.Name=name.Trim();team.Description=(description??"").Trim()[..Math.Min((description??"").Trim().Length,1000)];
-        var users=(members??[]).Distinct().ToArray();
+        if(Request.Form["teamEngineerId"].Count>1||ModelState.TryGetValue(nameof(teamEngineerId),out var field)&&field.Errors.Count>0){
+            TempData["Error"]="Select one engineer or leave the team unassigned.";
+            return Back("teams");
+        }
+        var users=(members??[]).Concat(teamEngineerId is Guid engineer?new[]{engineer}:Array.Empty<Guid>()).Distinct().ToArray();
         if(users.Length>0&&await db.People.CountAsync(p=>users.Contains(p.Id)&&p.IsActive&&p.DeletedAtUtc==null)!=users.Length)
             return BadRequest("Team contains unknown or inactive members.");
         var current=await db.TeamMembers.Where(x=>x.TeamId==team.Id).ToListAsync();
@@ -620,9 +624,9 @@ public sealed partial class ManpowerController : Controller
         foreach(var member in addedIds)
             db.TeamMembers.Add(new MmTeamMember{TeamId=team.Id,PersonId=member});
         try {
-            await teamPermanence.SyncAsync(team.Id,users,
+            await teamPermanence.SyncAsync(team,users,
                 permanentSelectionProvided?(permanentMembers??[]):null,
-                permanentEngineerId,UserId,HttpContext.RequestAborted);
+                teamEngineerId??permanentEngineerId,UserId,HttpContext.RequestAborted);
         } catch(WorkforceRuleException ex) {
             TempData["Error"]=ex.Message;
             return Back("teams");

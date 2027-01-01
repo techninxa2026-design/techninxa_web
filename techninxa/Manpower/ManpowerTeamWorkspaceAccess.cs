@@ -23,6 +23,7 @@ public static class ManpowerTeamWorkspaceAccess {
     // policies cannot grant leadership. Both the membership and room must match.
     public static IQueryable<RoomGrant> RoomRoles(ManpowerDbContext db) =>
         from link in db.GroupTeams.AsNoTracking()
+        join team in db.Teams on link.TeamId equals team.Id
         join member in db.TeamMembers on link.TeamId equals member.TeamId
         join person in db.People on member.PersonId equals person.Id
         join approval in db.TeamRoles
@@ -34,7 +35,8 @@ public static class ManpowerTeamWorkspaceAccess {
             GroupId=link.GroupId,TeamId=link.TeamId,PersonId=member.PersonId,
             LinkId=link.Id,MemberId=member.Id,AssignedOn=link.AssignedOn,
             Role=approved.Role=="supervisor" ? (member.IsTeamLeader?"supervisor":"member") :
-                approved.Role??(link.Role=="engineer"||link.Role=="auto"&&person.RequestedRole=="engineer"
+                approved.Role=="engineer" ? (team.ResponsibleEngineerId==person.Id?"engineer":"member") :
+                approved.Role??(link.Role!="member"&&team.ResponsibleEngineerId==person.Id&&person.RequestedRole=="engineer"
                     ? "engineer":"member")
         };
 

@@ -28,6 +28,9 @@
 <link rel="stylesheet" href="/css/manpower-work-events.css?v=20261226.4"/><link rel="stylesheet" href="/css/manpower-scheduling.css?v=20261213.5"/>
 @if(tab=="worker-rates"){<link rel="stylesheet" href="/css/manpower-worker-rates.css?v=20261203.1"/>}
 <link rel="stylesheet" href="~/css/manpower-spacing.css" asp-append-version="true"/>
+@if(tab=="teams"||tab=="users"){
+ <link rel="stylesheet" href="~/css/manpower-directory.css" asp-append-version="true"/>
+}
 </head>
 <body>
 <div class="mm-shell">
@@ -230,9 +233,8 @@
        </fieldset>
        <p class="mm-muted mm-small">Assign one Team Leader in Users &amp; roles. Linking a team does not grant leadership.</p>
        <label>Group roles for selected teams<select name="role">
-         <option value="auto">Registered engineers and members</option>
+         <option value="auto">Team engineer and members</option>
          <option value="member">All selected members</option>
-         <option value="engineer">All selected engineers</option>
        </select></label>
        <label>Assigned on<input name="assignedOn" type="date" required value="@DateTime.Today.ToString("yyyy-MM-dd")"/></label>
        <button class="mm-button" type="submit">Add selected teams</button>
@@ -596,9 +598,8 @@
        </fieldset>
        <p class="mm-muted mm-small">Assign one Team Leader in Users &amp; roles. Linking a team does not grant leadership.</p>
        <label>Group roles for selected teams<select name="role">
-         <option value="auto">Registered engineers and members</option>
+         <option value="auto">Team engineer and members</option>
          <option value="member">All selected members</option>
-         <option value="engineer">All selected engineers</option>
        </select></label>
        <label>Assigned on<input name="assignedOn" type="date" required value="@DateTime.Today.ToString("yyyy-MM-dd")"/></label>
        <button class="mm-button" type="submit">Add selected teams</button>
@@ -742,6 +743,7 @@
    <div><p class="mm-eyebrow">TEAM DIRECTORY</p><h2>Workforce teams</h2><p>Browse teams first, then create or change memberships as needed.</p></div>
    @if(Model.Admin){<button type="button" class="mm-button" data-mm-reveal-details="mm-create-team" aria-controls="mm-create-team" aria-expanded="false">+ New team</button>}
   </div>
+  var teamEngineers=Model.People.Where(Model.IsTeamEngineer).OrderBy(p=>p.Name).ToList();
   @if(Model.Admin){
    <details class="mm-card mm-crm-editor mm-team-composer" id="mm-create-team"><summary><span class="mm-composer-mark" aria-hidden="true">+</span><span><b>Create a team</b><small>Name the crew and choose registered workers</small></span><span class="mm-composer-chevron" aria-hidden="true">⌄</span></summary>
     <form action="/manpower/teams/save" method="post" class="mm-form">@Html.AntiForgeryToken()
@@ -751,7 +753,7 @@
      <input type="hidden" name="permanentSelectionProvided" value="true"/>
      <fieldset class="mm-member-picker mm-team-picker" data-mm-member-picker data-mm-permanent-picker><legend>Team members</legend>
       <div class="mm-form-section-heading"><span>02</span><div><b>Build your crew</b><small>Choose workers to make them available for group assignments.</small></div></div>
-      <div class="mm-picker-toolbar"><label class="mm-picker-search">Search workers<input type="search" data-mm-picker-search placeholder="Search by name"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
+      <div class="mm-picker-toolbar"><label class="mm-picker-search">Find a team member<input type="search" data-mm-picker-search placeholder="Search by name"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite">0 selected</span></div>
       <div class="mm-checkboxes mm-picker-options">
        @foreach(var p in Model.People.Where(Model.IsWorker)){
         <div class="mm-picker-option mm-team-worker-row">
@@ -761,44 +763,53 @@
         </div>
        }
       </div>
-      <h4>Engineers</h4>
-       <p class="mm-muted">Select engineers for team access and approvals. They are excluded from worker lists.</p>
-       <div class="mm-checkboxes mm-picker-options">
-        @foreach(var engineer in Model.People.Where(e=>e.IsActive&&e.DeletedAtUtc==null&&!e.IsManpowerAdmin&&!Model.IsWorker(e))){
-         <label class="mm-check mm-picker-option"><input type="checkbox" name="members" value="@engineer.Id"/><span>@engineer.Name</span></label>
-        }
-       </div>
-       <label class="mm-team-owner">Responsible Engineer (needed for permanent workers)
-       <select name="permanentEngineerId" data-mm-permanent-engineer>
-        <option value="">Choose an Engineer who is selected for this team</option>
-        @foreach(var eng in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin&&(p.RequestedRole=="engineer"||Model.Assignments.Any(a=>a.PersonId==p.Id&&a.Role=="engineer")))){
-         <option value="@eng.Id">@eng.Name</option>
-        }
-       </select>
-      </label>
-      <p class="mm-muted">Select each team member, then check Permanent beside the worker. The responsible Engineer must approve work requested by other publishers.</p>
+      @await Html.PartialAsync("_TeamEngineer",new TeamEngineerPicker(teamEngineers,null,0))
      </fieldset></div><div class="mm-team-create-footer"><p>Team membership and group permissions are managed separately.</p><button class="mm-button" type="submit">Create team</button></div>
     </form>
    </details>
   }
   @if(!Model.Teams.Any()){<div class="mm-empty-state mm-empty-help"><b>No teams available</b><p>@(Model.Admin?"Create a team, choose workers and assign them to a group.":"Your administrator will add you to a team before workspaces become available.")</p></div>}
-  <div class="mm-grid">
+  <div class="mm-grid mm-crew-list">
    @foreach(var team in Model.Teams){
-    <article class="mm-card"><div class="mm-row"><h3>@team.Name</h3><span class="mm-pill">@MemberCount(Model.TeamMembers.Count(m=>m.TeamId==team.Id))</span></div><p>@team.Description</p>
+    var roster=Model.TeamMembers.Where(m=>m.TeamId==team.Id).ToList();
+    var rosterIds=roster.Select(m=>m.PersonId).ToHashSet();
+    var engineers=teamEngineers.Where(p=>rosterIds.Contains(p.Id)).ToList();
+    var responsible=engineers.FirstOrDefault(p=>p.Id==team.ResponsibleEngineerId);
+    var lead=roster.FirstOrDefault(m=>m.IsTeamLeader);
+    var listed=new HashSet<Guid>();
+    if(responsible!=null)listed.Add(responsible.Id);
+    if(lead!=null)listed.Add(lead.PersonId);
+    <article class="mm-card mm-crew-card" data-mm-crew="@team.Id">
+     <div class="mm-crew-title"><h3>@team.Name</h3><span class="mm-pill">@MemberCount(roster.Count)</span></div>
+     @if(!string.IsNullOrWhiteSpace(team.Description)){<p class="mm-muted">@team.Description</p>}
      @if(Model.Admin){
-      var lead=Model.TeamMembers.FirstOrDefault(m=>m.TeamId==team.Id&&m.IsTeamLeader);
-      <p><strong>Team Leader</strong> · @(lead==null?"Unassigned":Model.Name(lead.PersonId))
-       <a href="/manpower?tab=users">@(lead==null?"Assign leader":"Manage roles")</a></p>
+      <dl class="mm-crew-roles">
+       <div>
+        <dt>Team Leader</dt>
+        <dd><strong>@(lead==null?"Unassigned":Model.Name(lead.PersonId))</strong>
+         <a href="/manpower?tab=users">@(lead==null?"Assign leader":"Manage roles")</a>
+        </dd>
+       </div>
+       <div>
+        <dt>Responsible Engineer</dt>
+        <dd data-mm-responsible-engineers>
+         @if(responsible!=null){<span class="mm-engineer-name">@responsible.Name</span>}
+         else{<span class="mm-muted">@(engineers.Count>1?"Choose one in Edit team":"Unassigned")</span>}
+        </dd>
+       </div>
+      </dl>
      }
-     <div class="mm-pills">@foreach(var member in Model.TeamMembers.Where(m=>m.TeamId==team.Id)){<span class="mm-pill">@Model.Name(member.PersonId)</span>}</div>
+     @if(roster.Any(m=>!Model.Admin||!listed.Contains(m.PersonId))){
+      <div class="mm-pills mm-crew-members">@foreach(var member in roster.Where(m=>!Model.Admin||!listed.Contains(m.PersonId))){<span class="mm-pill">@Model.Name(member.PersonId)</span>}</div>
+     }
      @if(Model.Admin){
-      <details><summary>Edit team and assignments</summary>
+      <details class="mm-crew-editor"><summary>Edit team and assignments</summary>
        <form action="/manpower/teams/save" method="post" class="mm-form">@Html.AntiForgeryToken()
         <input type="hidden" name="id" value="@team.Id"/><label>Name<input name="name" value="@team.Name" required/></label>
         <label>Description<textarea name="description">@team.Description</textarea></label>
         <input type="hidden" name="permanentSelectionProvided" value="true"/>
         <fieldset class="mm-member-picker mm-team-picker" data-mm-member-picker data-mm-permanent-picker><legend>Team membership and permanent workers</legend>
-        <div class="mm-picker-toolbar"><label class="mm-picker-search">Find worker<input type="search" data-mm-picker-search placeholder="Search by name"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite"></span></div>
+        <div class="mm-picker-toolbar"><label class="mm-picker-search">Find a team member<input type="search" data-mm-picker-search placeholder="Search by name"/></label><span class="mm-picker-count" data-mm-picker-count aria-live="polite"></span></div>
         <div class="mm-checkboxes mm-picker-options">@foreach(var person in Model.People.Where(Model.IsWorker)){
          <div class="mm-picker-option mm-team-worker-row">
           <label class="mm-check mm-team-worker-main"><input type="checkbox" name="members" value="@person.Id" checked="@Model.TeamMembers.Any(m=>m.TeamId==team.Id&&m.PersonId==person.Id)"/><span class="mm-picker-avatar" aria-hidden="true">@person.Name[..1].ToUpperInvariant()</span><span class="mm-worker-name">@person.Name</span></label>
@@ -806,21 +817,7 @@
           @if(Model.PermanentWorkers.Any(w=>w.WorkerId==person.Id&&w.TeamId!=team.Id)){<small class="mm-permanent-badge">Owned by another team</small>}
          </div>
         }</div>
-        <h4>Engineers</h4>
-       <p class="mm-muted">Select engineers for team access and approvals. They are excluded from worker lists.</p>
-       <div class="mm-checkboxes mm-picker-options">
-        @foreach(var engineer in Model.People.Where(e=>e.IsActive&&e.DeletedAtUtc==null&&!e.IsManpowerAdmin&&!Model.IsWorker(e))){
-         <label class="mm-check mm-picker-option"><input type="checkbox" name="members" value="@engineer.Id" checked="@Model.TeamMembers.Any(m=>m.TeamId==team.Id&&m.PersonId==engineer.Id)"/><span>@engineer.Name</span></label>
-        }
-       </div>
-       <label class="mm-team-owner">Responsible Engineer (required for permanent workers)
-         <select name="permanentEngineerId" data-mm-permanent-engineer>
-          <option value="">Choose an Engineer who is selected for this team</option>
-          @foreach(var eng in Model.People.Where(p=>p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin&&(p.RequestedRole=="engineer"||Model.Assignments.Any(a=>a.PersonId==p.Id&&a.Role=="engineer")))){
-           <option value="@eng.Id" selected="@(Model.TeamPermanentEngineer(team.Id)==eng.Id)">@eng.Name</option>
-          }
-         </select>
-        </label>
+        @await Html.PartialAsync("_TeamEngineer",new TeamEngineerPicker(teamEngineers,team.ResponsibleEngineerId,engineers.Count))
        </fieldset>
         <button class="mm-button">Save changes</button></form>
        <form action="/manpower/teams/delete" method="post" onsubmit="return confirm('Delete team? Group assignments are not affected.')">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@team.Id"/><button class="mm-button secondary">Delete team</button></form>
@@ -1016,7 +1013,7 @@
   </section>
  }
 </main></div>
-<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js?v=20270101.1" defer></script><script src="~/js/manpower-ux.js" asp-append-version="true" defer></script><script src="/js/manpower-crm.js?v=20261227.1" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
+<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js?v=20270101.2" defer></script><script src="~/js/manpower-ux.js" asp-append-version="true" defer></script><script src="/js/manpower-crm.js?v=20261227.1" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
  <script src="/js/manpower-work-events.js?v=20261226.4" defer></script>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<script src="/js/manpower-inventory.js?v=20261202.2" defer></script>}
 @if(tab=="worker-rates"){<script src="/js/manpower-worker-rates.js?v=20261203.1" defer></script>}
