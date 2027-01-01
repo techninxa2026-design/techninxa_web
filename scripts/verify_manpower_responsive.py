@@ -102,7 +102,8 @@ def verify(page, role, tabs):
                             "el => el.getBoundingClientRect().width < "
                             "document.querySelector('.mm-content').getBoundingClientRect().width * 0.85"
                         )
-            if tab in ("home", "accounts", "groups", "users") and width in (360, 768, 1440):
+            if tab in ("home", "accounts", "groups", "users", "teams") and width in (360, 768, 1440):
+                page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
                 page.screenshot(path=str(OUT / f"manpower-{role}-{tab}-{width}.png"),
                                 full_page=True, animations="disabled")
         print("PASS", role, width, ",".join(tabs), flush=True)
@@ -536,6 +537,7 @@ def verify_admin_journeys(page):
         assert 'QA Browser Engineer' not in crew.locator('[data-mm-responsible-engineers]').inner_text()
         other_crew.locator('.mm-crew-editor > summary').click()
         assert other_crew.locator('[data-mm-team-engineers] input:checked').count()==1
+        other_crew.screenshot(path=str(OUT/f"manpower-optional-engineer-{width}.png"))
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
         other_crew.locator('.mm-crew-editor > summary').click()
         print("PASS team engineer summary and optional single selection",width,flush=True)

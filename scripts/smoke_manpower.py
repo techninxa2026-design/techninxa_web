@@ -1137,6 +1137,10 @@ api("POST","/teams",{"id":api_team,"name":"API integration crew","description":"
     "memberIds":[sup_id,paid_id]},bearer=admin_token)
 assert engineer_roster().get("responsibleEngineerId") is None
 api("POST",f"/users/{api_new}/assign",{
+    "teamId":api_team,"groupId":api_group,"role":"member"
+},bearer=admin_token)
+assert engineer_roster().get("responsibleEngineerId") is None, "A requested role is not an appointment"
+api("POST",f"/users/{api_new}/assign",{
     "teamId":api_team,"groupId":api_group,"role":"engineer"
 },bearer=admin_token)
 api("POST","/teams",{"id":api_team,"name":"API integration crew","description":"API test",

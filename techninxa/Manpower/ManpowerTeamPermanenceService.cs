@@ -47,7 +47,7 @@ public sealed class ManpowerTeamPermanenceService(ManpowerDbContext db) {
             p.ReleasedAtUtc==null&&selected.Contains(p.WorkerId)&&p.TeamId!=teamId,ct);
         if(conflicting)throw new WorkforceRuleException(409,
             "This worker is already permanent in another team or under an old site assignment. Release that commitment first.");
-        await SetEngineerAsync(db,team,engineerId,ct);
+        await SetEngineerAsync(db,team,engineerId,ct,selected);
         var now=DateTime.UtcNow;
         var removed=current.Where(p=>!selected.Contains(p.WorkerId)).ToList();
         foreach(var row in removed){row.ReleasedAtUtc=now;row.ReleasedById=actorId;}
@@ -72,9 +72,11 @@ public sealed class ManpowerTeamPermanenceService(ManpowerDbContext db) {
     // Called inside the team/role transaction. Invalidate every unused permit
     // from the previous approver, including when the engineer is cleared.
     public static async Task SetEngineerAsync(ManpowerDbContext db,MmTeam team,
-        Guid? engineerId,CancellationToken ct) {
+        Guid? engineerId,CancellationToken ct,IReadOnlySet<Guid>? retained=null) {
         var affected=await db.PermanentWorkers.Where(p=>p.TeamId==team.Id&&p.ReleasedAtUtc==null&&
             p.EngineerId!=engineerId).ToListAsync(ct);
+        // Retain the historical approver on rows released in this same edit.
+        if(retained!=null)affected.RemoveAll(w=>!retained.Contains(w.WorkerId));
         team.ResponsibleEngineerId=engineerId;
         foreach(var worker in affected)worker.EngineerId=engineerId;
         await RevokePendingAsync(db,affected.Select(p=>p.WorkerId).ToArray(),DateTime.UtcNow,ct);

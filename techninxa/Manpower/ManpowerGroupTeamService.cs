@@ -74,10 +74,12 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
         var profileEngineer=await db.People.AnyAsync(p=>p.Id==id&&p.RequestedRole=="engineer",ct);
         var member=await db.TeamMembers.SingleOrDefaultAsync(m=>m.TeamId==teamId&&m.PersonId==id,ct);
         var added=member==null;
-        if(role=="engineer"||added&&profileEngineer) {
-            if(team.ResponsibleEngineerId is Guid current&&current!=id)
-                throw new WorkforceRuleException(409,
-                    "This team already has an engineer. Change the engineer in Teams first.");
+        if((role=="engineer"||added&&profileEngineer)&&team.ResponsibleEngineerId is Guid current&&current!=id)
+            throw new WorkforceRuleException(409,
+                "This team already has an engineer. Change the engineer in Teams first.");
+        // A requested profile is not approval. Only an explicit Engineer role
+        // or the engineer choice in Teams can appoint an approver.
+        if(role=="engineer") {
             if(await db.PermanentWorkers.AnyAsync(w=>w.WorkerId==id&&w.ReleasedAtUtc==null,ct))
                 throw new WorkforceRuleException(409,"Release this worker's permanent assignment before assigning an engineer role.");
             if(await db.TeamRoles.AnyAsync(r=>r.Role=="engineer"&&db.TeamMembers.Any(m=>
@@ -204,6 +206,8 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
         if(!await db.People.AnyAsync(p=>p.Id==personId&&p.IsActive&&!p.IsManpowerAdmin&&p.DeletedAtUtc==null,ct)){
             // Disable the grant, too. Reactivation must not restore a former leader.
             await ManpowerTeamPermanenceService.ClearEngineerAsync(db,personId,ct);
+            // An unlinked team does not run ReconcileGroupAsync below.
+            await db.SaveChangesAsync(ct);
             await db.TeamRoles.Where(r=>r.Role=="engineer"&&db.TeamMembers.Any(m=>m.Id==r.TeamMemberId&&m.PersonId==personId))
                 .ExecuteUpdateAsync(set=>set.SetProperty(r=>r.Role,"member"),ct);
             var memberships=db.TeamMembers.Where(m=>m.PersonId==personId);

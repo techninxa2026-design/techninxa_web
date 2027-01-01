@@ -1,4 +1,35 @@
 /* Keep the team and people directories readable inside the Manpower sidebar. */
+.mm-account-totals {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 1px;
+  margin: 18px 0;
+  border: 1px solid #dce6ed;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #dce6ed;
+}
+.mm-account-totals div {
+  display: flex; align-items: center; justify-content: space-between;
+  background: #fff; padding: 16px 20px; gap: 8px;
+}
+.mm-account-totals dt { font-size: 13px; font-weight: 700; color: #455f73 }
+.mm-account-totals dd { margin: 0; font-size: 23px; font-weight: 800; color: #10324b; font-variant-numeric: tabular-nums }
+.mm-account-totals div:nth-child(2) dd { color: #08705c }
+.mm-account-totals div:nth-child(3) dd { color: #a63b15 }
+.mm-user-creator .mm-users-search { flex: 1; min-width: 0; margin: 0 }
+.mm-user-creator .mm-user-primary { min-height: 48px; align-self: flex-end; background: #c64110; border-color: #c64110 }
+.mm-user-creator .mm-users-search input { font-weight: 500 }
+@media(max-width:1050px) {
+  .mm-account-totals { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .mm-account-totals div { padding: 12px }
+  .mm-account-totals dt { font-size: 12px }
+  .mm-account-totals dd { font-size: 19px }
+}
+@media(max-width:650px) {
+  .mm-user-creator .mm-user-primary { align-self: stretch }
+  .mm-user-creator .mm-user-create-heading { gap: 12px }
+}
 .mm-content .mm-users-directory {
   grid-template-columns: minmax(0,1fr);
   gap: 30px;
@@ -67,7 +98,7 @@
 .mm-directory-empty { padding: 28px; background: #fff; text-align: center; border-radius: 14px; color: #466178 }
 @container (min-width: 366px) {
   .mm-role-cards .mm-user-actions:has(> :nth-child(3):last-child) {
-    grid-template-columns: 1fr 1fr 1.42fr;
+    grid-template-columns: 1fr 1fr 1.08fr;
   }
   .mm-role-cards .mm-user-actions > :nth-child(3):last-child { grid-column: auto }
 }

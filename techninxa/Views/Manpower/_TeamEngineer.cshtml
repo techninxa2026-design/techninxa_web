@@ -1,12 +1,12 @@
 @model Techninxa.Manpower.TeamEngineerPicker
 @{
- var review=Model.ExistingCount>1;
  var selected=Model.People.Any(p=>p.Id==Model.Selected)?Model.Selected:null;
+ var review=Model.ExistingCount>1||Model.ExistingCount==1&&selected==null;
 }
 <fieldset class="mm-engineer-options">
  <legend>Engineer <span>(optional)</span></legend>
  @if(review){
-  <p class="mm-engineer-warning">This team has @Model.ExistingCount engineers. Choose one to keep or select No engineer. Saving removes the other engineers from this team.</p>
+  <p class="mm-engineer-warning">Review the existing engineer memberships. Saving keeps only the selected engineer on this team. Choose No engineer to remove them all.</p>
  }
  <label class="mm-check mm-engineer-none"><input type="radio" name="teamEngineerId" value="" checked="@(!review&&selected==null)" required="@review"/> No engineer</label>
  <div class="mm-checkboxes mm-picker-options" data-mm-team-engineers>
