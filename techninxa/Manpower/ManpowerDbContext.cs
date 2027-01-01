@@ -34,6 +34,9 @@ public sealed class MmTeam {
 }
 [Table("MmTeamMembers")]
 public sealed class MmTeamMember {
+    // Leadership is unique for a physical team and person across all groups.
+    // A group-specific approval is still required to publish in a room.
+    public bool IsTeamLeader { get; set; }
     [Key] public Guid Id { get; set; } = Guid.NewGuid();
     public Guid TeamId { get; set; }
     public Guid PersonId { get; set; }
@@ -53,7 +56,7 @@ public sealed class MmGroupTeam {
     [Key] public Guid Id { get; set; } = Guid.NewGuid();
     public Guid GroupId { get; set; }
     public Guid TeamId { get; set; }
-    // auto = admin explicitly grants each worker's registered role.
+    // Automatic links assign engineers or members. Leadership requires individual approval.
     [MaxLength(20)] public string Role { get; set; } = "auto";
     public DateTime AssignedOn { get; set; } = DateTime.Today;
 }
@@ -484,6 +487,10 @@ public sealed class ManpowerDbContext(DbContextOptions<ManpowerDbContext> option
         b.Entity<MmApiSession>().HasIndex(x=>x.TokenHash).IsUnique();
         b.Entity<MmPerson>().HasIndex(x=>x.Username).IsUnique();
         b.Entity<MmTeamMember>().HasIndex(x=>new{x.TeamId,x.PersonId}).IsUnique();
+        b.Entity<MmTeamMember>().HasIndex(x=>x.TeamId).HasDatabaseName("UX_MmTeamLeader_Team")
+            .IsUnique().HasFilter("[IsTeamLeader] = 1");
+        b.Entity<MmTeamMember>().HasIndex(x=>x.PersonId).HasDatabaseName("UX_MmTeamLeader_Person")
+            .IsUnique().HasFilter("[IsTeamLeader] = 1");
         b.Entity<MmAssignment>().HasIndex(x=>new{x.GroupId,x.PersonId}).IsUnique();
         b.Entity<MmGroupTeam>().HasIndex(x=>new{x.GroupId,x.TeamId}).IsUnique();
         b.Entity<MmWorkNoticeMember>().HasIndex(x=>new{x.NoticeId,x.PersonId}).IsUnique();

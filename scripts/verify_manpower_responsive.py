@@ -426,6 +426,11 @@ def verify_admin_journeys(page):
         assert team_input.is_enabled()
         team_input.select_option(target_team)
         assert assignment.locator('select[name="role"]').input_value()=='supervisor'
+        assert assignment.locator('option[value="supervisor"]').is_enabled()
+        team_input.select_option(fixture["teamsByRole"]["engineer"])
+        assert assignment.locator('option[value="supervisor"]').is_disabled()
+        assert "already leads API integration crew" in assignment.locator("[data-mm-leader-note]").inner_text()
+        team_input.select_option(target_team)
         assert team_input.locator('option:enabled:not([value=""])').count()==len(set(fixture['teamsByRole'].values()))
         print("PASS team-specific admin role picker",width,flush=True)
 
