@@ -8,10 +8,26 @@
     const group = form.elements.groupId;
     const team = form.elements.teamId;
     const role = form.elements.namedItem("role");
+    const person = form.elements.namedItem("id").value;
+    const leading = Array.from(team.options).find(o => o.dataset.leader === person);
+    const supervisor = role.querySelector('option[value="supervisor"]');
+    const note = form.querySelector("[data-mm-leader-note]");
     function showRole() {
       const pairs = (team.selectedOptions[0]?.dataset.roles || "").split(",");
       const match = pairs.find(pair => pair.startsWith(group.value + "="));
-      role.value = match?.split("=")[1] || role.dataset.requested || "member";
+      const selected = team.selectedOptions[0];
+      const occupied = selected?.dataset.leader && selected.dataset.leader !== person;
+      const elsewhere = leading && leading.value !== team.value;
+      const linked = !!group.selectedOptions[0]?.dataset.teams;
+      supervisor.disabled = !team.value || !linked || !!occupied || !!elsewhere;
+      const current = match?.split("=")[1] || role.dataset.requested || "member";
+      role.value = supervisor.disabled && current === "supervisor" ? "member" : current;
+      note.hidden = !team.value;
+      note.textContent = !linked ? "Link the team to this group in Groups before assigning a Team Leader."
+        : elsewhere ? "This person already leads " + leading.text + ". Change that role to Member first."
+        : occupied ? selected.dataset.leaderName + " already leads this team. Change their role to Member first."
+        : selected?.dataset.leader ? "This person leads this team."
+        : "This team has no leader. Select Supervisor / Team Leader to appoint one.";
     }
     function showTeams() {
       const ids = (group.selectedOptions[0]?.dataset.teams || "").split(",").filter(Boolean);

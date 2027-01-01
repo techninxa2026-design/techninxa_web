@@ -585,6 +585,7 @@ public sealed partial class ManpowerController : Controller
         }
         await db.SaveChangesAsync();
         if(wasAdmin!=enabled){
+            await groupTeamService.RefreshProfileAsync(worker.Id,UserId,ActorName,HttpContext.RequestAborted);
             var status=enabled?"granted":"revoked";
             await notifications.PublishSystemEventAsync("Manpower administrator access changed",
                 $"Manpower administrator access was {status} for your account.","operations","important",

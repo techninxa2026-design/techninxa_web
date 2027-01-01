@@ -1,6 +1,9 @@
 @using Techninxa.Manpower
 @using System.Globalization
 @model ManpowerPage
+@{
+ var leaders=Model.TeamMembers.Where(m=>m.IsTeamLeader).ToDictionary(m=>m.TeamId,m=>m.PersonId);
+}
   <section class="mm-hero mm-users-hero">
    <p class="mm-eyebrow">ADMIN / ACCESS CONTROL</p>
    <h2>Every person.<br/>The right access.</h2>
@@ -109,8 +112,8 @@
     }
     @if(p.IsActive && !previouslyRemoved && !protectedAdmin){
      <div class="mm-user-panel" id="mm-role-@p.Id" data-mm-panel hidden>
-      <div class="mm-user-panel-header"><h4>Assign a team role</h4><p>Choose a group and a team. A Team Leader has Supervisor permissions in that team.</p></div>
-      <p class="mm-muted mm-small">Select Member to remove leadership while keeping team access. To remove access, edit membership in Teams.</p>
+      <div class="mm-user-panel-header"><h4>Assign a team role</h4><p>Choose a group and a team. Each team can have one Team Leader. Each person can lead one team across all groups.</p></div>
+      <p class="mm-muted mm-small">To transfer leadership, change the current leader to Member first. They will keep access as a team member.</p>
       <form action="/manpower/users/assign" data-mm-assign-team method="post" class="mm-form">@Html.AntiForgeryToken()
        <input type="hidden" name="id" value="@p.Id"/>
        <div class="mm-two">
@@ -121,7 +124,8 @@
         </select></label>
         <label>Team<select name="teamId" required><option value="">Select team</option>
          @foreach(var t in Model.Teams){
-          <option value="@t.Id" data-roles="@string.Join(",",Model.GroupTeams.Where(l=>l.TeamId==t.Id).Select(l=>l.GroupId+"="+Model.RoomRole(l.GroupId,t.Id,p.Id)))">@t.Name</option>
+          var leader=leaders.GetValueOrDefault(t.Id);
+          <option value="@t.Id" data-leader="@(leader==Guid.Empty?"":leader.ToString())" data-leader-name="@(leader==Guid.Empty?"":Model.Name(leader))" data-roles="@string.Join(",",Model.GroupTeams.Where(l=>l.TeamId==t.Id).Select(l=>l.GroupId+"="+Model.RoomRole(l.GroupId,t.Id,p.Id)))">@t.Name</option>
          }
         </select></label>
        </div>
@@ -130,6 +134,7 @@
         <option value="supervisor" selected="@(p.RequestedRole=="supervisor")">Supervisor / Team Leader — attendance and notices</option>
         <option value="engineer" selected="@(p.RequestedRole=="engineer")">Engineer — complaints and approvals</option>
        </select></label>
+       <p class="mm-muted mm-small" data-mm-leader-note role="status" hidden></p>
        <button class="mm-button" type="submit" disabled="@(!Model.Teams.Any()||!Model.Groups.Any())">Save team role</button>
       </form>
      </div>

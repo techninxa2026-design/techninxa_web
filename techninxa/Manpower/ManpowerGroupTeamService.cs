@@ -9,10 +9,55 @@ public sealed record GroupTeamSelection(Guid TeamId,string Role,DateTime Assigne
 public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
     ManpowerNotificationService notifications) {
     public static bool ValidRole(string? role) =>
-        role is "auto" or "member" or "engineer" or "supervisor";
+        role is "auto" or "member" or "engineer";
+
+    // Serialize the short admin grant transaction before reading either side
+    // of the relationship. SQL unique indexes also protect concurrent writes.
+    private async Task LockAssignmentsAsync(CancellationToken ct) {
+        await db.Database.ExecuteSqlRawAsync("""
+            DECLARE @status int;
+            EXEC @status=sys.sp_getapplock @Resource=N'Cytech.Manpower.TeamLeader',
+                @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000;
+            IF @status<0 THROW 51001, 'Team leadership is being updated.', 1;
+            """,ct);
+    }
+
+    private async Task CheckLeadershipAsync(Guid personId,Guid teamId,CancellationToken ct) {
+        var conflict=await (from m in db.TeamMembers.AsNoTracking()
+            join team in db.Teams on m.TeamId equals team.Id
+            join person in db.People on m.PersonId equals person.Id
+            where m.IsTeamLeader&&((m.TeamId==teamId&&m.PersonId!=personId)||
+                                  (m.PersonId==personId&&m.TeamId!=teamId))
+            orderby m.TeamId
+            select new {Team=team.Name,Leader=person.Name}).FirstOrDefaultAsync(ct);
+        if(conflict!=null)
+            throw new WorkforceRuleException(409,
+                $"{conflict.Leader} already leads {conflict.Team}. Each team has one leader and each person can lead only one team. Change that role to Member first.");
+    }
+
+    // On unlink or deletion the database cascades the room approval. A shared
+    // team keeps its leader only while another approved room still exists.
+    public static Task ReleaseUnusedAsync(ManpowerDbContext db,Guid[] teamIds,CancellationToken ct) =>
+        db.TeamMembers.Where(m=>m.IsTeamLeader&&teamIds.Contains(m.TeamId)&&
+            !db.TeamRoles.Any(r=>r.TeamMemberId==m.Id&&r.Role=="supervisor"))
+            .ExecuteUpdateAsync(set=>set.SetProperty(m=>m.IsTeamLeader,false),ct);
+
 
     // Called only by admin endpoints inside their assignment transaction.
     public async Task<bool> AssignUserAsync(Guid id, Guid teamId, Guid groupId, string role,
+        Guid? actorId, string actorName, CancellationToken ct) {
+        try {
+            await LockAssignmentsAsync(ct);
+            return await SaveAssignmentAsync(id,teamId,groupId,role,actorId,actorName,ct);
+        } catch(Microsoft.Data.SqlClient.SqlException ex) when(ex.Number is 51001 or 1205) {
+            throw new WorkforceRuleException(409,"Another admin is updating team roles. Refresh and try again.");
+        } catch(DbUpdateException ex) when(ex.InnerException is Microsoft.Data.SqlClient.SqlException sql&&
+            (sql.Number is 2601 or 2627 or 1205)) {
+            throw new WorkforceRuleException(409,"The team or person already has a leader assignment. Refresh and check Users & roles.");
+        }
+    }
+
+    private async Task<bool> SaveAssignmentAsync(Guid id, Guid teamId, Guid groupId, string role,
         Guid? actorId, string actorName, CancellationToken ct) {
         if(!ManpowerRoles.IsWorkerRole(role)||
            !await db.People.AnyAsync(p=>p.Id==id&&p.IsActive&&p.DeletedAtUtc==null&&!p.IsManpowerAdmin,ct))
@@ -20,6 +65,11 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
         var link=await db.GroupTeams.SingleOrDefaultAsync(l=>l.GroupId==groupId&&l.TeamId==teamId,ct);
         if(link==null&&await db.GroupTeams.AnyAsync(l=>l.GroupId==groupId,ct))
             throw new WorkforceRuleException(409,"Choose a team linked to this group.");
+        if(role=="supervisor"){
+            if(link==null)throw new WorkforceRuleException(409,
+                "Link the team to this group in Groups before assigning a Team Leader.");
+            await CheckLeadershipAsync(id,teamId,ct);
+        }
         var member=await db.TeamMembers.SingleOrDefaultAsync(m=>m.TeamId==teamId&&m.PersonId==id,ct);
         var added=member==null;
         if(member==null){
@@ -40,6 +90,10 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
         }
         var grant=await db.TeamRoles.SingleOrDefaultAsync(r=>r.GroupTeamId==link.Id&&r.TeamMemberId==member.Id,ct);
         var changed=grant?.Role!=role;
+        if(role=="supervisor")member.IsTeamLeader=true;
+        else if(member.IsTeamLeader)
+            member.IsTeamLeader=await db.TeamRoles.AnyAsync(r=>r.TeamMemberId==member.Id&&
+                r.GroupTeamId!=link.Id&&r.Role=="supervisor",ct);
         if(grant==null)db.TeamRoles.Add(new MmTeamRole{GroupTeamId=link.Id,TeamMemberId=member.Id,Role=role});
         else grant.Role=role;
         await db.SaveChangesAsync(ct);
@@ -56,6 +110,8 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
     public async Task<int> ReplaceLinksAsync(Guid groupId,
         IReadOnlyCollection<GroupTeamSelection> selected,Guid? actorId,
         string actorName,CancellationToken ct=default) {
+        if(selected.Any(x=>x.Role=="supervisor"))
+            throw new WorkforceRuleException(409,"Choose one Team Leader in Users & roles. Leadership cannot be assigned to an entire team.");
         if(selected.Count>100||selected.Select(x=>x.TeamId).Distinct().Count()!=selected.Count||
             selected.Any(x=>x.TeamId==Guid.Empty||!ValidRole(x.Role)||x.AssignedOn==default))
             throw new WorkforceRuleException(400,"Select distinct existing teams, a valid role and date.");
@@ -65,6 +121,7 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
         if(await db.Teams.CountAsync(t=>ids.Contains(t.Id),ct)!=ids.Length)
             throw new WorkforceRuleException(400,"One or more selected teams no longer exist.");
         var current=await db.GroupTeams.Where(x=>x.GroupId==groupId).ToListAsync(ct);
+        var removedTeams=current.Where(x=>!ids.Contains(x.TeamId)).Select(x=>x.TeamId).ToArray();
         foreach(var outdated in current.Where(x=>!ids.Contains(x.TeamId)))
             db.GroupTeams.Remove(outdated);
         foreach(var row in selected) {
@@ -75,6 +132,7 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
             else {existing.Role=row.Role;existing.AssignedOn=row.AssignedOn.Date;}
         }
         await db.SaveChangesAsync(ct); // Save link set before projecting permissions.
+        if(removedTeams.Length>0)await ReleaseUnusedAsync(db,removedTeams,ct);
         return await ReconcileGroupAsync(groupId,actorId,actorName,ct);
     }
 
@@ -124,6 +182,14 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
     }
 
     public async Task RefreshProfileAsync(Guid personId,Guid? actorId,string actorName,CancellationToken ct) {
+        if(!await db.People.AnyAsync(p=>p.Id==personId&&p.IsActive&&!p.IsManpowerAdmin&&p.DeletedAtUtc==null,ct)){
+            // Disable the grant, too. Reactivation must not restore a former leader.
+            var memberships=db.TeamMembers.Where(m=>m.PersonId==personId);
+            await db.TeamRoles.Where(r=>r.Role=="supervisor"&&memberships.Any(m=>m.Id==r.TeamMemberId))
+                .ExecuteUpdateAsync(set=>set.SetProperty(r=>r.Role,"member"),ct);
+            await memberships.Where(m=>m.IsTeamLeader)
+                .ExecuteUpdateAsync(set=>set.SetProperty(m=>m.IsTeamLeader,false),ct);
+        }
         var groups=await db.GroupTeams.Where(l=>db.TeamMembers.Any(m=>
             m.TeamId==l.TeamId&&m.PersonId==personId)&&db.Groups.Any(g=>g.Id==l.GroupId&&!g.IsArchived))
             .Select(l=>l.GroupId).Distinct().ToListAsync(ct);

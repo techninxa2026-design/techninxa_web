@@ -171,7 +171,9 @@ public sealed class ManpowerHardDeleteService(
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         await DeleteRecordsAsync(groupId,null,files,ct);
         await db.Appeals.Where(a=>a.GroupId==groupId).ExecuteDeleteAsync(ct);
+        var teamIds=await db.GroupTeams.Where(x=>x.GroupId==groupId).Select(x=>x.TeamId).ToArrayAsync(ct);
         await db.GroupTeams.Where(x=>x.GroupId==groupId).ExecuteDeleteAsync(ct);
+        if(teamIds.Length>0)await ManpowerGroupTeamService.ReleaseUnusedAsync(db,teamIds,ct);
         await db.Assignments.Where(x=>x.GroupId==groupId).ExecuteDeleteAsync(ct);
         await db.Groups.Where(g=>g.Id==groupId).ExecuteDeleteAsync(ct);
         await tx.CommitAsync(ct);

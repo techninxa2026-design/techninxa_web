@@ -184,6 +184,11 @@ request(admin,"/manpower/groups/teams/save",(302,),{
     "groupId":group_id,"teamIds":home_team_id,
     "role":"auto","assignedOn":DATE,TOKEN:token(group_html)})
 group_html=get(admin,"/manpower?tab=groups&groupId="+group_id)
+assert "data-mm-open-attendance" not in get(sup[3],room_url), "Signup cannot confer leadership"
+request(admin,"/manpower/users/assign",(302,),{
+    "id":sup_id,"groupId":group_id,"teamId":home_team_id,"role":"supervisor",
+    TOKEN:token(get(admin,"/manpower?tab=users"))})
+assert "data-mm-open-attendance" in get(sup[3],room_url)
 assert "Teams linked to this group" in group_html
 assert "QA Work Team" in group_html
 assert "Group roles for selected teams" in group_html
@@ -296,6 +301,9 @@ def api(method, path, payload=None, bearer=None, expected=200):
             print("CI waiting for login rate limit window",flush=True)
             time.sleep(65)
             continue
+        if isinstance(expected,tuple):
+            assert resp.status in expected,(method,path,resp.status,expected,data[:350])
+            return resp.status
         assert resp.status==expected,(method,path,resp.status,expected,data[:350])
         return json.loads(data) if data else {}
     raise AssertionError("Login exceeded its permitted retry")
@@ -625,6 +633,46 @@ print("PASS confirmed admin-only report deletion, related data, filters and free
 api("PUT",f"/groups/{api_group}/teams",{"teams":[
     {"teamId":api_team,"role":"auto","assignedOn":DATE}
 ]},bearer=admin_token)
+def appoint(person,site,team,role="supervisor",expected=200):
+    return api("POST",f"/users/{person}/assign",{"groupId":site,"teamId":team,"role":role},
+        bearer=admin_token,expected=expected)
+def leader(team):
+    data=api("GET","/bootstrap",bearer=admin_token)
+    return next(t.get("leaderId") for t in data["teams"] if t["id"]==team)
+assert leader(home_team)==sup_id and leader(api_team) is None
+assert "QA Work Team" in appoint(sup_id,api_group,api_team,"Team Leader",409)["error"]
+api("GET",f"/groups/{api_group}/attendance-routing?teamId={api_team}",bearer=sup_token,expected=403)
+# A stale web form is also denied, with no membership or role reassignment.
+request(admin,"/manpower/users/assign",(302,),{
+    "id":sup_id,"groupId":api_group,"teamId":api_team,"role":"supervisor",
+    TOKEN:token(get(admin,"/manpower?tab=users"))})
+assert "already leads QA Work Team" in get(admin,"/manpower?tab=users")
+assert leader(home_team)==sup_id and leader(api_team) is None
+appoint(sup_id,group_id,home_team,"member")
+assert leader(home_team) is None
+# Competing admins cannot give one person two teams even across groups.
+with ThreadPoolExecutor(max_workers=2) as pool:
+    bids=[pool.submit(appoint,sup_id,site,team,"supervisor",(200,409))
+          for site,team in [(group_id,home_team),(api_group,api_team)]]
+    outcomes=[bid.result() for bid in bids]
+assert sorted(outcomes)==[200,409],outcomes
+assert [leader(home_team),leader(api_team)].count(sup_id)==1
+if outcomes[0]==200:appoint(sup_id,group_id,home_team,"member")
+else:appoint(sup_id,api_group,api_team,"member")
+# Two people cannot take the same slot concurrently.
+with ThreadPoolExecutor(max_workers=2) as pool:
+    bids=[pool.submit(appoint,person,api_group,api_team,"team_leader",(200,409))
+          for person in [sup_id,paid_id]]
+    outcomes=[bid.result() for bid in bids]
+assert sorted(outcomes)==[200,409],outcomes
+winner=[sup_id,paid_id][outcomes.index(200)]
+assert leader(api_team)==winner
+appoint(winner,api_group,api_team,"member")
+appoint(sup_id,api_group,api_team)
+appoint(sup_id,api_group,api_team) # idempotent
+assert "QA Supervisor" in appoint(paid_id,api_group,api_team,"supervisor",409)["error"]
+assert leader(api_team)==sup_id
+print("PASS single team leader, cross-group conflict, explicit transfer and concurrent admin decisions",flush=True)
 linked_group=next(g for g in api("GET","/bootstrap",bearer=admin_token)["groups"]
     if g["id"]==api_group)
 assert linked_group["teamAssignments"]==[{"teamId":api_team,"role":"auto","assignedOn":DATE,
@@ -650,6 +698,7 @@ assert "API integration crew" in get(admin,"/manpower?tab=teams"), "API-created 
 assert "API test deployment" in get(admin,"/manpower?tab=groups"), "API-created group must render in MVC"
 # One supervisor belongs to both crews. An admin approval in A must never
 # override B's Member policy, even though the legacy group projection is Supervisor.
+appoint(sup_id,api_group,api_team,"member")
 room_a={"teamId":api_team,"role":"member","assignedOn":DATE}
 room_b={"teamId":home_team,"role":"auto","assignedOn":DATE}
 api("PUT",f"/groups/{api_group}/teams",{"teams":[room_a,room_b]},bearer=admin_token)
@@ -661,6 +710,15 @@ api("POST",f"/users/{sup_id}/assign",{"teamId":api_team,"groupId":api_group,"rol
 request(admin,"/manpower/users/assign",(302,),{"id":sup_id,"teamId":api_team,
     "groupId":api_group,"role":"Team Leader",TOKEN:token(get(admin,"/manpower?tab=users"))})
 assert set(api("GET",route_path(api_team),bearer=sup_token)["workerIds"])=={sup_id,paid_id}
+assert "API integration crew" in appoint(sup_id,api_group,home_team,"supervisor",409)["error"]
+api("PUT",f"/groups/{api_group}/teams",{"teams":[dict(room_b,role="supervisor")]},
+    bearer=admin_token,expected=409)
+assert leader(home_team) is None and leader(api_team)==sup_id
+# A shared physical Team cannot receive a different leader through another group.
+appoint(eng_id,api_group,home_team)
+assert "QA Engineer" in appoint(paid_id,group_id,home_team,"supervisor",409)["error"]
+assert leader(home_team)==eng_id
+print("PASS same-group duplicate blocked and one leader across links of a shared team",flush=True)
 api("GET",route_path(home_team),bearer=sup_token,expected=403)
 assert "data-mm-open-attendance" in get(sup[3],f"/manpower?tab=groups&groupId={api_group}&teamId={api_team}")
 assert "data-mm-open-attendance" not in get(sup[3],f"/manpower?tab=groups&groupId={api_group}&teamId={home_team}")
@@ -671,6 +729,7 @@ api("GET",route_path(api_team),bearer=sup_token,expected=403)
 api("POST",f"/users/{sup_id}/assign",{"teamId":api_team,"groupId":api_group,"role":"team_leader"},bearer=admin_token)
 api("PUT",f"/groups/{api_group}/teams",{"teams":[dict(room_a,role="auto")]},bearer=admin_token)
 api("GET",route_path(home_team),bearer=sup_token,expected=403)
+assert leader(home_team) is None, "Unlinking the last leadership grant must release the slot"
 assert sup_id in api("GET",route_path(api_team),bearer=sup_token)["workerIds"]
 print("PASS Supervisor / Team Leader approval, demotion, team isolation and engineer exclusion",flush=True)
 chat=api("POST",f"/groups/{api_group}/messages",{"text":"Message from mobile","teamId":api_team},
@@ -908,7 +967,7 @@ assert late_status(sup_token)=="approved" and not late_queue(admin_token)
 assert json.loads(get(sup[3],"/manpower"+late_gate))["canPublish"]
 assert api("GET",late_gate.replace(ABSENT_DAY,EARLY),bearer=sup_token)["status"]=="locked"
 other_scope=f"/attendance/published?groupId={group_id}&teamId={home_team_id}&workDate={ABSENT_DAY}"
-assert api("GET",other_scope,bearer=sup_token)["status"]=="locked"
+api("GET",other_scope,bearer=sup_token,expected=403) # prior team lost its publishing grant
 api_multipart("/attendance/publish",dict(absent_post,linesJson=json.dumps(all_absent+[{"personId":eng_id,"present":True}])),sup_token,expected=400,photo=False)
 assert late_status(sup_token)=="approved", "Rejected data must not consume an approval"
 absent_report=api_multipart("/attendance/publish",absent_post,sup_token,photo=False)

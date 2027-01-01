@@ -11,6 +11,10 @@ public sealed partial class ManpowerController {
     public async Task<IActionResult> SaveGroupTeams(Guid groupId,
         Guid[]? teamIds,string role,DateTime assignedOn) {
         if(!Admin)return Denied();
+        if(role=="supervisor"){
+            TempData["Error"]="Choose one Team Leader in Users & roles.";
+            return Back("groups",groupId);
+        }
         if(!ManpowerGroupTeamService.ValidRole(role)||assignedOn==default) {
             TempData["Error"]="Select a valid role and assignment date.";
             return Back("groups",groupId);

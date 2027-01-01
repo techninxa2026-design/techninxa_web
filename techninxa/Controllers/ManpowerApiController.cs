@@ -322,6 +322,7 @@ public sealed partial class ManpowerApiController : ControllerBase
             overtimeMultiplier=(double)(wagePolicy==0?1:wagePolicy),
             people=people.Select(p=>PublicPerson(p,admin)).ToList(),
             teams=teams.Select(t=>new{id=t.Id.ToString(),t.Name,t.Description,
+                leaderId=tm.Where(x=>x.TeamId==t.Id&&x.IsTeamLeader).Select(x=>x.PersonId.ToString()).SingleOrDefault(),
                 memberIds=tm.Where(x=>x.TeamId==t.Id).Select(x=>x.PersonId.ToString()).ToList(),
                 permanentMemberIds=teamPermanent.Where(p=>p.TeamId==t.Id).Select(p=>p.WorkerId.ToString()).ToList(),
                 permanentEngineerId=teamPermanent.Where(p=>p.TeamId==t.Id)

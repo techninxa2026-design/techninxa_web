@@ -426,7 +426,28 @@ def verify_admin_journeys(page):
         assert team_input.is_enabled()
         team_input.select_option(target_team)
         assert assignment.locator('select[name="role"]').input_value()=='supervisor'
+        # The surrounding label causes Playwright's is_disabled() to check
+        # the select. Verify the actual option while Member remains available.
+        def assert_leader_option(form,disabled):
+            assert form.locator('select[name="role"]').is_enabled()
+            assert form.locator('option[value="supervisor"]').evaluate("option => option.disabled")==disabled
+            assert form.locator('option[value="member"]:enabled').count()==1
+        assert_leader_option(assignment,False)
+        team_input.select_option(fixture["teamsByRole"]["engineer"])
+        assert_leader_option(assignment,True)
+        assert assignment.locator('select[name="role"]').input_value()=='member'
+        assert "already leads API integration crew" in assignment.locator("[data-mm-leader-note]").inner_text()
+        team_input.select_option(target_team)
+        assert_leader_option(assignment,False)
+        assert assignment.locator('select[name="role"]').input_value()=='supervisor'
         assert team_input.locator('option:enabled:not([value=""])').count()==len(set(fixture['teamsByRole'].values()))
+        applicant=page.locator('.mm-user-card').filter(has_text='QA Browser Engineer').first
+        applicant.locator('[data-mm-panel-target^="mm-role-"]').click()
+        assign_other=applicant.locator('[data-mm-assign-team]')
+        assign_other.locator('select[name="groupId"]').select_option(group)
+        assign_other.locator('select[name="teamId"]').select_option(target_team)
+        assert_leader_option(assign_other,True)
+        assert "QA Supervisor already leads this team" in assign_other.locator("[data-mm-leader-note]").inner_text()
         print("PASS team-specific admin role picker",width,flush=True)
 
         # Admin creates users in either Users or Accounts with an explicit

@@ -228,11 +228,11 @@
         @if(!Model.Teams.Any()){<p class="mm-muted">No teams available. Create a team in Teams first.</p>}
         <p class="mm-picker-feedback" data-mm-picker-feedback role="status">Select one or more teams to add them to this group.</p>
        </fieldset>
+       <p class="mm-muted mm-small">Assign one Team Leader in Users &amp; roles. Linking a team does not grant leadership.</p>
        <label>Group roles for selected teams<select name="role">
-         <option value="auto">Registered roles (assign multi-team leaders separately)</option>
+         <option value="auto">Registered engineers and members</option>
          <option value="member">All selected members</option>
          <option value="engineer">All selected engineers</option>
-         <option value="supervisor">Registered supervisors as team leaders, others as members</option>
        </select></label>
        <label>Assigned on<input name="assignedOn" type="date" required value="@DateTime.Today.ToString("yyyy-MM-dd")"/></label>
        <button class="mm-button" type="submit">Add selected teams</button>
@@ -594,11 +594,11 @@
         @if(!Model.Teams.Any()){<p class="mm-muted">No teams available. Create a team in Teams first.</p>}
         <p class="mm-picker-feedback" data-mm-picker-feedback role="status">Select one or more teams to add them to this group.</p>
        </fieldset>
+       <p class="mm-muted mm-small">Assign one Team Leader in Users &amp; roles. Linking a team does not grant leadership.</p>
        <label>Group roles for selected teams<select name="role">
-         <option value="auto">Registered roles (assign multi-team leaders separately)</option>
+         <option value="auto">Registered engineers and members</option>
          <option value="member">All selected members</option>
          <option value="engineer">All selected engineers</option>
-         <option value="supervisor">Registered supervisors as team leaders, others as members</option>
        </select></label>
        <label>Assigned on<input name="assignedOn" type="date" required value="@DateTime.Today.ToString("yyyy-MM-dd")"/></label>
        <button class="mm-button" type="submit">Add selected teams</button>
@@ -785,6 +785,11 @@
   <div class="mm-grid">
    @foreach(var team in Model.Teams){
     <article class="mm-card"><div class="mm-row"><h3>@team.Name</h3><span class="mm-pill">@MemberCount(Model.TeamMembers.Count(m=>m.TeamId==team.Id))</span></div><p>@team.Description</p>
+     @if(Model.Admin){
+      var lead=Model.TeamMembers.FirstOrDefault(m=>m.TeamId==team.Id&&m.IsTeamLeader);
+      <p><strong>Team Leader</strong> · @(lead==null?"Unassigned":Model.Name(lead.PersonId))
+       <a href="/manpower?tab=users">@(lead==null?"Assign leader":"Manage roles")</a></p>
+     }
      <div class="mm-pills">@foreach(var member in Model.TeamMembers.Where(m=>m.TeamId==team.Id)){<span class="mm-pill">@Model.Name(member.PersonId)</span>}</div>
      @if(Model.Admin){
       <details><summary>Edit team and assignments</summary>
@@ -1011,7 +1016,7 @@
   </section>
  }
 </main></div>
-<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js?v=20261229.1" defer></script><script src="~/js/manpower-ux.js" asp-append-version="true" defer></script><script src="/js/manpower-crm.js?v=20261227.1" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
+<script src="/js/manpower.js?v=20261226.1" defer></script><script src="/js/manpower-scheduling.js?v=20261213.1" defer></script><script src="/js/manpower-workspace.js" defer></script><script src="/js/manpower-users.js?v=20270101.1" defer></script><script src="~/js/manpower-ux.js" asp-append-version="true" defer></script><script src="/js/manpower-crm.js?v=20261227.1" defer></script><script src="/js/manpower-notifications.js?v=20261202.2" defer></script>
  <script src="/js/manpower-work-events.js?v=20261226.4" defer></script>
 @if(tab=="inventory"||tab=="inventory-items"||tab=="suppliers"){<script src="/js/manpower-inventory.js?v=20261202.2" defer></script>}
 @if(tab=="worker-rates"){<script src="/js/manpower-worker-rates.js?v=20261203.1" defer></script>}
