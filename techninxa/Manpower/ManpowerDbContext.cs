@@ -28,6 +28,8 @@ public sealed class MmApiSession {
 }
 [Table("MmTeams")]
 public sealed class MmTeam {
+    // One responsible member per team, independent of permanent worker count.
+    public Guid? ResponsibleEngineerId { get; set; }
     [Key] public Guid Id { get; set; } = Guid.NewGuid();
     [MaxLength(140)] public string Name { get; set; } = "";
     [MaxLength(1000)] public string Description { get; set; } = "";
@@ -189,7 +191,7 @@ public sealed class MmPermanentWorker {
     public Guid WorkerId { get; set; }
     // Null for legacy site-based ownership, populated for new team-based assignments.
     public Guid? TeamId { get; set; }
-    public Guid EngineerId { get; set; }
+    public Guid? EngineerId { get; set; }
     [MaxLength(160)] public string Company { get; set; } = "";
     [MaxLength(250)] public string Location { get; set; } = "";
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;

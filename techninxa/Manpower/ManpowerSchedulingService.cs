@@ -75,7 +75,7 @@ public sealed class ManpowerSchedulingService(
                 return new WorkerAvailability(worker.Id,worker.Name,false,"approved_leave",null,null);
             var assignments=booked.Where(b=>b.PersonId==worker.Id).ToList();
             if(assignments.Count==0) {
-                if(permanentOwners.TryGetValue(worker.Id,out var ownerId)&&ownerId!=userId)
+                if(permanentOwners.TryGetValue(worker.Id,out var ownerId)&&(!ownerId.HasValue||ownerId!=userId))
                     return new WorkerAvailability(worker.Id,worker.Name,false,
                         "permanent_approval_required",null,null);
                 return new WorkerAvailability(worker.Id,worker.Name,true,"available",null,null);

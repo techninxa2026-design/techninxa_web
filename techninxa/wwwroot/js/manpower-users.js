@@ -11,6 +11,7 @@
     const person = form.elements.namedItem("id").value;
     const leading = Array.from(team.options).find(o => o.dataset.leader === person);
     const supervisor = role.querySelector('option[value="supervisor"]');
+    const engineer = role.querySelector('option[value="engineer"]');
     const note = form.querySelector("[data-mm-leader-note]");
     function showRole() {
       const pairs = (team.selectedOptions[0]?.dataset.roles || "").split(",");
@@ -21,13 +22,16 @@
       const linked = !!group.selectedOptions[0]?.dataset.teams;
       supervisor.disabled = !team.value || !linked || !!occupied || !!elsewhere;
       const current = match?.split("=")[1] || role.dataset.requested || "member";
-      role.value = supervisor.disabled && current === "supervisor" ? "member" : current;
+      engineer.disabled = !!selected?.dataset.engineer && selected.dataset.engineer !== person;
+      role.value = (supervisor.disabled && current === "supervisor") ||
+        (engineer.disabled && current === "engineer") ? "member" : current;
       note.hidden = !team.value;
       note.textContent = !linked ? "Link the team to this group in Groups before assigning a Team Leader."
         : elsewhere ? "This person already leads " + leading.text + ". Change that role to Member first."
         : occupied ? selected.dataset.leaderName + " already leads this team. Change their role to Member first."
         : selected?.dataset.leader ? "This person leads this team."
         : "This team has no leader. Select Supervisor / Team Leader to appoint one.";
+      if (engineer.disabled) note.textContent += " This team already has an engineer. Change the engineer in Teams.";
     }
     function showTeams() {
       const ids = (group.selectedOptions[0]?.dataset.teams || "").split(",").filter(Boolean);
@@ -45,13 +49,33 @@
     showTeams();
   });
 
-  const cards = Array.from(directory.querySelectorAll("[data-mm-user-card]"));
-  search.addEventListener("input", () => {
+  const sections = Array.from(directory.querySelectorAll("[data-mm-category]"), section => ({
+    section,
+    count: section.querySelector("[data-mm-category-count]"),
+    cards: Array.from(section.querySelectorAll("[data-mm-user-card]"), card => ({
+      card,
+      text: [card.dataset.mmUserSearch, card.querySelector(".mm-user-group-roles")?.textContent]
+        .join(" ").replace(/\s+/g, " ").toLocaleLowerCase()
+    }))
+  }));
+  const empty = directory.querySelector("[data-mm-user-empty]");
+  function filterDirectory() {
     const term = search.value.trim().toLocaleLowerCase();
-    for (const card of cards) {
-      card.hidden = !card.dataset.mmUserSearch.toLocaleLowerCase().includes(term);
+    let total = 0;
+    for (const {section, count, cards} of sections) {
+      let matches = 0;
+      for (const {card, text} of cards) {
+        card.hidden = !text.includes(term);
+        if (!card.hidden) matches++;
+      }
+      section.hidden = matches === 0;
+      count.textContent = String(matches);
+      total += matches;
     }
-  });
+    if (empty) empty.hidden = total > 0;
+  }
+  search.addEventListener("input", filterDirectory);
+  filterDirectory();
 
   document.querySelectorAll("[data-mm-panel-target]").forEach((button) => {
     const panel = document.getElementById(button.dataset.mmPanelTarget);

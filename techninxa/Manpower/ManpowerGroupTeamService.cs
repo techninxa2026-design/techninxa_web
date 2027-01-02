@@ -70,8 +70,23 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
                 "Link the team to this group in Groups before assigning a Team Leader.");
             await CheckLeadershipAsync(id,teamId,ct);
         }
+        var team=await db.Teams.SingleAsync(t=>t.Id==teamId,ct);
+        var profileEngineer=await db.People.AnyAsync(p=>p.Id==id&&p.RequestedRole=="engineer",ct);
         var member=await db.TeamMembers.SingleOrDefaultAsync(m=>m.TeamId==teamId&&m.PersonId==id,ct);
         var added=member==null;
+        if((role=="engineer"||added&&profileEngineer)&&team.ResponsibleEngineerId is Guid current&&current!=id)
+            throw new WorkforceRuleException(409,
+                "This team already has an engineer. Change the engineer in Teams first.");
+        // A requested profile is not approval. Only an explicit Engineer role
+        // or the engineer choice in Teams can appoint an approver.
+        if(role=="engineer") {
+            if(await db.PermanentWorkers.AnyAsync(w=>w.WorkerId==id&&w.ReleasedAtUtc==null,ct))
+                throw new WorkforceRuleException(409,"Release this worker's permanent assignment before assigning an engineer role.");
+            if(await db.TeamRoles.AnyAsync(r=>r.Role=="engineer"&&db.TeamMembers.Any(m=>
+                    m.Id==r.TeamMemberId&&m.TeamId==teamId&&m.PersonId!=id),ct))
+                throw new WorkforceRuleException(409,"Review existing engineers in Teams before assigning a different engineer.");
+            await ManpowerTeamPermanenceService.SetEngineerAsync(db,team,id,ct);
+        }
         if(member==null){
             if(await db.GroupTeams.AnyAsync(l=>l.TeamId==teamId&&l.GroupId!=groupId,ct))
                 throw new WorkforceRuleException(409,"This team is shared. Add the person in Teams first, then approve their role here.");
@@ -90,6 +105,9 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
         }
         var grant=await db.TeamRoles.SingleOrDefaultAsync(r=>r.GroupTeamId==link.Id&&r.TeamMemberId==member.Id,ct);
         var changed=grant?.Role!=role;
+        if(grant?.Role=="engineer"&&role!="engineer"&&!profileEngineer&&team.ResponsibleEngineerId==id&&
+           !await db.TeamRoles.AnyAsync(r=>r.TeamMemberId==member.Id&&r.GroupTeamId!=link.Id&&r.Role=="engineer",ct))
+            await ManpowerTeamPermanenceService.SetEngineerAsync(db,team,null,ct);
         if(role=="supervisor")member.IsTeamLeader=true;
         else if(member.IsTeamLeader)
             member.IsTeamLeader=await db.TeamRoles.AnyAsync(r=>r.TeamMemberId==member.Id&&
@@ -110,6 +128,9 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
     public async Task<int> ReplaceLinksAsync(Guid groupId,
         IReadOnlyCollection<GroupTeamSelection> selected,Guid? actorId,
         string actorName,CancellationToken ct=default) {
+        // Legacy clients can send the retired blanket engineer policy.
+        // Retain the link while applying only the designated team engineer.
+        selected=selected.Select(x=>x.Role=="engineer"?x with {Role="auto"}:x).ToArray();
         if(selected.Any(x=>x.Role=="supervisor"))
             throw new WorkforceRuleException(409,"Choose one Team Leader in Users & roles. Leadership cannot be assigned to an entire team.");
         if(selected.Count>100||selected.Select(x=>x.TeamId).Distinct().Count()!=selected.Count||
@@ -184,6 +205,11 @@ public sealed class ManpowerGroupTeamService(ManpowerDbContext db,
     public async Task RefreshProfileAsync(Guid personId,Guid? actorId,string actorName,CancellationToken ct) {
         if(!await db.People.AnyAsync(p=>p.Id==personId&&p.IsActive&&!p.IsManpowerAdmin&&p.DeletedAtUtc==null,ct)){
             // Disable the grant, too. Reactivation must not restore a former leader.
+            await ManpowerTeamPermanenceService.ClearEngineerAsync(db,personId,ct);
+            // An unlinked team does not run ReconcileGroupAsync below.
+            await db.SaveChangesAsync(ct);
+            await db.TeamRoles.Where(r=>r.Role=="engineer"&&db.TeamMembers.Any(m=>m.Id==r.TeamMemberId&&m.PersonId==personId))
+                .ExecuteUpdateAsync(set=>set.SetProperty(r=>r.Role,"member"),ct);
             var memberships=db.TeamMembers.Where(m=>m.PersonId==personId);
             await db.TeamRoles.Where(r=>r.Role=="supervisor"&&memberships.Any(m=>m.Id==r.TeamMemberId))
                 .ExecuteUpdateAsync(set=>set.SetProperty(r=>r.Role,"member"),ct);

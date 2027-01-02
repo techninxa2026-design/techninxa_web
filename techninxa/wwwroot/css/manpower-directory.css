@@ -1,0 +1,172 @@
+/* Keep the team and people directories readable inside the Manpower sidebar. */
+.mm-account-totals {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 1px;
+  margin: 18px 0;
+  border: 1px solid #dce6ed;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #dce6ed;
+}
+.mm-account-totals div {
+  display: flex; align-items: center; justify-content: space-between;
+  background: #fff; padding: 16px 20px; gap: 8px;
+}
+.mm-account-totals dt { font-size: 13px; font-weight: 700; color: #455f73 }
+.mm-account-totals dd { margin: 0; font-size: 23px; font-weight: 800; color: #10324b; font-variant-numeric: tabular-nums }
+.mm-account-totals div:nth-child(2) dd { color: #08705c }
+.mm-account-totals div:nth-child(3) dd { color: #a63b15 }
+.mm-user-creator .mm-users-search { flex: 1; min-width: 0; margin: 0 }
+.mm-user-creator .mm-user-primary { min-height: 48px; align-self: flex-end; background: #c64110; border-color: #c64110 }
+.mm-user-creator .mm-users-search input { font-weight: 500 }
+@media(max-width:1050px) {
+  .mm-account-totals { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .mm-account-totals div { padding: 12px }
+  .mm-account-totals dt { font-size: 12px }
+  .mm-account-totals dd { font-size: 19px }
+}
+@media(max-width:650px) {
+  .mm-user-creator .mm-user-primary { align-self: stretch }
+  .mm-user-creator .mm-user-create-heading { gap: 12px }
+}
+.mm-content .mm-users-directory {
+  grid-template-columns: minmax(0,1fr);
+  gap: 30px;
+  padding-bottom: 24px;
+}
+.mm-role-section, .mm-role-cards, .mm-crew-card, .mm-crew-editor { min-width: 0 }
+.mm-role-section[hidden], .mm-directory-empty[hidden],
+.mm-team-picker .mm-picker-options .mm-picker-option[hidden] { display: none!important }
+.mm-role-heading, .mm-crew-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.mm-role-heading { margin-bottom: 14px }
+.mm-role-heading::after { content: ""; flex: 1; height: 1px; background: #d8e3eb }
+.mm-role-heading h2, .mm-crew-title h3 {
+  margin: 0;
+  color: #102f48;
+  font-size: 20px;
+  line-height: 1.35;
+  letter-spacing: -.4px;
+  overflow-wrap: anywhere;
+}
+.mm-role-heading span {
+  padding: 4px 10px;
+  border-radius: 12px;
+  color: #254966;
+  background: #deeaf3;
+  font-size: 12px;
+  font-weight: 800;
+}
+.mm-role-cards, .mm-content .mm-crew-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill,minmax(min(100%,378px),1fr));
+  gap: 16px;
+}
+.mm-role-cards > .mm-user-card {
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  gap: 14px;
+  padding: clamp(16px,1.5vw,22px)!important;
+  border-radius: 16px!important;
+  box-shadow: 0 3px 10px #102c4207!important;
+}
+.mm-role-cards .mm-user-card .mm-user-actions {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  margin-top: auto;
+  padding-top: 12px;
+  gap: 8px;
+}
+.mm-role-cards .mm-user-action { min-width: 0; padding: 9px 6px; white-space: normal; overflow-wrap: anywhere }
+.mm-role-cards .mm-user-actions > :last-child:nth-child(odd) { grid-column: 1 / -1 }
+.mm-role-cards .mm-user-actions:empty { display: none }
+.mm-role-cards .mm-user-card-identity .mm-pills { margin-top: 9px }
+.mm-role-cards .mm-user-card .mm-pill { font-size: 11px; line-height: 1.45; white-space: normal }
+.mm-role-cards .mm-user-group-roles { margin: 0; padding: 0; border: 0 }
+.mm-role-cards .mm-user-group-roles .mm-pill { background: #f0f5f9; color: #264861; padding: 6px 9px }
+.mm-role-cards .mm-user-panel { margin: 0 }
+.mm-role-cards .mm-user-card-top > .mm-avatar { color: #9d3a12; background: #ffebe1 }
+[data-mm-category="engineers"] .mm-role-heading span,
+[data-mm-category="engineers"] .mm-user-card-top > .mm-avatar { background: #d9f2ef; color: #0b625a }
+[data-mm-category="admins"] .mm-user-card-top > .mm-avatar { background: #e4ecf6; color: #224461 }
+.mm-directory-empty { padding: 28px; background: #fff; text-align: center; border-radius: 14px; color: #466178 }
+@container (min-width: 366px) {
+  .mm-role-cards .mm-user-actions:has(> :nth-child(3):last-child) {
+    grid-template-columns: 1fr 1fr 1.08fr;
+  }
+  .mm-role-cards .mm-user-actions > :nth-child(3):last-child { grid-column: auto }
+}
+@container (max-width: 410px) {
+  .mm-role-cards .mm-user-panel .mm-two { grid-template-columns: minmax(0,1fr) }
+}
+.mm-content .mm-crew-list { align-items: start }
+.mm-crew-card .mm-crew-title { justify-content: space-between }
+.mm-crew-title h3 { font-size: 18px }
+.mm-crew-card .mm-crew-roles {
+  display: grid;
+  gap: 14px;
+  background: #f5f8fb;
+  border-radius: 12px;
+  padding: 14px;
+  margin: 16px 0;
+}
+.mm-crew-roles dt { font-size: 12px; font-weight: 750; color: #486177 }
+.mm-crew-roles dd {
+  margin: 6px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.mm-crew-roles dd a { margin-left: auto; font-size: 12px; color: #a7350b; text-decoration: underline; text-underline-offset: 3px }
+.mm-engineer-name { background: #ddf2ef; color: #095f58; border-radius: 8px; font-weight: 700; font-size: 12px; padding: 6px 9px }
+.mm-crew-members .mm-pill { white-space: normal; overflow-wrap: anywhere }
+.mm-crew-editor { margin-top: 16px; border-top: 1px solid #dce6ed }
+.mm-crew-editor > summary { padding: 15px 0 4px; cursor: pointer; font-weight: 750; color: #183c59 }
+.mm-crew-editor[open] > summary { margin-bottom: 16px }
+.mm-crew-card:has(> .mm-crew-editor[open]) { grid-column: 1 / -1 }
+.mm-crew-editor .mm-form, .mm-crew-editor .mm-team-picker { min-width: 0 }
+.mm-crew-editor form + form { margin-top: 12px }
+.mm-crew-editor .mm-button.secondary { color: #9d2c27; border-color: #efceca }
+.mm-content .mm-team-picker h4 { color: #15364e; font-size: 15px; margin: 18px 0 4px }
+.mm-content .mm-team-picker .mm-muted { line-height: 1.55; margin: 6px 0 12px; font-size: 13px }
+.mm-content .mm-team-picker .mm-team-worker-main .mm-worker-name { font-size: 13px }
+.mm-content .mm-team-picker .mm-checkboxes[data-mm-team-engineers] {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr));
+}
+.mm-team-picker [data-mm-team-engineers] .mm-picker-option span { min-width: 0; overflow-wrap: anywhere }
+@container (max-width: 300px) {
+  .mm-content .mm-team-picker .mm-team-worker-main .mm-picker-avatar { display: none }
+  .mm-content .mm-team-picker .mm-team-worker-row.mm-picker-option { gap: 6px; padding-inline: 7px!important }
+  .mm-content .mm-team-picker label.mm-team-permanent-label { font-size: 11px; padding-inline: 6px; min-width: 96px }
+}
+
+.mm-team-picker .mm-engineer-options {
+  min-width: 0;
+  margin-top: 18px;
+  padding: 0;
+  border: none;
+}
+.mm-team-picker .mm-engineer-options legend { color: #15364e; font-size: 15px; font-weight: 800 }
+.mm-engineer-options legend span { font-weight: 500; color: #52677b; font-size: 13px }
+.mm-team-picker .mm-engineer-options input[type="radio"] {
+  width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: #087066; flex: none;
+}
+.mm-team-picker .mm-engineer-options .mm-check {
+  display: flex!important; align-items: center; gap: 10px; cursor: pointer; min-height: 44px;
+}
+.mm-team-picker .mm-engineer-options .mm-check:has(input:checked) {
+  color: #09584e; background: #eefaf6!important; border-color: #65afa1!important;
+}
+.mm-team-picker .mm-engineer-none {
+  margin: 8px 4px; padding: 9px 12px; border: 1px solid #d0dfe7; border-radius: 12px;
+}
+.mm-team-picker .mm-engineer-warning { font-size: 13px; color: #833510; background: #fff1e5; border-radius: 9px; padding: 12px }
